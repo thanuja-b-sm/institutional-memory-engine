@@ -1,9 +1,11 @@
 # API Contract
 
 - **Base URL (Local Development):** `http://127.0.0.1:8000/api/v1` (relative `/api/v1` from the frontend)
-- **Interactive Swagger UI:** `http://127.0.0.1:8000/docs`
+- **Interactive Swagger UI:** `http://127.0.0.1:8000/docs` (disabled alongside `/redoc` and `/openapi.json` when `APP_ENV=production`)
 - **Frontend Proxy Path:** Vite dev server (`http://127.0.0.1:5173`) proxies `/api` requests to `http://127.0.0.1:8000`.
-- **JSON Serialization Convention:** All new `/api/v1` Pydantic response models inherit `CamelModel` (`backend/app/schemas/base.py`), using `alias_generator=to_camel` and `populate_by_name=True` to match frontend TypeScript interfaces in `frontend/src/types/memory.ts`. *(Legacy `/api/v1/health` preserves `api_prefix` for backward compatibility.)*
+- **JSON & Query Parameter Convention:** All `/api/v1` Pydantic response models inherit `CamelModel` (`backend/app/schemas/base.py`), using `alias_generator=to_camel` and `populate_by_name=True` to match frontend TypeScript interfaces in `frontend/src/types/memory.ts`. *(Legacy `/api/v1/health` preserves `api_prefix` for backward compatibility.)* Query parameters standardize on camelCase names (for example `organizationId`, `fileType`, `eventType`, `startDate`, `endDate`), while backend endpoints also accept snake_case aliases (`organization_id`, `file_type`, `start_date`, `end_date`) for compatibility.
+- **Timestamp Serialization:** Timestamp fields such as `Source.uploadedAt` and `OrganizationalEvent.timestamp` are serialized as UTC ISO-8601 strings (for example `2026-11-30T09:15:00Z`).
+- **Unsupported Actions:** Operations deferred to Phase 5 return HTTP `501 Not Implemented` (`POST /api/v1/sources/upload`, `POST /api/v1/memory/ask`), and frontend `MemoryApi.capabilities` hides unsupported controls (`reprocessSource`, `resetDemoState`) when running in `api` mode.
 
 ---
 
@@ -58,43 +60,43 @@ Returns basic service metadata and endpoint pointers.
 ## Implemented Business Endpoints (`/api/v1`, camelCase JSON)
 
 ### `GET /api/v1/organization`
-- **Query:** `organizationId?: string` (defaults to `org-nexora`)
+- **Query:** `organizationId?: string` (alias: `organization_id`, defaults to `org-nexora`)
 - **Response (`200 OK`):** `Organization` (`{ id, name, subtitle, isDemo, isEmpty?, region }`), `404` if missing.
 
 ### `GET /api/v1/overview`
-- **Query:** `organizationId?: string` (defaults to `org-nexora`)
+- **Query:** `organizationId?: string` (alias: `organization_id`, defaults to `org-nexora`)
 - **Response (`200 OK`):** `OverviewData` (`{ organization, organizations, entities, relationships, sources, events, insights, conversations, notifications, stats, recentDecisions, recentEvents }`) where `stats` includes `totalEntities`, `totalRelationships`, `evidenceSupportedRelationships` (actual `evidence_status == "supported"` count), `totalSources`, `totalEvents`, `openInsights`.
 
 ### `GET /api/v1/graph`
-- **Query:** `organizationId?: string`
+- **Query:** `organizationId?: string` (alias: `organization_id`)
 - **Response (`200 OK`):** `GraphData` (`{ entities: Entity[], relationships: Relationship[] }`)
-  - `Relationship` preserves `sourceId`, `targetId`, `sourceEntityId`, `targetEntityId`, `verified`, `reviewStatus` (`proposed | verified | rejected`), `evidenceStatus` (`supported | missing | unavailable`), `confidence`, `metadata`, and `evidenceRef` (only when available).
+  - `Relationship` preserves `sourceId`, `targetId`, `sourceEntityId`, `targetEntityId`, `verified`, `reviewStatus` (`proposed | verified | rejected`), `evidenceStatus` (`supported | missing | unavailable`), nullable `confidence` (`number | null`), `metadata`, and `evidenceRef` (only when available).
 
 ### `GET /api/v1/graph/{entity_id}`
 - **Path:** `entity_id`
-- **Query:** `organizationId?: string`
+- **Query:** `organizationId?: string` (alias: `organization_id`)
 - **Response (`200 OK`):** `EntityDetailData` (`{ entity, connectedEntities: [{ entity, relationship, direction }], relatedDecisions, supportingDocuments }`), `404` if unknown.
 
 ### `GET /api/v1/graph/{entity_id}/neighborhood`
 - **Path:** `entity_id`
-- **Query:** `organizationId?: string`
+- **Query:** `organizationId?: string` (alias: `organization_id`)
 - **Response (`200 OK`):** `GraphData` (`{ entities: Entity[], relationships: Relationship[] }`), 1-hop neighborhood preserving edge direction, `404` if unknown.
 
 ### `GET /api/v1/sources`
-- **Query:** `organizationId?: string`, `status?: SourceStatus`, `department?: string`, `fileType?: string`
-- **Response (`200 OK`):** `Source[]`
+- **Query:** `organizationId?: string` (alias: `organization_id`), `status?: SourceStatus`, `department?: string`, `fileType?: string` (alias: `file_type`)
+- **Response (`200 OK`):** `Source[]` (`uploadedAt` serialized as UTC ISO-8601).
 
 ### `GET /api/v1/timeline`
-- **Query:** `organizationId?: string`, `department?: string`, `eventType?: string`, `search?: string`, `startDate?: datetime`, `endDate?: datetime`
-- **Response (`200 OK`):** `OrganizationalEvent[]` ordered descending by `occurredAt`.
+- **Query:** `organizationId?: string` (alias: `organization_id`), `department?: string`, `eventType?: string` (alias: `category`), `search?: string` (alias: `q`), `startDate?: datetime` (alias: `start_date`), `endDate?: datetime` (alias: `end_date`)
+- **Response (`200 OK`):** `OrganizationalEvent[]` ordered descending by `occurredAt` (`timestamp` in UTC ISO-8601).
 
 ### `GET /api/v1/insights`
-- **Query:** `organizationId?: string`, `status?: InsightStatus`
-- **Response (`200 OK`):** `MemoryInsight[]` including `evidence` items with established `pageNumber` and `excerpt` only.
+- **Query:** `organizationId?: string` (alias: `organization_id`), `status?: InsightStatus`
+- **Response (`200 OK`):** `MemoryInsight[]` including nullable `confidence` (`number | null`) and `evidence` (`{ sourceId, evidenceRole, pageNumber?, excerpt? }[]`) provenance records.
 
 ### `PATCH /api/v1/insights/{insight_id}`
 - **Path:** `insight_id`
-- **Query:** `organizationId?: string`
+- **Query:** `organizationId?: string` (alias: `organization_id`)
 - **Request:** `{ status: "open" | "monitoring" | "reviewed", reviewedBy?: string }`
 - **Response (`200 OK`):** Updated `MemoryInsight` persisted in PostgreSQL (`404` if unknown, `422` if invalid status).
 

@@ -203,6 +203,10 @@ def test_sources_listing_and_filters(
     assert all_res.status_code == 200
     sources = all_res.json()
     assert len(sources) == 7
+    assert all(
+        source["uploadedAt"].endswith("Z") and "T" in source["uploadedAt"]
+        for source in sources
+    )
 
     failed_res = client.get("/api/v1/sources?status=failed")
     assert failed_res.status_code == 200

@@ -31,6 +31,7 @@ const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
 interface SourcesPageProps {
   activeOrg: Organization;
   isUploadAvailable?: boolean;
+  canReprocess?: boolean;
   sources: Source[];
   onUploadSource: (input: UploadSourceInput) => Promise<Source>;
   onRetrySource: (sourceId: string) => Promise<Source>;
@@ -81,6 +82,7 @@ function StatusDisplay({ status }: { status: SourceStatus }) {
 export function SourcesPage({
   activeOrg,
   isUploadAvailable = true,
+  canReprocess = true,
   sources,
   onUploadSource,
   onRetrySource,
@@ -367,7 +369,7 @@ export function SourcesPage({
 
                     <div className="flex items-center justify-between sm:justify-end gap-3 pl-7 sm:pl-0 shrink-0">
                       <StatusDisplay status={src.status} />
-                      {(src.status === 'failed' || src.status === 'pending') && (
+                      {canReprocess && (src.status === 'failed' || src.status === 'pending') && (
                         <button
                           type="button"
                           onClick={() => {
@@ -428,7 +430,8 @@ export function SourcesPage({
                   Document Excerpt
                 </div>
                 <p className="text-[13px] text-[#C5D0E0] leading-relaxed p-3.5 rounded-lg bg-[#0D1117] border border-[#273244]">
-                  {selectedSource.rawExcerpt}
+                  {selectedSource.rawExcerpt ||
+                    'No extracted text available for this source.'}
                 </p>
               </div>
 

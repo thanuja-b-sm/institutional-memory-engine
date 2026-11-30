@@ -33,7 +33,7 @@ import {
   buildMockUploadedSource,
   generateAskMemoryResponse,
 } from '../mockMemoryService';
-import { MemoryApi } from './MemoryApi';
+import { MemoryApi, MemoryApiCapabilities } from './MemoryApi';
 
 const MAX_UPLOAD_SIZE_MB = 25;
 const MAX_UPLOAD_SIZE_BYTES = MAX_UPLOAD_SIZE_MB * 1024 * 1024;
@@ -52,6 +52,13 @@ export interface MockMemoryApiOptions {
  * Deterministic demonstration implementation of MemoryApi backed by nexoraData.ts.
  */
 export class MockMemoryApi implements MemoryApi {
+  public readonly capabilities: MemoryApiCapabilities = {
+    askMemory: true,
+    uploadSource: true,
+    reprocessSource: true,
+    resetDemoState: true,
+  };
+
   private organizations: Organization[] = [];
   private sources: Source[] = [];
   private insights: MemoryInsight[] = [];

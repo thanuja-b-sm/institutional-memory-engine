@@ -125,10 +125,22 @@ test('memoryApiFactory selects MockMemoryApi by default and HttpMemoryApi when c
 
   const defaultApi = createMemoryApi();
   assert.ok(defaultApi instanceof MockMemoryApi);
+  assert.deepEqual(defaultApi.capabilities, {
+    askMemory: true,
+    uploadSource: true,
+    reprocessSource: true,
+    resetDemoState: true,
+  });
   defaultApi.dispose();
 
   const httpApi = createMemoryApi({ mode: 'api', baseUrl: '/api/v1' });
   assert.ok(httpApi instanceof HttpMemoryApi);
+  assert.deepEqual(httpApi.capabilities, {
+    askMemory: false,
+    uploadSource: false,
+    reprocessSource: false,
+    resetDemoState: false,
+  });
 });
 
 test('ApiClient handles non-200 HTTP errors and network errors cleanly', async () => {
@@ -241,4 +253,38 @@ test('HttpMemoryApi routes requests to /api/v1 endpoints and omits manual multip
   const askRes = await api.askMemory({ question: 'Why is Order #1042 delayed?' });
   assert.equal(askRes.message.content, 'Backend response');
   assert.equal(calls[3].url, '/api/v1/memory/ask');
+});
+
+test('MockMemoryApi consumes canonical Nexora JSON fixtures including unavailable evidence and blank failed excerpt', async () => {
+  const mockApi = new MockMemoryApi();
+  try {
+    const overview = await mockApi.getOverview('org-nexora');
+    assert.equal(overview.entities.length, 31);
+    assert.equal(overview.relationships.length, 42);
+    assert.equal(overview.sources.length, 7);
+    assert.equal(overview.events.length, 8);
+    assert.equal(overview.insights.length, 3);
+    const supportedRels = overview.relationships.filter(
+      (r) => r.evidenceStatus === 'supported'
+    );
+    assert.equal(supportedRels.length, 14);
+
+    const rel28 = overview.relationships.find((r) => r.id === 'REL-028');
+    assert.ok(rel28);
+    assert.equal(rel28.evidenceStatus, 'unavailable');
+    assert.equal(rel28.evidenceRef, undefined);
+    assert.equal(rel28.confidence, 0.97);
+
+    const src7 = overview.sources.find((s) => s.id === 'SRC-007');
+    assert.ok(src7);
+    assert.equal(src7.status, 'failed');
+    assert.equal(src7.rawExcerpt, '');
+
+    const ins3 = overview.insights.find((i) => i.id === 'INS-003');
+    assert.ok(ins3);
+    assert.equal(ins3.newEvidence.sourceCode, 'REP-009');
+    assert.equal(ins3.supportingSourceIds[0], 'SRC-002');
+  } finally {
+    mockApi.dispose();
+  }
 });

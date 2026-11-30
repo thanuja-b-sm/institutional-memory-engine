@@ -13,6 +13,7 @@ import {
   NavPage,
   Organization,
   OrganizationalEvent,
+  OverviewStats,
   Relationship,
   Source,
 } from '../types/memory';
@@ -21,6 +22,7 @@ import { getEntityPalette } from '../utils/semantics';
 
 interface OverviewPageProps {
   activeOrg: Organization;
+  stats?: OverviewStats | null;
   entities: Entity[];
   relationships: Relationship[];
   sources: Source[];
@@ -46,6 +48,7 @@ const CORE_PREVIEW_IDS = new Set([
 
 export function OverviewPage({
   activeOrg,
+  stats,
   entities,
   relationships,
   sources,
@@ -82,7 +85,11 @@ export function OverviewPage({
     );
   }
 
-  const verifiedRelCount = relationships.filter((r) => r.verified).length;
+  const evidenceSupportedCount =
+    stats?.evidenceSupportedRelationships ??
+    relationships.filter(
+      (r) => r.evidenceStatus === 'supported' || Boolean(r.evidenceRef)
+    ).length;
   const completedSources = sources.filter((s) => s.status === 'completed').length;
   const openInsights = insights.filter((i) => i.status === 'open');
   const primaryInsight = insights[0];
@@ -152,12 +159,12 @@ export function OverviewPage({
           </div>
         </div>
         <div className="rounded-xl bg-[#121821] border border-[#273244] p-4">
-          <div className="text-[12.5px] text-[#8995A8]">Verified Relationships</div>
+          <div className="text-[12.5px] text-[#8995A8]">Evidence-Supported Relationships</div>
           <div className="font-mono text-[26px] font-semibold text-[#E7ECF4] mt-1.5 tabular-nums">
-            {verifiedRelCount}
+            {evidenceSupportedCount}
           </div>
           <div className="text-[12px] text-[#4CD6BA] mt-1">
-            Curated demonstration links
+            Of {relationships.length} recorded relationships
           </div>
         </div>
         <div className="rounded-xl bg-[#121821] border border-[#273244] p-4">

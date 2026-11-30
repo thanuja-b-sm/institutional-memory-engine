@@ -86,7 +86,7 @@ export interface Relationship {
   verified: boolean;
   reviewStatus?: ReviewStatus;
   evidenceStatus?: EvidenceStatus;
-  confidence: number;
+  confidence: number | null;
   createdAt: string;
   evidenceRef?: EvidenceReference;
 }
@@ -152,6 +152,13 @@ export interface OrganizationalEvent {
 export type InsightSeverity = 'high' | 'medium' | 'low';
 export type InsightStatus = 'open' | 'reviewed' | 'monitoring';
 
+export interface InsightEvidenceItem {
+  sourceId: string;
+  evidenceRole: 'supports' | 'challenges' | 'contextual';
+  pageNumber?: number | null;
+  excerpt?: string | null;
+}
+
 export interface MemoryInsight {
   id: string;
   code: string;
@@ -182,8 +189,10 @@ export interface MemoryInsight {
   relatedDecisionId: string;
   affectedEntityIds: string[];
   supportingSourceIds: string[];
+  confidence?: number | null;
   reviewedBy?: string;
   reviewedAt?: string;
+  evidence?: InsightEvidenceItem[];
 }
 
 export interface EvidenceCitation {

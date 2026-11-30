@@ -24,11 +24,11 @@ It connects information from existing business systems, documents, decisions, pe
 
 ## Technology Stack
 
-- **Frontend:** React, TypeScript, Vite, Tailwind CSS, Cytoscape.js (generated via Google AI Studio and integrated into `frontend/`)
-- **Backend:** Python 3.13, FastAPI, Pydantic, Pydantic Settings, SQLAlchemy
+- **Frontend:** React 19, TypeScript 7, Vite 8, Tailwind CSS 4, Cytoscape.js (`frontend/`)
+- **Backend:** Python 3.13, FastAPI, Pydantic, Pydantic Settings, SQLAlchemy 2.x, Alembic (`backend/`)
 - **Database:** PostgreSQL 17 (`psycopg` 3, PostgreSQL `JSONB`)
-- **AI:** Google Gemini API via the official `google-genai` Python SDK (default configurable model: `gemini-3.8-flash`)
-- **Architecture:** Single React frontend + single FastAPI modular monolith backend + single PostgreSQL database (no microservices)
+- **AI (Planned Phase 5):** Google Gemini API via the official `google-genai` Python SDK (default configurable model: `gemini-3.8-flash`)
+- **Architecture:** Single React frontend + single FastAPI modular monolith backend + single PostgreSQL database
 
 ---
 
@@ -39,27 +39,36 @@ institutional-memory-engine/
 ├── .editorconfig
 ├── .gitattributes
 ├── .gitignore
-├── .env.example
+├── .env.example                 # Canonical root environment template (shared by backend + Vite)
 ├── README.md
-├── pyproject.toml
+├── pyproject.toml               # Python dependencies and pytest config
 ├── backend/
+│   ├── alembic.ini
+│   ├── alembic/                 # Database migrations (env.py + versions/)
 │   ├── app/
 │   │   ├── main.py
-│   │   ├── core/config.py
-│   │   └── api/v1/
-│   │       ├── router.py
-│   │       └── health.py
-│   └── tests/
-│       └── test_health.py
+│   │   ├── seed.py              # Idempotent Nexora fixture seeder (python -m app.seed)
+│   │   ├── api/v1/              # FastAPI routers (health, organization, overview, graph, sources, timeline, insights, memory)
+│   │   ├── core/                # config.py (root .env loader) & database.py
+│   │   ├── models/              # SQLAlchemy 2.x ORM models + PostgreSQL JSONB
+│   │   ├── schemas/             # CamelModel Pydantic response/request contracts
+│   │   └── services/            # memory_repository.py query & persistence layer
+│   └── tests/                   # pytest suite (health, config, seed, business APIs)
 ├── frontend/
-│   └── README.md
+│   ├── package.json
+│   ├── tsconfig.json
+│   ├── vite.config.ts           # Reads VITE_* from root .env; proxies /api -> http://127.0.0.1:8000
+│   └── src/
+│       ├── data/                # nexoraData.ts (canonical fixture adapter) & mockUiData.ts
+│       ├── pages/               # Overview, Knowledge Graph, Ask Memory, Timeline, Insights, Sources, Settings
+│       ├── services/            # MemoryApi abstraction (MockMemoryApi & HttpMemoryApi)
+│       └── types/               # TypeScript contracts (memory.ts)
 ├── data/
-│   ├── sample/
-│   └── uploads/        # Runtime uploads (gitignored)
-├── docs/
-│   ├── architecture.md
-│   └── api-contract.md
-└── scripts/
+│   ├── sample/nexora/           # Canonical Nexora dataset (organization, entities, relationships, sources, events, insights)
+│   └── uploads/                 # Runtime uploads (gitignored)
+└── docs/
+    ├── architecture.md
+    └── api-contract.md
 ```
 
 ---
@@ -70,7 +79,7 @@ institutional-memory-engine/
 - **Git** (`2.49+`)
 - **Python 3.13** via Windows `py` launcher (`py -3.13 --version` -> `Python 3.13.x`)
   - *Note:* Do **not** use Python 3.14 or the `python3` Windows Store alias.
-- **Node.js & npm** (for upcoming `frontend/` development; Vite runs on port `5173`)
+- **Node.js & npm** (for `frontend/` development; Vite runs on port `5173`)
 - **PostgreSQL 17** running locally (`postgresql-x64-17` service)
 
 ### 2. Python Virtual Environment Setup
@@ -79,38 +88,28 @@ From the repository root:
 ```powershell
 py -3.13 -m venv backend/.venv
 backend\.venv\Scripts\python.exe --version
-```
-
-Install runtime and development dependencies from `pyproject.toml`:
-
-```powershell
 backend\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 ```
 
-### 3. Environment Variables Setup
-Copy `.env.example` to `.env` in the repository root and set your local values:
+### 3. Single Root Environment Configuration
+Copy `.env.example` to `.env` in the repository root (do **not** create a separate `frontend/.env`; `frontend/vite.config.ts` reads `VITE_*` variables directly from the repository root `.env`):
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-Required local settings to customize in `.env`:
-- `DATABASE_URL`: PostgreSQL connection string using the non-superuser `ime_user` role
-- `GEMINI_API_KEY`: Your Google Gemini API key (used **only** by the FastAPI backend)
-- `GEMINI_MODEL`: Defaults to `gemini-3.8-flash` (configurable)
+Key settings in root `.env`:
+- `DATABASE_URL`: PostgreSQL connection string for the `ime_user` role (`institutional_memory`)
+- `TEST_DATABASE_URL`: Dedicated test database connection string (`institutional_memory_test`)
+- `VITE_DATA_MODE`: Frontend data mode (`api` for FastAPI + PostgreSQL, or `mock` for in-browser Nexora sample data)
+- `VITE_API_BASE_URL`: Frontend API base path (defaults to `/api/v1` through Vite's `/api` proxy)
+- `UPLOAD_DIR`: Relative paths (default `data/uploads`) resolve against the repository root regardless of working directory
+- `GEMINI_API_KEY` / `GEMINI_MODEL`: Backend-only Gemini configuration (deferred to Phase 5)
 
 > **Security Rule:** Never commit `.env`, `.env.local`, database dumps, or real organizational documents. Never expose `GEMINI_API_KEY` in `frontend/` code or `VITE_*` variables.
 
-### 4. PostgreSQL 17 Setup
-Use the existing running PostgreSQL 17 installation rather than installing a second database server or using the `postgres` superuser as the application account.
-
-Locate `psql` at:
-
-```powershell
-& "C:\Program Files\PostgreSQL\17\bin\psql.exe" --version
-```
-
-Connect locally as the PostgreSQL administrator (you will be prompted locally for your Postgres password) and create a dedicated application role and database:
+### 4. PostgreSQL 17, Migrations, and Nexora Seed Data
+Create the `ime_user` role, `institutional_memory` database, and `institutional_memory_test` test database in PostgreSQL 17:
 
 ```powershell
 & "C:\Program Files\PostgreSQL\17\bin\psql.exe" -U postgres -h localhost -p 5432
@@ -121,23 +120,28 @@ Inside `psql`, run (replacing `YOUR_STRONG_PASSWORD` locally):
 ```sql
 CREATE ROLE ime_user WITH LOGIN PASSWORD 'YOUR_STRONG_PASSWORD';
 CREATE DATABASE institutional_memory OWNER ime_user;
+CREATE DATABASE institutional_memory_test OWNER ime_user;
 GRANT ALL PRIVILEGES ON DATABASE institutional_memory TO ime_user;
+GRANT ALL PRIVILEGES ON DATABASE institutional_memory_test TO ime_user;
 \q
 ```
 
-Verify the application account connection:
+Apply Alembic migrations and seed the canonical Nexora dataset from `data/sample/nexora/`:
 
 ```powershell
-& "C:\Program Files\PostgreSQL\17\bin\psql.exe" -U ime_user -d institutional_memory -h localhost -p 5432 -c "SELECT version();"
+backend\.venv\Scripts\alembic.exe -c backend/alembic.ini upgrade head
+Push-Location backend
+.\.venv\Scripts\python.exe -m app.seed
+Pop-Location
 ```
 
-Then update `DATABASE_URL` in your local `.env`:
+Verify migration state against PostgreSQL models:
 
-```dotenv
-DATABASE_URL=postgresql+psycopg://ime_user:YOUR_STRONG_PASSWORD@localhost:5432/institutional_memory
+```powershell
+backend\.venv\Scripts\alembic.exe -c backend/alembic.ini check
 ```
 
-### 5. Running the Backend & Tests
+### 5. Running the Backend, Frontend, and Tests
 
 Start the FastAPI development server from the repository root:
 
@@ -145,14 +149,36 @@ Start the FastAPI development server from the repository root:
 backend\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --reload --host 127.0.0.1 --port 8000
 ```
 
-Verify the health endpoint:
+Verify backend endpoints:
 - `GET http://127.0.0.1:8000/api/v1/health`
-- Interactive OpenAPI docs: `http://127.0.0.1:8000/docs`
+- `GET http://127.0.0.1:8000/api/v1/health/ready`
+- Interactive OpenAPI docs (non-production only): `http://127.0.0.1:8000/docs`
 
-Run automated tests:
+Install frontend dependencies and start the Vite dev server (`http://127.0.0.1:5173`):
 
 ```powershell
-backend\.venv\Scripts\python.exe -m pytest
+Push-Location frontend
+npm install
+npm run dev
+Pop-Location
+```
+
+Switching between **API** and **Mock** modes:
+- **API mode (`VITE_DATA_MODE=api` in root `.env`):** Connects React to FastAPI + PostgreSQL (`/api/v1`) via the Vite `/api` proxy. Features deferred to Phase 5 (`POST /api/v1/sources/upload`, `POST /api/v1/memory/ask`) return `501`, and client-only controls (`Retry`/`Process` reprocessing, `Reset Demo Data`) are hidden via `MemoryApi.capabilities`.
+- **Mock mode (`VITE_DATA_MODE=mock` in root `.env`):** Uses `MockMemoryApi` backed by the canonical JSON fixtures in `data/sample/nexora/` plus UI-only demonstration chat/notifications.
+
+Run automated backend and frontend verification checks:
+
+```powershell
+# Backend tests (runs against institutional_memory_test)
+backend\.venv\Scripts\python.exe -m pytest -v
+
+# Frontend typecheck, unit tests, and production bundle
+Push-Location frontend
+npm run typecheck
+npm test
+npm run build
+Pop-Location
 ```
 
 ---
@@ -160,7 +186,7 @@ backend\.venv\Scripts\python.exe -m pytest
 ## Git Collaboration Guidelines
 
 1. Branch off `main` for each feature (`feat/kg-schema`, `feat/gemini-ingest`, `feat/ui-graph`, etc.).
-2. Keep commits small, focused, and verified with `pytest` before merging.
+2. Keep commits small, focused, and verified with `pytest` and frontend checks before merging.
 3. Never commit `.env`, `.venv/`, `node_modules/`, or files in `data/uploads/`.
 4. Keep `pyproject.toml` as the single Python dependency source of truth.
 5. Never force-push `main` or overwrite shared commit history.

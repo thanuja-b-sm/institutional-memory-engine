@@ -1,6 +1,6 @@
 """Organization-scoped PostgreSQL repository and serialization helpers."""
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy import and_, or_, select
@@ -67,7 +67,12 @@ def resolve_organization_id(organization_id: str | None) -> str:
 
 
 def _format_iso(dt: datetime) -> str:
-    return dt.isoformat().replace("+00:00", "Z")
+    utc_dt = (
+        dt.astimezone(timezone.utc)
+        if dt.tzinfo is not None
+        else dt.replace(tzinfo=timezone.utc)
+    )
+    return utc_dt.isoformat().replace("+00:00", "Z")
 
 
 def _serialize_organization(org: Organization) -> OrganizationSchema:
@@ -456,7 +461,7 @@ def list_sources(
                 file_size_kb=max(0, round((src.file_size_bytes or 0) / 1024)),
                 department=src.department or "Management",
                 uploaded_by=str(meta.get("uploadedBy") or "System"),
-                uploaded_at=src.uploaded_at.strftime("%Y-%m-%d %H:%M"),
+                uploaded_at=_format_iso(src.uploaded_at),
                 status=src.status,  # type: ignore[arg-type]
                 extraction_summary=str(meta.get("extractionSummary") or ""),
                 page_count=meta.get("pageCount"),

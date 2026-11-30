@@ -3,18 +3,27 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import { defineConfig } from 'vite';
 
+const FRONTEND_ROOT = path.resolve(import.meta.dirname);
+const REPO_ROOT = path.resolve(FRONTEND_ROOT, '..');
+const NEXORA_DATA_DIR = path.resolve(REPO_ROOT, 'data', 'sample', 'nexora');
+
 export default defineConfig(() => {
   return {
+    envDir: REPO_ROOT,
+    envPrefix: 'VITE_',
     plugins: [react(), tailwindcss()],
     resolve: {
       alias: {
-        '@': path.resolve(import.meta.dirname, 'src'),
+        '@': path.resolve(FRONTEND_ROOT, 'src'),
       },
     },
     server: {
       host: '127.0.0.1',
       port: 5173,
       strictPort: true,
+      fs: {
+        allow: [FRONTEND_ROOT, NEXORA_DATA_DIR],
+      },
       proxy: {
         '/api': {
           target: 'http://127.0.0.1:8000',

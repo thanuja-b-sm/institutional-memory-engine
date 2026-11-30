@@ -17,7 +17,7 @@ import {
 } from '../../types/memory';
 import { getEntityContext, getLocalNeighborhood } from '../memoryService';
 import { ApiClient } from './apiClient';
-import { MemoryApi } from './MemoryApi';
+import { MemoryApi, MemoryApiCapabilities } from './MemoryApi';
 
 type RawGraphEntityDetail =
   | EntityDetailData
@@ -43,6 +43,13 @@ function isGraphData(value: RawGraphEntityDetail): value is GraphData {
  * Uses relative /api/v1 paths routed through Vite proxy in development.
  */
 export class HttpMemoryApi implements MemoryApi {
+  public readonly capabilities: MemoryApiCapabilities = {
+    askMemory: false,
+    uploadSource: false,
+    reprocessSource: false,
+    resetDemoState: false,
+  };
+
   private readonly client: ApiClient;
 
   constructor(client: ApiClient = new ApiClient()) {
@@ -142,7 +149,7 @@ export class HttpMemoryApi implements MemoryApi {
     formData.append('file', input.file, input.filename);
     formData.append('department', input.department);
     if (input.organizationId) {
-      formData.append('organization_id', input.organizationId);
+      formData.append('organizationId', input.organizationId);
     }
 
     return this.client.uploadFormData<Source>('/sources/upload', formData);

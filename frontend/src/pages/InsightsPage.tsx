@@ -110,7 +110,7 @@ export function InsightsPage({
           {visibleInsights.map((insight) => {
             const isReviewed = insight.status === 'reviewed';
             const primaryEvidenceSource =
-              sourceMap.get(insight.supportingSourceIds[1]) ??
+              sources.find((s) => s.code === insight.newEvidence.sourceCode) ??
               sourceMap.get(insight.supportingSourceIds[0]);
 
             return (

@@ -14,13 +14,13 @@ import {
   NavPage,
   Organization,
   OrganizationalEvent,
+  OverviewStats,
   Relationship,
   Source,
   UploadSourceInput,
 } from './types/memory';
 import {
   createMemoryApi,
-  resolveDataMode,
 } from './services/api/memoryApiFactory';
 import { MockMemoryApi } from './services/api/mockMemoryApi';
 import { Sidebar } from './components/layout/Sidebar';
@@ -43,9 +43,8 @@ const PLACEHOLDER_ORGANIZATION: Organization = {
 };
 
 export default function App() {
-  const dataMode = useMemo(() => resolveDataMode(), []);
-  const isPhase5AiAvailable = dataMode === 'mock';
   const memoryApi = useMemo(() => createMemoryApi(), []);
+  const { capabilities } = memoryApi;
 
   const [activePage, setActivePage] = useState<NavPage>('overview');
   const [organizations, setOrganizations] = useState<Organization[]>([]);
@@ -57,6 +56,7 @@ export default function App() {
   const [sources, setSources] = useState<Source[]>([]);
   const [events, setEvents] = useState<OrganizationalEvent[]>([]);
   const [insights, setInsights] = useState<MemoryInsight[]>([]);
+  const [overviewStats, setOverviewStats] = useState<OverviewStats | null>(null);
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string>('');
   const [pendingAskQuestion, setPendingAskQuestion] = useState<string | null>(null);
@@ -89,6 +89,7 @@ export default function App() {
         setSources(overview.sources);
         setEvents(overview.events);
         setInsights(overview.insights);
+        setOverviewStats(overview.stats ?? null);
         setConversations(overview.conversations);
         setNotifications(overview.notifications);
         setActiveConversationId((prev) =>
@@ -393,6 +394,7 @@ export default function App() {
                   sources={sources}
                   events={events}
                   insights={insights}
+                  stats={overviewStats}
                   onNavigate={setActivePage}
                   onInspectEntityInGraph={handleInspectEntityInGraph}
                   onOpenAskWithQuestion={handleOpenAskWithQuestion}
@@ -414,7 +416,7 @@ export default function App() {
               {activePage === 'ask' && (
                 <AskMemoryPage
                   activeOrg={activeOrg}
-                  isAskAvailable={isPhase5AiAvailable}
+                  isAskAvailable={capabilities.askMemory}
                   entities={entities}
                   relationships={relationships}
                   conversations={conversations}
@@ -455,7 +457,8 @@ export default function App() {
               {activePage === 'sources' && (
                 <SourcesPage
                   activeOrg={activeOrg}
-                  isUploadAvailable={isPhase5AiAvailable}
+                  isUploadAvailable={capabilities.uploadSource}
+                  canReprocess={capabilities.reprocessSource}
                   sources={sources}
                   onUploadSource={handleUploadSource}
                   onRetrySource={handleRetrySource}
@@ -466,6 +469,7 @@ export default function App() {
               {activePage === 'settings' && (
                 <SettingsPage
                   activeOrg={activeOrg}
+                  canResetDemo={capabilities.resetDemoState}
                   onResetDemoState={() => {
                     void handleResetDemoState();
                   }}

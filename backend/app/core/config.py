@@ -26,10 +26,8 @@ class Settings(BaseSettings):
     api_v1_prefix: str = "/api/v1"
 
     app_env: Literal["development", "staging", "production", "test"] = "development"
-    app_host: str = "127.0.0.1"
-    app_port: int = Field(default=8000, ge=1, le=65535)
-
-    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    cors_origins: str = "http://127.0.0.1:5173,http://localhost:5173"
+    app_public_origin: str = "http://127.0.0.1:5173"
 
     database_url: SecretStr | None = None
     test_database_url: SecretStr | None = None
@@ -40,13 +38,21 @@ class Settings(BaseSettings):
     upload_dir: str = "data/uploads"
     max_upload_size_mb: int = Field(default=25, ge=1, le=500)
 
-    @field_validator("gemini_model", "upload_dir")
+    @field_validator("gemini_model", "upload_dir", "app_public_origin")
     @classmethod
     def _validate_non_empty(cls, value: str) -> str:
         cleaned = value.strip()
         if not cleaned:
             raise ValueError("Configuration value must not be empty.")
         return cleaned
+
+    @field_validator("cors_origins")
+    @classmethod
+    def _validate_cors_origins(cls, value: str) -> str:
+        origins = [origin.strip() for origin in value.split(",") if origin.strip()]
+        if "*" in origins:
+            raise ValueError("Wildcard '*' is not allowed in CORS_ORIGINS.")
+        return ",".join(origins)
 
     @field_validator("database_url", "test_database_url")
     @classmethod
@@ -67,6 +73,14 @@ class Settings(BaseSettings):
         """Return normalized CORS origin URLs parsed from comma-separated config."""
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
+    @property
+    def resolved_upload_dir(self) -> Path:
+        """Resolve upload directory relative to REPO_ROOT rather than CWD."""
+        candidate = Path(self.upload_dir)
+        if candidate.is_absolute():
+            return candidate
+        return (REPO_ROOT / candidate).resolve()
+        
 
 @lru_cache
 def get_settings() -> Settings:

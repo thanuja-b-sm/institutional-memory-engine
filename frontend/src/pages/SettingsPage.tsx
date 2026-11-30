@@ -4,11 +4,13 @@ import { Organization } from '../types/memory';
 
 interface SettingsPageProps {
   activeOrg: Organization;
+  canResetDemo?: boolean;
   onResetDemoState: () => void;
 }
 
 export function SettingsPage({
   activeOrg,
+  canResetDemo = true,
   onResetDemoState,
 }: SettingsPageProps) {
   const [defaultGraphMode, setDefaultGraphMode] = useState<'global' | 'local'>(
@@ -157,18 +159,20 @@ export function SettingsPage({
             )}
           </div>
           <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => {
-                onResetDemoState();
-                setSavedNotice('Demonstration data reset to initial state.');
-                window.setTimeout(() => setSavedNotice(null), 2800);
-              }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#171E29] border border-[#273244] hover:border-[#36455E] text-[13px] font-medium text-[#E7ECF4] transition-colors whitespace-nowrap"
-            >
-              <RotateCcw className="w-3.5 h-3.5 text-[#8995A8]" />
-              Reset Demo Data
-            </button>
+            {canResetDemo && (
+              <button
+                type="button"
+                onClick={() => {
+                  onResetDemoState();
+                  setSavedNotice('Demonstration data reset to initial state.');
+                  window.setTimeout(() => setSavedNotice(null), 2800);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#171E29] border border-[#273244] hover:border-[#36455E] text-[13px] font-medium text-[#E7ECF4] transition-colors whitespace-nowrap"
+              >
+                <RotateCcw className="w-3.5 h-3.5 text-[#8995A8]" />
+                Reset Demo Data
+              </button>
+            )}
             <button
               type="submit"
               className="px-4 py-2 rounded-lg bg-[#648DFF] hover:bg-[#547DF0] text-[13px] font-medium text-white transition-colors whitespace-nowrap"

@@ -13,11 +13,19 @@ import {
   UploadSourceInput,
 } from '../../types/memory';
 
+export interface MemoryApiCapabilities {
+  askMemory: boolean;
+  uploadSource: boolean;
+  reprocessSource: boolean;
+  resetDemoState: boolean;
+}
+
 /**
  * Authoritative frontend data-service contract decoupling React UI components
  * from demonstration mocks (MockMemoryApi) and FastAPI HTTP transport (HttpMemoryApi).
  */
 export interface MemoryApi {
+  readonly capabilities: MemoryApiCapabilities;
   getOrganization(organizationId?: string): Promise<Organization>;
   getOverview(organizationId?: string): Promise<OverviewData>;
   getGraph(organizationId?: string): Promise<GraphData>;
