@@ -19,14 +19,6 @@ import { getEntityContext, getLocalNeighborhood } from '../memoryService';
 import { ApiClient } from './apiClient';
 import { MemoryApi } from './MemoryApi';
 
-const DEFAULT_API_ORGANIZATION: Organization = {
-  id: 'org-api-primary',
-  name: 'Institutional Memory Workspace',
-  subtitle: 'Connected FastAPI Backend',
-  isDemo: false,
-  region: 'FastAPI /api/v1',
-};
-
 type RawGraphEntityDetail =
   | EntityDetailData
   | {
@@ -58,37 +50,20 @@ export class HttpMemoryApi implements MemoryApi {
   }
 
   public async getOrganization(organizationId?: string): Promise<Organization> {
-    return {
-      ...DEFAULT_API_ORGANIZATION,
-      id: organizationId || DEFAULT_API_ORGANIZATION.id,
-    };
+    return this.client.requestJson<Organization>('/organization', {
+      query: { organizationId },
+    });
   }
 
   public async getOverview(organizationId?: string): Promise<OverviewData> {
-    const [organization, graph, sources, events, insights] = await Promise.all([
-      this.getOrganization(organizationId),
-      this.getGraph(organizationId),
-      this.getSources(organizationId),
-      this.getTimeline({ organizationId }),
-      this.getInsights(organizationId),
-    ]);
-
-    return {
-      organization,
-      organizations: [organization],
-      entities: graph.entities,
-      relationships: graph.relationships,
-      sources,
-      events,
-      insights,
-      conversations: [],
-      notifications: [],
-    };
+    return this.client.requestJson<OverviewData>('/overview', {
+      query: { organizationId },
+    });
   }
 
   public async getGraph(organizationId?: string): Promise<GraphData> {
     return this.client.requestJson<GraphData>('/graph', {
-      query: { organization_id: organizationId },
+      query: { organizationId },
     });
   }
 
@@ -98,7 +73,7 @@ export class HttpMemoryApi implements MemoryApi {
   ): Promise<EntityDetailData> {
     const payload = await this.client.requestJson<RawGraphEntityDetail>(
       `/graph/${encodeURIComponent(entityId)}`,
-      { query: { organization_id: organizationId } }
+      { query: { organizationId } }
     );
 
     if (isEntityDetailData(payload)) {
@@ -129,8 +104,8 @@ export class HttpMemoryApi implements MemoryApi {
     organizationId?: string
   ): Promise<GraphData> {
     const payload = await this.client.requestJson<RawGraphEntityDetail>(
-      `/graph/${encodeURIComponent(entityId)}`,
-      { query: { organization_id: organizationId } }
+      `/graph/${encodeURIComponent(entityId)}/neighborhood`,
+      { query: { organizationId } }
     );
 
     if (isGraphData(payload)) {
@@ -154,7 +129,7 @@ export class HttpMemoryApi implements MemoryApi {
 
   public async getSources(organizationId?: string): Promise<Source[]> {
     return this.client.requestJson<Source[]>('/sources', {
-      query: { organization_id: organizationId },
+      query: { organizationId },
     });
   }
 
@@ -178,8 +153,8 @@ export class HttpMemoryApi implements MemoryApi {
       method: 'POST',
       body: {
         question: request.question,
-        conversation_id: request.conversationId,
-        organization_id: request.organizationId,
+        conversationId: request.conversationId,
+        organizationId: request.organizationId,
       },
     });
 
@@ -198,7 +173,7 @@ export class HttpMemoryApi implements MemoryApi {
   ): Promise<OrganizationalEvent[]> {
     return this.client.requestJson<OrganizationalEvent[]>('/timeline', {
       query: {
-        organization_id: filters?.organizationId,
+        organizationId: filters?.organizationId,
         category: filters?.category && filters.category !== 'all' ? filters.category : undefined,
         department:
           filters?.department && filters.department !== 'all' ? filters.department : undefined,
@@ -209,7 +184,7 @@ export class HttpMemoryApi implements MemoryApi {
 
   public async getInsights(organizationId?: string): Promise<MemoryInsight[]> {
     return this.client.requestJson<MemoryInsight[]>('/insights', {
-      query: { organization_id: organizationId },
+      query: { organizationId },
     });
   }
 
@@ -223,7 +198,7 @@ export class HttpMemoryApi implements MemoryApi {
         method: 'PATCH',
         body: {
           status: payload.status,
-          reviewed_by: payload.reviewedBy,
+          reviewedBy: payload.reviewedBy,
         },
       }
     );

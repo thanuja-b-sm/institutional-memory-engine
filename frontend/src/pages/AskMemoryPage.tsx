@@ -22,6 +22,7 @@ import { KnowledgeGraphCanvas } from '../components/graph/KnowledgeGraphCanvas';
 
 interface AskMemoryPageProps {
   activeOrg: Organization;
+  isAskAvailable?: boolean;
   entities: Entity[];
   relationships: Relationship[];
   conversations: ChatConversation[];
@@ -45,6 +46,7 @@ const EXAMPLE_QUESTIONS = [
 
 export function AskMemoryPage({
   activeOrg,
+  isAskAvailable = true,
   entities,
   relationships,
   conversations,
@@ -551,6 +553,14 @@ export function AskMemoryPage({
         {/* Example Question Bar & Natural Language Input */}
         <div className="border-t border-[#273244] bg-[#121821] px-5 lg:px-8 py-4 shrink-0">
           <div className="max-w-3xl mx-auto space-y-2.5">
+            {!isAskAvailable && (
+              <div
+                role="status"
+                className="px-3 py-2 rounded-lg bg-[#171E29] border border-[#273244] text-[12px] text-[#F0BD5E]"
+              >
+                Ask Memory AI reasoning (POST /api/v1/memory/ask) is unavailable in API mode until Phase 5 Gemini integration.
+              </div>
+            )}
             {activeConversation && activeConversation.messages.length > 0 && (
               <div className="flex items-center gap-2 overflow-x-auto pb-1">
                 {EXAMPLE_QUESTIONS.map((q) => (

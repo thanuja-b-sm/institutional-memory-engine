@@ -55,54 +55,52 @@ Returns basic service metadata and endpoint pointers.
 
 ---
 
-## Planned Business Endpoints (`/api/v1`, camelCase JSON)
-
-> **Status:** Planned contracts for subsequent backend API implementation phases. Not implemented in Mission BE-01.
+## Implemented Business Endpoints (`/api/v1`, camelCase JSON)
 
 ### `GET /api/v1/organization`
-- **Query:** `organizationId?: string`
-- **Response (`200 OK`):** `Organization` (`{ id, name, subtitle, isDemo, isEmpty?, region }`)
+- **Query:** `organizationId?: string` (defaults to `org-nexora`)
+- **Response (`200 OK`):** `Organization` (`{ id, name, subtitle, isDemo, isEmpty?, region }`), `404` if missing.
 
 ### `GET /api/v1/overview`
-- **Query:** `organizationId?: string`
-- **Response (`200 OK`):** `OverviewData` (`{ organization, organizations, entities, relationships, sources, events, insights, conversations, notifications }`)
+- **Query:** `organizationId?: string` (defaults to `org-nexora`)
+- **Response (`200 OK`):** `OverviewData` (`{ organization, organizations, entities, relationships, sources, events, insights, conversations, notifications, stats, recentDecisions, recentEvents }`) where `stats` includes `totalEntities`, `totalRelationships`, `evidenceSupportedRelationships` (actual `evidence_status == "supported"` count), `totalSources`, `totalEvents`, `openInsights`.
 
 ### `GET /api/v1/graph`
 - **Query:** `organizationId?: string`
 - **Response (`200 OK`):** `GraphData` (`{ entities: Entity[], relationships: Relationship[] }`)
-  - `Relationship` serialization maps backend `review_status` (`proposed | verified | rejected`) and `evidence_status` (`supported | missing | unavailable`) cleanly alongside `verified` / `evidenceRef` fields.
+  - `Relationship` preserves `sourceId`, `targetId`, `sourceEntityId`, `targetEntityId`, `verified`, `reviewStatus` (`proposed | verified | rejected`), `evidenceStatus` (`supported | missing | unavailable`), `confidence`, `metadata`, and `evidenceRef` (only when available).
 
-### `GET /api/v1/graph/{id}`
-- **Path:** `id` (entity ID)
+### `GET /api/v1/graph/{entity_id}`
+- **Path:** `entity_id`
 - **Query:** `organizationId?: string`
-- **Response (`200 OK`):** `EntityDetailData` (`{ entity, connectedEntities: [{ entity, relationship, direction }], relatedDecisions, supportingDocuments }`)
+- **Response (`200 OK`):** `EntityDetailData` (`{ entity, connectedEntities: [{ entity, relationship, direction }], relatedDecisions, supportingDocuments }`), `404` if unknown.
 
-### `GET /api/v1/graph/{id}/neighborhood`
-- **Path:** `id` (focal entity ID)
-- **Query:** `organizationId?: string`, `hops?: number` (default `1`)
-- **Response (`200 OK`):** `GraphData` (`{ entities: Entity[], relationships: Relationship[] }`)
+### `GET /api/v1/graph/{entity_id}/neighborhood`
+- **Path:** `entity_id`
+- **Query:** `organizationId?: string`
+- **Response (`200 OK`):** `GraphData` (`{ entities: Entity[], relationships: Relationship[] }`), 1-hop neighborhood preserving edge direction, `404` if unknown.
 
 ### `GET /api/v1/sources`
-- **Query:** `organizationId?: string`, `status?: SourceStatus`
+- **Query:** `organizationId?: string`, `status?: SourceStatus`, `department?: string`, `fileType?: string`
 - **Response (`200 OK`):** `Source[]`
 
-### `POST /api/v1/sources/upload`
-- **Request:** `multipart/form-data` with `file` (PDF/DOCX/TXT/CSV, max 25 MB), `department`, optional `organizationId`
-- **Response (`201 Created` / `200 OK`):** `Source` (`status: "pending" | "processing" | "completed" | "failed"`)
-
-### `POST /api/v1/memory/ask`
-- **Request:** `{ question: string, conversationId?: string, organizationId?: string }`
-- **Response (`200 OK`):** `{ message: ChatMessage, conversationId?: string }` where `ChatMessage` includes `summary`, `causalChain`, `entityIds`, `citations`, `focusSubgraphIds`, `caveat`.
-
 ### `GET /api/v1/timeline`
-- **Query:** `organizationId?: string`, `category?: EventCategory | "all"`, `department?: Department | "all"`, `q?: string`
-- **Response (`200 OK`):** `OrganizationalEvent[]` ordered descending by `occurredAt`
+- **Query:** `organizationId?: string`, `department?: string`, `eventType?: string`, `search?: string`, `startDate?: datetime`, `endDate?: datetime`
+- **Response (`200 OK`):** `OrganizationalEvent[]` ordered descending by `occurredAt`.
 
 ### `GET /api/v1/insights`
 - **Query:** `organizationId?: string`, `status?: InsightStatus`
-- **Response (`200 OK`):** `MemoryInsight[]`
+- **Response (`200 OK`):** `MemoryInsight[]` including `evidence` items with established `pageNumber` and `excerpt` only.
 
-### `PATCH /api/v1/insights/{id}`
-- **Path:** `id` (insight ID)
+### `PATCH /api/v1/insights/{insight_id}`
+- **Path:** `insight_id`
+- **Query:** `organizationId?: string`
 - **Request:** `{ status: "open" | "monitoring" | "reviewed", reviewedBy?: string }`
-- **Response (`200 OK`):** Updated `MemoryInsight`
+- **Response (`200 OK`):** Updated `MemoryInsight` persisted in PostgreSQL (`404` if unknown, `422` if invalid status).
+
+---
+
+## Deferred Endpoints (`501 Not Implemented` until Phase 5)
+
+- `POST /api/v1/sources/upload` — Returns `501 Not Implemented` (`Document upload and Gemini extraction are deferred to Phase 5.`).
+- `POST /api/v1/memory/ask` — Returns `501 Not Implemented` (`Ask Memory AI reasoning is deferred to Phase 5 (Gemini integration).`).

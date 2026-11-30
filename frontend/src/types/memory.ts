@@ -73,6 +73,9 @@ export interface Entity {
   layoutHint?: { x: number; y: number };
 }
 
+export type ReviewStatus = 'proposed' | 'verified' | 'rejected';
+export type EvidenceStatus = 'supported' | 'missing' | 'unavailable';
+
 export interface Relationship {
   id: string;
   sourceId: string;
@@ -81,6 +84,8 @@ export interface Relationship {
   label: string;
   description: string;
   verified: boolean;
+  reviewStatus?: ReviewStatus;
+  evidenceStatus?: EvidenceStatus;
   confidence: number;
   createdAt: string;
   evidenceRef?: EvidenceReference;
@@ -265,6 +270,15 @@ export interface EntityDetailData {
   supportingDocuments: Entity[];
 }
 
+export interface OverviewStats {
+  totalEntities: number;
+  totalRelationships: number;
+  evidenceSupportedRelationships: number;
+  totalSources: number;
+  totalEvents: number;
+  openInsights: number;
+}
+
 export interface OverviewData {
   organization: Organization;
   organizations: Organization[];
@@ -275,6 +289,9 @@ export interface OverviewData {
   insights: MemoryInsight[];
   conversations: ChatConversation[];
   notifications: AppNotification[];
+  stats?: OverviewStats;
+  recentDecisions?: Entity[];
+  recentEvents?: OrganizationalEvent[];
 }
 
 export interface UploadSourceInput {

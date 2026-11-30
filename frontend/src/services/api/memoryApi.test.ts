@@ -222,6 +222,9 @@ test('HttpMemoryApi routes requests to /api/v1 endpoints and omits manual multip
   await api.getGraph();
   assert.equal(calls[0].url, '/api/v1/graph');
 
+  await api.getEntityNeighborhood('D-014');
+  assert.equal(calls[1].url, '/api/v1/graph/D-014/neighborhood');
+
   const file = new File(['hello'], 'note.txt', { type: 'text/plain' });
   const uploaded = await api.uploadSource({
     file,
@@ -230,12 +233,12 @@ test('HttpMemoryApi routes requests to /api/v1 endpoints and omits manual multip
     department: 'Procurement',
   });
   assert.equal(uploaded.id, 'SRC-API-1');
-  assert.equal(calls[1].url, '/api/v1/sources/upload');
-  const uploadHeaders = (calls[1].init?.headers ?? {}) as Record<string, string>;
+  assert.equal(calls[2].url, '/api/v1/sources/upload');
+  const uploadHeaders = (calls[2].init?.headers ?? {}) as Record<string, string>;
   assert.equal(uploadHeaders['Content-Type'], undefined);
-  assert.ok(calls[1].init?.body instanceof FormData);
+  assert.ok(calls[2].init?.body instanceof FormData);
 
   const askRes = await api.askMemory({ question: 'Why is Order #1042 delayed?' });
   assert.equal(askRes.message.content, 'Backend response');
-  assert.equal(calls[2].url, '/api/v1/memory/ask');
+  assert.equal(calls[3].url, '/api/v1/memory/ask');
 });

@@ -30,6 +30,7 @@ const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
 
 interface SourcesPageProps {
   activeOrg: Organization;
+  isUploadAvailable?: boolean;
   sources: Source[];
   onUploadSource: (input: UploadSourceInput) => Promise<Source>;
   onRetrySource: (sourceId: string) => Promise<Source>;
@@ -79,6 +80,7 @@ function StatusDisplay({ status }: { status: SourceStatus }) {
 
 export function SourcesPage({
   activeOrg,
+  isUploadAvailable = true,
   sources,
   onUploadSource,
   onRetrySource,
@@ -219,6 +221,14 @@ export function SourcesPage({
                 <span className="font-mono text-[#D3DCE8]">TXT</span> ·{' '}
                 <span className="font-mono text-[#D3DCE8]">CSV</span> (max {MAX_FILE_SIZE_MB} MB)
               </p>
+              {!isUploadAvailable && (
+                <p
+                  role="status"
+                  className="text-[12px] text-[#F0BD5E] mt-1.5"
+                >
+                  Document upload &amp; Gemini extraction (POST /api/v1/sources/upload) is unavailable in API mode until Phase 5; displaying persisted PostgreSQL source records below.
+                </p>
+              )}
             </div>
           </div>
 
@@ -259,7 +269,7 @@ export function SourcesPage({
               {isUploading ? 'Uploading…' : 'Choose File'}
             </button>
 
-            {activeOrg.isDemo && (
+            {isUploadAvailable && activeOrg.isDemo && (
               <button
                 type="button"
                 disabled={isUploading}

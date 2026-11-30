@@ -20,6 +20,7 @@ import {
 } from './types/memory';
 import {
   createMemoryApi,
+  resolveDataMode,
 } from './services/api/memoryApiFactory';
 import { MockMemoryApi } from './services/api/mockMemoryApi';
 import { Sidebar } from './components/layout/Sidebar';
@@ -42,6 +43,8 @@ const PLACEHOLDER_ORGANIZATION: Organization = {
 };
 
 export default function App() {
+  const dataMode = useMemo(() => resolveDataMode(), []);
+  const isPhase5AiAvailable = dataMode === 'mock';
   const memoryApi = useMemo(() => createMemoryApi(), []);
 
   const [activePage, setActivePage] = useState<NavPage>('overview');
@@ -411,6 +414,7 @@ export default function App() {
               {activePage === 'ask' && (
                 <AskMemoryPage
                   activeOrg={activeOrg}
+                  isAskAvailable={isPhase5AiAvailable}
                   entities={entities}
                   relationships={relationships}
                   conversations={conversations}
@@ -451,6 +455,7 @@ export default function App() {
               {activePage === 'sources' && (
                 <SourcesPage
                   activeOrg={activeOrg}
+                  isUploadAvailable={isPhase5AiAvailable}
                   sources={sources}
                   onUploadSource={handleUploadSource}
                   onRetrySource={handleRetrySource}
