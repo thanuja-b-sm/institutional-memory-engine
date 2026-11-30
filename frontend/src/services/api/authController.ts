@@ -10,7 +10,11 @@ import { MemoryApi } from './MemoryApi';
 import { createMemoryApi, resolveDataMode } from './memoryApiFactory';
 import { MockMemoryApi } from './mockMemoryApi';
 
-export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
+export type AuthStatus =
+  | 'loading'
+  | 'authenticated'
+  | 'unauthenticated'
+  | 'connection_error';
 
 export interface AuthStateSnapshot {
   status: AuthStatus;
@@ -143,9 +147,9 @@ export class AuthController {
       const message =
         err instanceof Error
           ? err.message
-          : 'Unable to verify authentication status.';
+          : 'Unable to reach authentication service.';
       this.updateState({
-        status: 'unauthenticated',
+        status: 'connection_error',
         user: null,
         authError: message,
       });

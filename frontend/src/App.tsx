@@ -47,6 +47,7 @@ export default function App() {
     status: authStatus,
     user: currentUser,
     authError,
+    configError,
     dataMode,
     memoryApi,
     login,
@@ -54,8 +55,14 @@ export default function App() {
     logoutAll,
     listSessions,
     revokeSession,
+    refreshSession,
   } = useAuth();
-  const { capabilities } = memoryApi;
+  const capabilities = memoryApi?.capabilities ?? {
+    askMemory: false,
+    uploadSource: false,
+    reprocessSource: false,
+    resetDemoState: false,
+  };
 
   const [activePage, setActivePage] = useState<NavPage>('overview');
   const [organizations, setOrganizations] = useState<Organization[]>([]);
@@ -87,6 +94,7 @@ export default function App() {
 
   const loadWorkspace = useCallback(
     async (organizationId?: string, preserveSelection = false) => {
+      if (!memoryApi) return;
       setIsLoading(true);
       setLoadError(null);
       setActionError(null);
@@ -149,7 +157,7 @@ export default function App() {
   );
 
   useEffect(() => {
-    if (!hasActiveIngestion || activeOrg.id === 'loading') return;
+    if (!memoryApi || !hasActiveIngestion || activeOrg.id === 'loading') return;
 
     let cancelled = false;
     const intervalId = window.setInterval(() => {
@@ -236,6 +244,7 @@ export default function App() {
   };
 
   const handleToggleInsightReviewed = async (insightId: string) => {
+    if (!memoryApi) return;
     const target = insights.find((ins) => ins.id === insightId);
     if (!target) return;
 
@@ -258,6 +267,9 @@ export default function App() {
   };
 
   const handleUploadSource = async (input: UploadSourceInput): Promise<Source> => {
+    if (!memoryApi) {
+      throw new Error('Data provider is unavailable.');
+    }
     setActionError(null);
     const created = await memoryApi.uploadSource({
       ...input,
@@ -269,7 +281,7 @@ export default function App() {
 
   const handleRetrySource = async (sourceId: string): Promise<Source> => {
     setActionError(null);
-    if (!memoryApi.reprocessSource) {
+    if (!memoryApi?.reprocessSource) {
       throw new Error(
         'Source reprocessing endpoint is not configured in HTTP API mode.'
       );
@@ -284,6 +296,9 @@ export default function App() {
   const handleAskMemory = async (
     request: AskMemoryRequest
   ): Promise<AskMemoryResponse> => {
+    if (!memoryApi) {
+      throw new Error('Data provider is unavailable.');
+    }
     setActionError(null);
     return memoryApi.askMemory({
       ...request,
@@ -303,7 +318,7 @@ export default function App() {
   };
 
   const handleResetDemoState = async () => {
-    if (memoryApi.resetDemoState) {
+    if (memoryApi?.resetDemoState) {
       await memoryApi.resetDemoState();
     }
     await loadWorkspace(organizations[0]?.id);
@@ -315,6 +330,39 @@ export default function App() {
         ?.role ?? currentUser?.memberships[0]?.role,
     [currentUser, activeOrg.id]
   );
+
+  if (configError || authStatus === 'connection_error') {
+    return (
+      <div className="min-h-screen w-screen bg-[#0D1117] text-[#E7ECF4] flex items-center justify-center p-6">
+        <div
+          role="alert"
+          className="w-full max-w-lg rounded-xl bg-[#121821] border border-[#E55B64]/40 p-7 space-y-4"
+        >
+          <div className="flex items-center gap-2.5 text-[#F28289]">
+            <AlertTriangle className="w-5 h-5 shrink-0" />
+            <h1 className="text-[17px] font-semibold text-[#E7ECF4]">
+              {configError ? 'Invalid Application Configuration' : 'API Connection Error'}
+            </h1>
+          </div>
+          <p className="text-[13.5px] text-[#B9C4D6] leading-relaxed">
+            {configError ??
+              authError ??
+              'Unable to contact the authentication server. Verify the FastAPI backend is running.'}
+          </p>
+          {!configError && (
+            <button
+              type="button"
+              onClick={() => void refreshSession()}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#648DFF] hover:bg-[#547DF0] text-[13px] font-medium text-white transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Retry Connection
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   if (authStatus === 'loading') {
     return (

@@ -26,10 +26,15 @@ export interface ApiClientConfig {
 const MUTATION_METHODS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
 
 function readEnvBaseUrl(): string | undefined {
-  const meta = import.meta as ImportMeta & {
-    env?: Record<string, string | undefined>;
-  };
-  return meta.env?.VITE_API_BASE_URL;
+  // Direct static access ensures Vite injects `import.meta.env` in dev and build.
+  const viteValue = import.meta.env?.VITE_API_BASE_URL;
+  if (viteValue !== undefined) {
+    return viteValue;
+  }
+  const maybeProcess = (
+    globalThis as { process?: { env?: Record<string, string | undefined> } }
+  ).process;
+  return maybeProcess?.env?.VITE_API_BASE_URL;
 }
 
 function normalizeBaseUrl(raw?: string): string {

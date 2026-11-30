@@ -12,15 +12,21 @@ export interface MemoryApiFactoryOptions {
   mockOptions?: MockMemoryApiOptions;
 }
 
-function readEnvValue(key: string): string | undefined {
-  const meta = import.meta as ImportMeta & {
-    env?: Record<string, string | undefined>;
-  };
-  return meta.env?.[key];
+function readViteDataMode(): string | undefined {
+  // Use direct static `import.meta.env.VITE_DATA_MODE` so Vite injects/replaces it
+  // in both dev and production builds, with safe fallback for Node test execution.
+  const viteValue = import.meta.env?.VITE_DATA_MODE;
+  if (viteValue !== undefined) {
+    return viteValue;
+  }
+  const maybeProcess = (
+    globalThis as { process?: { env?: Record<string, string | undefined> } }
+  ).process;
+  return maybeProcess?.env?.VITE_DATA_MODE;
 }
 
 export function resolveDataMode(explicitMode?: string): DataMode {
-  const raw = (explicitMode ?? readEnvValue('VITE_DATA_MODE') ?? 'mock')
+  const raw = (explicitMode ?? readViteDataMode() ?? 'mock')
     .trim()
     .toLowerCase();
 

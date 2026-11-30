@@ -1,13 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { createServer, loadEnv, resolveConfig } from 'vite';
 import App from '../../App';
 import { AuthProvider } from '../../context/AuthContext';
 import { Sidebar } from '../../components/layout/Sidebar';
 import { SettingsPage } from '../../pages/SettingsPage';
 import { AuthController } from './authController';
 import { ApiError, FetchLike } from './apiClient';
+import { HttpMemoryApi } from './httpMemoryApi';
+import { createMemoryApi, resolveDataMode } from './memoryApiFactory';
+import { MockMemoryApi } from './mockMemoryApi';
 import { AuthUser, SessionRecord } from '../../types/memory';
 
 const SAMPLE_USER: AuthUser = {
@@ -352,4 +359,113 @@ test('Logout, session listing, individual revocation, logout-all, and authentica
   assert.match(settingsHtml, /Log Out All Sessions/);
 
   controller.dispose();
+});
+
+test('Vite dev transform injects VITE_DATA_MODE=api from envDir into memoryApiFactory and apiClient', async () => {
+  const frontendRoot = path.resolve(import.meta.dirname, '../../..');
+  const repoRoot = path.resolve(frontendRoot, '..');
+  const resolved = await resolveConfig({ root: frontendRoot }, 'serve', 'development');
+  assert.ok(typeof resolved.envDir === 'string');
+  assert.equal(path.resolve(resolved.envDir), repoRoot);
+  assert.equal(resolved.envPrefix, 'VITE_');
+
+  if (fs.existsSync(path.join(repoRoot, '.env'))) {
+    const repoEnv = loadEnv('development', repoRoot, 'VITE_');
+    assert.ok('VITE_DATA_MODE' in repoEnv);
+  }
+
+  // Create an isolated temp envDir with VITE_DATA_MODE=api to verify Vite's real AST/env transform
+  const tempEnvDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ime-vite-env-'));
+  fs.writeFileSync(
+    path.join(tempEnvDir, '.env'),
+    'VITE_DATA_MODE=api\nVITE_API_BASE_URL=/api/v1\n',
+    'utf8'
+  );
+
+  const server = await createServer({
+    root: frontendRoot,
+    envDir: tempEnvDir,
+    envPrefix: 'VITE_',
+    configFile: false,
+    server: { middlewareMode: true, hmr: false },
+    optimizeDeps: { noDiscovery: true },
+  });
+
+  try {
+    const factoryTransform = await server.transformRequest('/src/services/api/memoryApiFactory.ts');
+    assert.ok(factoryTransform);
+    assert.match(factoryTransform.code, /import\.meta\.env\s*=/);
+    assert.match(factoryTransform.code, /"VITE_DATA_MODE":\s*"api"/);
+
+    const clientTransform = await server.transformRequest('/src/services/api/apiClient.ts');
+    assert.ok(clientTransform);
+    assert.match(clientTransform.code, /import\.meta\.env\s*=/);
+    assert.match(clientTransform.code, /"VITE_API_BASE_URL":\s*"\/api\/v1"/);
+  } finally {
+    await server.close();
+    fs.rmSync(tempEnvDir, { recursive: true, force: true });
+  }
+});
+
+test('Environment-driven mode selection, API connection-error gate, mock preservation, and invalid-mode failure', async () => {
+  const prevMode = process.env.VITE_DATA_MODE;
+  try {
+    // 1. Env-driven API mode (without explicit mode argument)
+    process.env.VITE_DATA_MODE = 'api';
+    assert.equal(resolveDataMode(), 'api');
+    const apiInstance = createMemoryApi();
+    assert.ok(apiInstance instanceof HttpMemoryApi);
+
+    const apiController = new AuthController({
+      fetchFn: async () => {
+        throw new TypeError('connect ECONNREFUSED 127.0.0.1:8000');
+      },
+    });
+    assert.equal(apiController.dataMode, 'api');
+    assert.equal(apiController.getSnapshot().status, 'loading');
+    assert.ok(apiController.memoryApi instanceof HttpMemoryApi);
+
+    // Network failure -> connection_error with Retry button, NEVER mock fallback
+    await apiController.restoreSession();
+    assert.equal(apiController.getSnapshot().status, 'connection_error');
+    const errorHtml = renderToStaticMarkup(
+      React.createElement(AuthProvider, {
+        controller: apiController,
+        children: React.createElement(App),
+      })
+    );
+    assert.match(errorHtml, /API Connection Error/);
+    assert.match(errorHtml, /Retry Connection/);
+    assert.doesNotMatch(errorHtml, /Nexora Demo Analyst/);
+    assert.doesNotMatch(errorHtml, /Demonstration Data/);
+    apiController.dispose();
+
+    // 2. Explicit mock mode preserves demonstration mode cleanly
+    process.env.VITE_DATA_MODE = 'mock';
+    assert.equal(resolveDataMode(), 'mock');
+    const mockController = new AuthController();
+    assert.equal(mockController.dataMode, 'mock');
+    assert.equal(mockController.getSnapshot().status, 'authenticated');
+    assert.equal(mockController.getSnapshot().user?.fullName, 'Nexora Demo Analyst');
+    assert.ok(mockController.memoryApi instanceof MockMemoryApi);
+    mockController.dispose();
+
+    // 3. Invalid mode throws clearly and AuthProvider renders configuration error instead of mock fallback
+    process.env.VITE_DATA_MODE = 'invalid-mode';
+    assert.throws(() => resolveDataMode(), /Unsupported VITE_DATA_MODE "invalid-mode"/);
+    const invalidConfigHtml = renderToStaticMarkup(
+      React.createElement(AuthProvider, {
+        children: React.createElement(App),
+      })
+    );
+    assert.match(invalidConfigHtml, /Invalid Application Configuration/);
+    assert.match(invalidConfigHtml, /Unsupported VITE_DATA_MODE/);
+    assert.doesNotMatch(invalidConfigHtml, /Nexora Demo Analyst/);
+  } finally {
+    if (prevMode === undefined) {
+      delete process.env.VITE_DATA_MODE;
+    } else {
+      process.env.VITE_DATA_MODE = prevMode;
+    }
+  }
 });
