@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
     database_url: SecretStr | None = None
+    test_database_url: SecretStr | None = None
 
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-3.8-flash"
@@ -47,7 +48,7 @@ class Settings(BaseSettings):
             raise ValueError("Configuration value must not be empty.")
         return cleaned
 
-    @field_validator("database_url")
+    @field_validator("database_url", "test_database_url")
     @classmethod
     def _validate_database_url(cls, value: SecretStr | None) -> SecretStr | None:
         if value is None:

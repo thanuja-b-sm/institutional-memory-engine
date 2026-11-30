@@ -15,6 +15,7 @@ dependencies = [
     "pydantic-settings",
     "sqlalchemy",
     "psycopg[binary]",
+    "alembic",
     "google-genai",
     "python-multipart",
 ]

@@ -1,0 +1,285 @@
+[
+  {
+    "id": "TL-007",
+    "organization_id": "org-nexora",
+    "type": "event",
+    "title": "Delivery DEL-042 placed on outbound hold notice",
+    "description": "Logistics flagged Delivery DEL-042 as at risk of missing the Nov 16 Northstar Manufacturing window because 38 replenishment units from PR-087 remain unshipped.",
+    "occurred_at": "2026-11-12T17:10:00Z",
+    "recorded_at": "2026-11-12T17:10:00Z",
+    "department": "Logistics",
+    "source_id": "SRC-006",
+    "metadata": {
+      "displayDate": "Nov 12, 2026",
+      "displayTime": "17:10",
+      "actorName": "Marcus Vance",
+      "evidenceCode": "LOG-DEL-042"
+    },
+    "entities": [
+      {
+        "entity_id": "DEL-042",
+        "role": "primary"
+      },
+      {
+        "entity_id": "ORD-1042",
+        "role": "related"
+      },
+      {
+        "entity_id": "PR-087",
+        "role": "related"
+      },
+      {
+        "entity_id": "RSK-003",
+        "role": "related"
+      }
+    ]
+  },
+  {
+    "id": "TL-006",
+    "organization_id": "org-nexora",
+    "type": "assumption",
+    "title": "Potential assumption drift detected on Supplier A delivery lead time",
+    "description": "New audit metrics from Report REP-009 (10-day actual delivery average) contradict the 48-hour delivery assumption (ASM-004) underpinning Decision D-014.",
+    "occurred_at": "2026-11-12T15:10:00Z",
+    "recorded_at": "2026-11-12T15:10:00Z",
+    "department": "Procurement",
+    "source_id": "SRC-002",
+    "metadata": {
+      "displayDate": "Nov 12, 2026",
+      "displayTime": "15:10",
+      "evidenceCode": "REP-009",
+      "assumptionShift": {
+        "previous": "48 hours (MTG-012)",
+        "observed": "10 days (REP-009, p. 6)"
+      }
+    },
+    "entities": [
+      {
+        "entity_id": "ASM-004",
+        "role": "primary"
+      },
+      {
+        "entity_id": "D-014",
+        "role": "related"
+      },
+      {
+        "entity_id": "REP-009",
+        "role": "related"
+      },
+      {
+        "entity_id": "SUP-A",
+        "role": "related"
+      },
+      {
+        "entity_id": "RSK-003",
+        "role": "related"
+      }
+    ]
+  },
+  {
+    "id": "TL-005",
+    "organization_id": "org-nexora",
+    "type": "document",
+    "title": "Supplier Performance Report REP-009 indexed into memory",
+    "description": "Q4 vendor audit covering Oct 15 – Nov 11 shipments added to organizational memory. Shows Supplier A lead times expanded to 10 days while Supplier B held 4.8 days.",
+    "occurred_at": "2026-11-12T14:22:00Z",
+    "recorded_at": "2026-11-12T14:22:00Z",
+    "department": "Procurement",
+    "source_id": "SRC-002",
+    "metadata": {
+      "displayDate": "Nov 12, 2026",
+      "displayTime": "14:22",
+      "actorName": "David Chen",
+      "evidenceCode": "REP-009"
+    },
+    "entities": [
+      {
+        "entity_id": "REP-009",
+        "role": "primary"
+      },
+      {
+        "entity_id": "SUP-A",
+        "role": "related"
+      },
+      {
+        "entity_id": "SUP-B",
+        "role": "related"
+      }
+    ]
+  },
+  {
+    "id": "TL-004",
+    "organization_id": "org-nexora",
+    "type": "decision",
+    "title": "Decision D-015: Emergency $47,500 credit release approved",
+    "description": "Finance authorized immediate disbursement for Purchase Request PR-087 contingent on preserving the penalty-free Nov 16 delivery SLA for Order #1042.",
+    "occurred_at": "2026-11-09T13:15:00Z",
+    "recorded_at": "2026-11-09T13:15:00Z",
+    "department": "Finance",
+    "source_id": "SRC-001",
+    "metadata": {
+      "displayDate": "Nov 09, 2026",
+      "displayTime": "13:15",
+      "actorName": "Sarah Wilson",
+      "evidenceCode": "MTG-012"
+    },
+    "entities": [
+      {
+        "entity_id": "D-015",
+        "role": "primary"
+      },
+      {
+        "entity_id": "PR-087",
+        "role": "related"
+      },
+      {
+        "entity_id": "ORD-1042",
+        "role": "related"
+      },
+      {
+        "entity_id": "PER-SARAH",
+        "role": "related"
+      }
+    ]
+  },
+  {
+    "id": "TL-003",
+    "organization_id": "org-nexora",
+    "type": "decision",
+    "title": "Decision D-014: Supplier A selected for PR-087 replenishment",
+    "description": "During Emergency Replenishment Review MTG-012, Procurement and Operations selected Supplier A over Supplier B based on an assumed 48-hour expedited delivery turnaround.",
+    "occurred_at": "2026-11-09T11:00:00Z",
+    "recorded_at": "2026-11-09T11:00:00Z",
+    "department": "Procurement",
+    "source_id": "SRC-001",
+    "metadata": {
+      "displayDate": "Nov 09, 2026",
+      "displayTime": "11:00",
+      "actorName": "David Chen & Alex Morgan",
+      "evidenceCode": "MTG-012"
+    },
+    "entities": [
+      {
+        "entity_id": "D-014",
+        "role": "primary"
+      },
+      {
+        "entity_id": "SUP-A",
+        "role": "related"
+      },
+      {
+        "entity_id": "ASM-004",
+        "role": "related"
+      },
+      {
+        "entity_id": "MTG-012",
+        "role": "related"
+      },
+      {
+        "entity_id": "PR-087",
+        "role": "related"
+      }
+    ]
+  },
+  {
+    "id": "TL-002",
+    "organization_id": "org-nexora",
+    "type": "event",
+    "title": "Purchase Request PR-087 submitted for 38 replenishment units",
+    "description": "Following the 38-unit deficit on Inventory Record INV-022, Procurement initiated an expedited requisition to close the gap for Order #1042.",
+    "occurred_at": "2026-11-08T13:30:00Z",
+    "recorded_at": "2026-11-08T13:30:00Z",
+    "department": "Procurement",
+    "source_id": "SRC-005",
+    "metadata": {
+      "displayDate": "Nov 08, 2026",
+      "displayTime": "13:30",
+      "actorName": "David Chen",
+      "evidenceCode": "PR-087"
+    },
+    "entities": [
+      {
+        "entity_id": "PR-087",
+        "role": "primary"
+      },
+      {
+        "entity_id": "INV-022",
+        "role": "related"
+      },
+      {
+        "entity_id": "ORD-1042",
+        "role": "related"
+      },
+      {
+        "entity_id": "PROC-001",
+        "role": "related"
+      }
+    ]
+  },
+  {
+    "id": "TL-001",
+    "organization_id": "org-nexora",
+    "type": "event",
+    "title": "Order #1042 received (50 units) and stock shortfall confirmed",
+    "description": "Sales logged 50-unit order from Northstar Manufacturing. Warehouse B count INV-022 verified only 12 uncommitted units on hand, breaching the 25-unit safety stock buffer.",
+    "occurred_at": "2026-11-08T09:15:00Z",
+    "recorded_at": "2026-11-08T09:15:00Z",
+    "department": "Sales",
+    "source_id": "SRC-003",
+    "metadata": {
+      "displayDate": "Nov 08, 2026",
+      "displayTime": "09:15",
+      "actorName": "Michael Brown & Elena Rostova",
+      "evidenceCode": "INV-022"
+    },
+    "entities": [
+      {
+        "entity_id": "ORD-1042",
+        "role": "primary"
+      },
+      {
+        "entity_id": "INV-022",
+        "role": "related"
+      },
+      {
+        "entity_id": "EVT-001",
+        "role": "related"
+      },
+      {
+        "entity_id": "ASM-002",
+        "role": "related"
+      }
+    ]
+  },
+  {
+    "id": "TL-000",
+    "organization_id": "org-nexora",
+    "type": "decision",
+    "title": "Decision D-011: Q4 Single-Source Expedite Policy ratified",
+    "description": "Management adopted a fast-track waiver in POL-04 permitting single-vendor selection without dual bidding when historical lead time is under 72 hours.",
+    "occurred_at": "2026-10-04T11:00:00Z",
+    "recorded_at": "2026-10-04T11:00:00Z",
+    "department": "Management",
+    "source_id": "SRC-007",
+    "metadata": {
+      "displayDate": "Oct 04, 2026",
+      "displayTime": "11:00",
+      "actorName": "Alex Morgan",
+      "evidenceCode": "POL-04"
+    },
+    "entities": [
+      {
+        "entity_id": "D-011",
+        "role": "primary"
+      },
+      {
+        "entity_id": "DOC-POL-04",
+        "role": "related"
+      },
+      {
+        "entity_id": "PER-ALEX",
+        "role": "related"
+      }
+    ]
+  }
+]

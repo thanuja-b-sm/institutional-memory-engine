@@ -1,0 +1,37 @@
+"""ORM model registry exporting all SQLAlchemy models and Base metadata."""
+
+from app.models.association import (
+    AvailabilityStatus,
+    EventEntity,
+    EvidenceRole,
+    InsightEvidence,
+    RelationshipEvidence,
+)
+from app.models.base import Base
+from app.models.entity import Entity
+from app.models.event import Event
+from app.models.memory_insight import InsightSeverity, InsightStatus, MemoryInsight
+from app.models.organization import Organization
+from app.models.relationship import EvidenceStatus, Relationship, ReviewStatus
+from app.models.source import Source, SourceChunk, SourceStatus
+
+__all__ = [
+    "AvailabilityStatus",
+    "Base",
+    "Entity",
+    "Event",
+    "EventEntity",
+    "EvidenceRole",
+    "EvidenceStatus",
+    "InsightEvidence",
+    "InsightSeverity",
+    "InsightStatus",
+    "MemoryInsight",
+    "Organization",
+    "Relationship",
+    "RelationshipEvidence",
+    "ReviewStatus",
+    "Source",
+    "SourceChunk",
+    "SourceStatus",
+]

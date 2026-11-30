@@ -1,0 +1,867 @@
+[
+  {
+    "id": "REL-001",
+    "organization_id": "org-nexora",
+    "source_entity_id": "ORD-1042",
+    "target_entity_id": "INV-022",
+    "type": "DEPENDS_ON",
+    "review_status": "verified",
+    "evidence_status": "supported",
+    "confidence": 0.99,
+    "metadata": {
+      "label": "checks stock in",
+      "description": "Order #1042 (50 units) checked against Inventory Record INV-022 (12 units available)."
+    },
+    "created_at": "2026-11-08T10:15:00Z",
+    "evidence": [
+      {
+        "source_id": "SRC-003",
+        "evidence_role": "supports",
+        "page_number": 1,
+        "excerpt": "SKU HV-400 physical count: 12 available, 0 in transit, safety stock threshold 25 units breached.",
+        "availability_status": "available",
+        "metadata": {
+          "evidenceRefId": "ev-inv-022",
+          "documentCode": "INV-022",
+          "section": "Row 14 — HV-400"
+        }
+      }
+    ]
+  },
+  {
+    "id": "REL-002",
+    "organization_id": "org-nexora",
+    "source_entity_id": "INV-022",
+    "target_entity_id": "EVT-001",
+    "type": "TRIGGERED",
+    "review_status": "verified",
+    "evidence_status": "missing",
+    "confidence": 0.98,
+    "metadata": {
+      "label": "triggered",
+      "description": "12-unit stock count against 50-unit order triggered 38-unit Inventory Deficit Alert."
+    },
+    "created_at": "2026-11-08T10:15:00Z",
+    "evidence": []
+  },
+  {
+    "id": "REL-003",
+    "organization_id": "org-nexora",
+    "source_entity_id": "INV-022",
+    "target_entity_id": "PR-087",
+    "type": "TRIGGERED",
+    "review_status": "verified",
+    "evidence_status": "supported",
+    "confidence": 0.99,
+    "metadata": {
+      "label": "triggered shortfall requisition",
+      "description": "38-unit inventory shortfall in INV-022 directly triggered Purchase Request PR-087."
+    },
+    "created_at": "2026-11-08T13:30:00Z",
+    "evidence": [
+      {
+        "source_id": "SRC-005",
+        "evidence_role": "supports",
+        "page_number": 1,
+        "excerpt": "Requisitioning 38 units HV-400 to satisfy Order #1042 balance. Vendor must deliver within 48 hours to hold Nov 16 dispatch.",
+        "availability_status": "available",
+        "metadata": {
+          "evidenceRefId": "ev-pr-087",
+          "documentCode": "PR-087",
+          "section": "Section 2 — Quantity & SLA"
+        }
+      }
+    ]
+  },
+  {
+    "id": "REL-004",
+    "organization_id": "org-nexora",
+    "source_entity_id": "PR-087",
+    "target_entity_id": "ORD-1042",
+    "type": "IMPACTS",
+    "review_status": "verified",
+    "evidence_status": "supported",
+    "confidence": 0.99,
+    "metadata": {
+      "label": "replenishes",
+      "description": "Purchase Request PR-087 supplies the missing 38 units required to complete Order #1042."
+    },
+    "created_at": "2026-11-08T13:30:00Z",
+    "evidence": [
+      {
+        "source_id": "SRC-005",
+        "evidence_role": "supports",
+        "page_number": 1,
+        "excerpt": "Requisitioning 38 units HV-400 to satisfy Order #1042 balance. Vendor must deliver within 48 hours to hold Nov 16 dispatch.",
+        "availability_status": "available",
+        "metadata": {
+          "evidenceRefId": "ev-pr-087",
+          "documentCode": "PR-087",
+          "section": "Section 2 — Quantity & SLA"
+        }
+      }
+    ]
+  },
+  {
+    "id": "REL-005",
+    "organization_id": "org-nexora",
+    "source_entity_id": "PR-087",
+    "target_entity_id": "D-014",
+    "type": "TRIGGERED",
+    "review_status": "verified",
+    "evidence_status": "supported",
+    "confidence": 0.99,
+    "metadata": {
+      "label": "resolved by",
+      "description": "Urgency of PR-087 prompted vendor selection Decision D-014."
+    },
+    "created_at": "2026-11-09T11:00:00Z",
+    "evidence": [
+      {
+        "source_id": "SRC-001",
+        "evidence_role": "supports",
+        "page_number": 3,
+        "excerpt": "Approved Supplier A for PR-087 (38 units) over Supplier B based on historical 48-hour dispatch turnaround documented in Q2 logs.",
+        "availability_status": "available",
+        "metadata": {
+          "evidenceRefId": "ev-d014-mtg",
+          "documentCode": "MTG-012",
+          "section": "Resolution 2.1 — Vendor Selection"
+        }
+      }
+    ]
+  },
+  {
+    "id": "REL-006",
+    "organization_id": "org-nexora",
+    "source_entity_id": "D-014",
+    "target_entity_id": "SUP-A",
+    "type": "SELECTED",
+    "review_status": "verified",
+    "evidence_status": "supported",
+    "confidence": 0.99,
+    "metadata": {
+      "label": "selected vendor",
+      "description": "Decision D-014 selected Supplier A to fulfill the 38 units for PR-087."
+    },
+    "created_at": "2026-11-09T11:00:00Z",
+    "evidence": [
+      {
+        "source_id": "SRC-001",
+        "evidence_role": "supports",
+        "page_number": 3,
+        "excerpt": "Approved Supplier A for PR-087 (38 units) over Supplier B based on historical 48-hour dispatch turnaround documented in Q2 logs.",
+        "availability_status": "available",
+        "metadata": {
+          "evidenceRefId": "ev-d014-mtg",
+          "documentCode": "MTG-012",
+          "section": "Resolution 2.1 — Vendor Selection"
+        }
+      }
+    ]
+  },
+  {
+    "id": "REL-007",
+    "organization_id": "org-nexora",
+    "source_entity_id": "D-014",
+    "target_entity_id": "ASM-004",
+    "type": "BASED_ON",
+    "review_status": "verified",
+    "evidence_status": "supported",
+    "confidence": 0.97,
+    "metadata": {
+      "label": "based on assumption",
+      "description": "Decision D-014 relied on the assumed 48-hour delivery turnaround for Supplier A."
+    },
+    "created_at": "2026-11-09T11:00:00Z",
+    "evidence": [
+      {
+        "source_id": "SRC-001",
+        "evidence_role": "supports",
+        "page_number": 3,
+        "excerpt": "Assumption logged: Supplier A maintains 48-hour regional expedite turnaround for quantities under 50 units.",
+        "availability_status": "available",
+        "metadata": {
+          "evidenceRefId": "ev-asm-004",
+          "documentCode": "MTG-012",
+          "section": "Assumptions Register"
+        }
+      }
+    ]
+  },
+  {
+    "id": "REL-008",
+    "organization_id": "org-nexora",
+    "source_entity_id": "D-014",
+    "target_entity_id": "MTG-012",
+    "type": "DOCUMENTED_IN",
+    "review_status": "verified",
+    "evidence_status": "supported",
+    "confidence": 0.99,
+    "metadata": {
+      "label": "documented in",
+      "description": "Original rationale and vendor comparison for D-014 are documented in Meeting MTG-012 (p. 3)."
+    },
+    "created_at": "2026-11-09T12:00:00Z",
+    "evidence": [
+      {
+        "source_id": "SRC-001",
+        "evidence_role": "supports",
+        "page_number": 3,
+        "excerpt": "Team agreed 48-hour delivery assumption for Supplier A was sufficient to receive 38 units by Nov 11 and clear outbound QA by Nov 14.",
+        "availability_status": "available",
+        "metadata": {
+          "evidenceRefId": "ev-mtg-012",
+          "documentCode": "MTG-012",
+          "section": "Minutes — Lead-Time Justification"
+        }
+      }
+    ]
+  },
+  {
+    "id": "REL-009",
+    "organization_id": "org-nexora",
+    "source_entity_id": "ASM-004",
+    "target_entity_id": "MTG-012",
+    "type": "DOCUMENTED_IN",
+    "review_status": "verified",
+    "evidence_status": "supported",
+    "confidence": 0.96,
+    "metadata": {
+      "label": "recorded in",
+      "description": "48-hour lead-time assumption was explicitly recorded during Meeting MTG-012."
+    },
+    "created_at": "2026-11-09T12:00:00Z",
+    "evidence": [
+      {
+        "source_id": "SRC-001",
+        "evidence_role": "supports",
+        "page_number": 3,
+        "excerpt": "Assumption logged: Supplier A maintains 48-hour regional expedite turnaround for quantities under 50 units.",
+        "availability_status": "available",
+        "metadata": {
+          "evidenceRefId": "ev-asm-004",
+          "documentCode": "MTG-012",
+          "section": "Assumptions Register"
+        }
+      }
+    ]
+  },
+  {
+    "id": "REL-010",
+    "organization_id": "org-nexora",
+    "source_entity_id": "REP-009",
+    "target_entity_id": "ASM-004",
+    "type": "CONTRADICTS",
+    "review_status": "verified",
+    "evidence_status": "supported",
+    "confidence": 0.96,
+    "metadata": {
+      "label": "contradicts (10d vs 48h)",
+      "description": "Report REP-009 documents a 10-day actual delivery time for Supplier A, contradicting the 48-hour assumption."
+    },
+    "created_at": "2026-11-12T15:10:00Z",
+    "evidence": [
+      {
+        "source_id": "SRC-002",
+        "evidence_role": "challenges",
+        "page_number": 6,
+        "excerpt": "Across 9 recent shipments, Supplier A averaged 10.0 calendar days door-to-dock; expedited 48-hour lane is currently suspended.",
+        "availability_status": "available",
+        "metadata": {
+          "evidenceRefId": "ev-rep-009",
+          "documentCode": "REP-009",
+          "section": "Section 3.2 — Supplier A Audit"
+        }
+      }
+    ]
+  },
+  {
+    "id": "REL-011",
+    "organization_id": "org-nexora",
+    "source_entity_id": "REP-009",
+    "target_entity_id": "SUP-A",
+    "type": "IMPACTS",
+    "review_status": "verified",
+    "evidence_status": "supported",
+    "confidence": 0.99,
+    "metadata": {
+      "label": "audits performance of",
+      "description": "Supplier Performance Report REP-009 reports Q4 fulfillment metrics for Supplier A."
+    },
+    "created_at": "2026-11-12T15:00:00Z",
+    "evidence": [
+      {
+        "source_id": "SRC-002",
+        "evidence_role": "supports",
+        "page_number": 6,
+        "excerpt": "Across 9 recent shipments, Supplier A averaged 10.0 calendar days door-to-dock; expedited 48-hour lane is currently suspended.",
+        "availability_status": "available",
+        "metadata": {
+          "evidenceRefId": "ev-rep-009",
+          "documentCode": "REP-009",
+          "section": "Section 3.2 — Supplier A Audit"
+        }
+      }
+    ]
+  },
+  {
+    "id": "REL-012",
+    "organization_id": "org-nexora",
+    "source_entity_id": "REP-009",
+    "target_entity_id": "RSK-003",
+    "type": "TRIGGERED",
+    "review_status": "verified",
+    "evidence_status": "supported",
+    "confidence": 0.95,
+    "metadata": {
+      "label": "surfaced conflict",
+      "description": "New 10-day lead-time evidence in REP-009 surfaced Delivery Schedule Conflict RSK-003."
+    },
+    "created_at": "2026-11-12T15:20:00Z",
+    "evidence": [
+      {
+        "source_id": "SRC-002",
+        "evidence_role": "supports",
+        "page_number": 6,
+        "excerpt": "Cross-check with active expedited orders indicates PR-087 / DEL-042 will miss Nov 16 customer commitment under 10-day lead time.",
+        "availability_status": "available",
+        "metadata": {
+          "evidenceRefId": "ev-rsk-003",
+          "documentCode": "REP-009",
+          "section": "Risk Flag"
+        }
+      }
+    ]
+  },
+  {
+    "id": "REL-013",
+    "organization_id": "org-nexora",
+    "source_entity_id": "ASM-004",
+    "target_entity_id": "RSK-003",
+    "type": "IMPACTS",
+    "review_status": "verified",
+    "evidence_status": "missing",
+    "confidence": 0.95,
+    "metadata": {
+      "label": "creates assumption drift",
+      "description": "Unvalidated 48-hour assumption creates an 8-day schedule gap on Order #1042."
+    },
+    "created_at": "2026-11-12T15:20:00Z",
+    "evidence": []
+  },
+  {
+    "id": "REL-014",
+    "organization_id": "org-nexora",
+    "source_entity_id": "RSK-003",
+    "target_entity_id": "DEL-042",
+    "type": "IMPACTS",
+    "review_status": "verified",
+    "evidence_status": "supported",
+    "confidence": 0.97,
+    "metadata": {
+      "label": "places at delay risk",
+      "description": "Schedule conflict places outbound Delivery DEL-042 at risk of missing the Nov 16 SLA."
+    },
+    "created_at": "2026-11-12T17:10:00Z",
+    "evidence": [
+      {
+        "source_id": "SRC-006",
+        "evidence_role": "supports",
+        "page_number": 2,
+        "excerpt": "DEL-042 cannot consolidate 50 units without 38-unit PR-087 arrival. Carrier slot reservation expires Nov 15.",
+        "availability_status": "available",
+        "metadata": {
+          "evidenceRefId": "ev-del-042",
+          "documentCode": "LOG-DEL-042",
+          "section": "Outbound Hold Notice"
+        }
+      }
+    ]
+  },
+  {
+    "id": "REL-015",
+    "organization_id": "org-nexora",
+    "source_entity_id": "ORD-1042",
+    "target_entity_id": "DEL-042",
+    "type": "DEPENDS_ON",
+    "review_status": "verified",
+    "evidence_status": "supported",
+    "confidence": 0.99,
+    "metadata": {
+      "label": "fulfilled via",
+      "description": "Order #1042 customer fulfillment depends on Delivery DEL-042 dispatch."
+    },
+    "created_at": "2026-11-09T15:00:00Z",
+    "evidence": [
+      {
+        "source_id": "SRC-006",
+        "evidence_role": "supports",
+        "page_number": 2,
+        "excerpt": "DEL-042 cannot consolidate 50 units without 38-unit PR-087 arrival. Carrier slot reservation expires Nov 15.",
+        "availability_status": "available",
+        "metadata": {
+          "evidenceRefId": "ev-del-042",
+          "documentCode": "LOG-DEL-042",
+          "section": "Outbound Hold Notice"
+        }
+      }
+    ]
+  },
+  {
+    "id": "REL-016",
+    "organization_id": "org-nexora",
+    "source_entity_id": "DEL-042",
+    "target_entity_id": "PR-087",
+    "type": "DEPENDS_ON",
+    "review_status": "verified",
+    "evidence_status": "supported",
+    "confidence": 0.99,
+    "metadata": {
+      "label": "awaits inbound units",
+      "description": "Delivery DEL-042 requires the 38 replenishment units from PR-087 before dispatch."
+    },
+    "created_at": "2026-11-09T15:10:00Z",
+    "evidence": [
+      {
+        "source_id": "SRC-006",
+        "evidence_role": "supports",
+        "page_number": 2,
+        "excerpt": "DEL-042 cannot consolidate 50 units without 38-unit PR-087 arrival. Carrier slot reservation expires Nov 15.",
+        "availability_status": "available",
+        "metadata": {
+          "evidenceRefId": "ev-del-042",
+          "documentCode": "LOG-DEL-042",
+          "section": "Outbound Hold Notice"
+        }
+      }
+    ]
+  },
+  {
+    "id": "REL-017",
+    "organization_id": "org-nexora",
+    "source_entity_id": "PR-087",
+    "target_entity_id": "SUP-A",
+    "type": "SUPPLIED_BY",
+    "review_status": "verified",
+    "evidence_status": "missing",
+    "confidence": 0.99,
+    "metadata": {
+      "label": "sourced from",
+      "description": "Purchase Request PR-087 issued to Supplier A following Decision D-014."
+    },
+    "created_at": "2026-11-09T11:20:00Z",
+    "evidence": []
+  },
+  {
+    "id": "REL-018",
+    "organization_id": "org-nexora",
+    "source_entity_id": "D-014",
+    "target_entity_id": "PER-DAVID",
+    "type": "APPROVED_BY",
+    "review_status": "verified",
+    "evidence_status": "missing",
+    "confidence": 0.99,
+    "metadata": {
+      "label": "proposed & approved by",
+      "description": "David Chen (Procurement Manager) sponsored and approved Supplier A selection in D-014."
+    },
+    "created_at": "2026-11-09T11:00:00Z",
+    "evidence": []
+  },
+  {
+    "id": "REL-019",
+    "organization_id": "org-nexora",
+    "source_entity_id": "D-014",
+    "target_entity_id": "PER-ALEX",
+    "type": "APPROVED_BY",
+    "review_status": "verified",
+    "evidence_status": "missing",
+    "confidence": 0.99,
+    "metadata": {
+      "label": "co-approved by",
+      "description": "Alex Morgan (Operations Manager) co-approved Decision D-014 during MTG-012."
+    },
+    "created_at": "2026-11-09T11:05:00Z",
+    "evidence": []
+  },
+  {
+    "id": "REL-020",
+    "organization_id": "org-nexora",
+    "source_entity_id": "MTG-012",
+    "target_entity_id": "PER-ALEX",
+    "type": "AUTHORED_BY",
+    "review_status": "verified",
+    "evidence_status": "missing",
+    "confidence": 0.98,
+    "metadata": {
+      "label": "chaired by",
+      "description": "Alex Morgan chaired Emergency Replenishment Review MTG-012."
+    },
+    "created_at": "2026-11-09T10:30:00Z",
+    "evidence": []
+  },
+  {
+    "id": "REL-021",
+    "organization_id": "org-nexora",
+    "source_entity_id": "MTG-012",
+    "target_entity_id": "PER-SARAH",
+    "type": "AUTHORED_BY",
+    "review_status": "verified",
+    "evidence_status": "missing",
+    "confidence": 0.97,
+    "metadata": {
+      "label": "attended by",
+      "description": "Sarah Wilson provided finance review during Meeting MTG-012."
+    },
+    "created_at": "2026-11-09T10:30:00Z",
+    "evidence": []
+  },
+  {
+    "id": "REL-022",
+    "organization_id": "org-nexora",
+    "source_entity_id": "D-015",
+    "target_entity_id": "PER-SARAH",
+    "type": "APPROVED_BY",
+    "review_status": "verified",
+    "evidence_status": "missing",
+    "confidence": 0.99,
+    "metadata": {
+      "label": "approved by",
+      "description": "Sarah Wilson approved $47,500 emergency credit release D-015 for PR-087."
+    },
+    "created_at": "2026-11-09T13:15:00Z",
+    "evidence": []
+  },
+  {
+    "id": "REL-023",
+    "organization_id": "org-nexora",
+    "source_entity_id": "D-015",
+    "target_entity_id": "PR-087",
+    "type": "IMPACTS",
+    "review_status": "verified",
+    "evidence_status": "missing",
+    "confidence": 0.99,
+    "metadata": {
+      "label": "funds requisition",
+      "description": "Emergency credit release D-015 funded Purchase Request PR-087."
+    },
+    "created_at": "2026-11-09T13:15:00Z",
+    "evidence": []
+  },
+  {
+    "id": "REL-024",
+    "organization_id": "org-nexora",
+    "source_entity_id": "PER-MICHAEL",
+    "target_entity_id": "ORD-1042",
+    "type": "MANAGES",
+    "review_status": "verified",
+    "evidence_status": "missing",
+    "confidence": 0.98,
+    "metadata": {
+      "label": "account owner for",
+      "description": "Michael Brown manages Northstar Manufacturing account and Order #1042 commitment."
+    },
+    "created_at": "2026-11-08T09:15:00Z",
+    "evidence": []
+  },
+  {
+    "id": "REL-025",
+    "organization_id": "org-nexora",
+    "source_entity_id": "PER-ELENA",
+    "target_entity_id": "INV-022",
+    "type": "AUTHORED_BY",
+    "review_status": "verified",
+    "evidence_status": "missing",
+    "confidence": 0.99,
+    "metadata": {
+      "label": "verified by",
+      "description": "Elena Rostova completed and verified Warehouse B count INV-022."
+    },
+    "created_at": "2026-11-08T10:15:00Z",
+    "evidence": []
+  },
+  {
+    "id": "REL-026",
+    "organization_id": "org-nexora",
+    "source_entity_id": "PER-MARCUS",
+    "target_entity_id": "DEL-042",
+    "type": "MANAGES",
+    "review_status": "verified",
+    "evidence_status": "missing",
+    "confidence": 0.98,
+    "metadata": {
+      "label": "coordinates dispatch",
+      "description": "Marcus Vance coordinates outbound freight slot for Delivery DEL-042."
+    },
+    "created_at": "2026-11-09T15:00:00Z",
+    "evidence": []
+  },
+  {
+    "id": "REL-027",
+    "organization_id": "org-nexora",
+    "source_entity_id": "D-014",
+    "target_entity_id": "D-011",
+    "type": "BASED_ON",
+    "review_status": "verified",
+    "evidence_status": "missing",
+    "confidence": 0.94,
+    "metadata": {
+      "label": "invoked waiver from",
+      "description": "Decision D-014 invoked the <72h fast-track single-source waiver defined in D-011."
+    },
+    "created_at": "2026-11-09T11:00:00Z",
+    "evidence": []
+  },
+  {
+    "id": "REL-028",
+    "organization_id": "org-nexora",
+    "source_entity_id": "D-011",
+    "target_entity_id": "DOC-POL-04",
+    "type": "DOCUMENTED_IN",
+    "review_status": "verified",
+    "evidence_status": "unavailable",
+    "confidence": 0.97,
+    "metadata": {
+      "label": "codified in",
+      "description": "Q4 Single-Source Expedite Policy D-011 is codified in Vendor SLA Guidelines POL-04."
+    },
+    "created_at": "2026-10-04T11:00:00Z",
+    "evidence": [
+      {
+        "source_id": "SRC-007",
+        "evidence_role": "contextual",
+        "page_number": null,
+        "excerpt": null,
+        "availability_status": "unavailable",
+        "metadata": {
+          "note": "Historical reference from D-011 to failed source SRC-007 (POL-04). DOC-POL-04 has no evidenceRefs."
+        }
+      }
+    ]
+  },
+  {
+    "id": "REL-029",
+    "organization_id": "org-nexora",
+    "source_entity_id": "PROC-001",
+    "target_entity_id": "PR-087",
+    "type": "EXECUTES",
+    "review_status": "verified",
+    "evidence_status": "missing",
+    "confidence": 0.95,
+    "metadata": {
+      "label": "governs",
+      "description": "Expedited Sourcing Process governs creation and approval of PR-087."
+    },
+    "created_at": "2026-11-08T13:30:00Z",
+    "evidence": []
+  },
+  {
+    "id": "REL-030",
+    "organization_id": "org-nexora",
+    "source_entity_id": "PROC-002",
+    "target_entity_id": "ORD-1042",
+    "type": "EXECUTES",
+    "review_status": "verified",
+    "evidence_status": "missing",
+    "confidence": 0.96,
+    "metadata": {
+      "label": "fulfills",
+      "description": "Order Fulfillment Process tracks Order #1042 from allocation to delivery."
+    },
+    "created_at": "2026-11-08T09:15:00Z",
+    "evidence": []
+  },
+  {
+    "id": "REL-031",
+    "organization_id": "org-nexora",
+    "source_entity_id": "PROC-002",
+    "target_entity_id": "DEL-042",
+    "type": "EXECUTES",
+    "review_status": "verified",
+    "evidence_status": "missing",
+    "confidence": 0.96,
+    "metadata": {
+      "label": "dispatches",
+      "description": "Order Fulfillment Process dispatches Delivery DEL-042."
+    },
+    "created_at": "2026-11-09T15:00:00Z",
+    "evidence": []
+  },
+  {
+    "id": "REL-032",
+    "organization_id": "org-nexora",
+    "source_entity_id": "REP-009",
+    "target_entity_id": "SUP-B",
+    "type": "IMPACTS",
+    "review_status": "verified",
+    "evidence_status": "missing",
+    "confidence": 0.97,
+    "metadata": {
+      "label": "benchmarks",
+      "description": "Report REP-009 confirms Supplier B maintained a 4.8-day average lead time."
+    },
+    "created_at": "2026-11-12T15:00:00Z",
+    "evidence": []
+  },
+  {
+    "id": "REL-033",
+    "organization_id": "org-nexora",
+    "source_entity_id": "SUP-A",
+    "target_entity_id": "RSK-005",
+    "type": "IMPACTS",
+    "review_status": "verified",
+    "evidence_status": "missing",
+    "confidence": 0.92,
+    "metadata": {
+      "label": "drives exposure in",
+      "description": "Heavy reliance on Supplier A drives Single-Vendor Concentration Risk RSK-005."
+    },
+    "created_at": "2026-11-12T15:45:00Z",
+    "evidence": []
+  },
+  {
+    "id": "REL-034",
+    "organization_id": "org-nexora",
+    "source_entity_id": "EVT-001",
+    "target_entity_id": "ASM-002",
+    "type": "CONTRADICTS",
+    "review_status": "verified",
+    "evidence_status": "missing",
+    "confidence": 0.93,
+    "metadata": {
+      "label": "breached buffer",
+      "description": "Inventory Deficit Alert breached the 25-unit Warehouse B safety stock assumption."
+    },
+    "created_at": "2026-11-08T10:15:00Z",
+    "evidence": []
+  },
+  {
+    "id": "REL-035",
+    "organization_id": "org-nexora",
+    "source_entity_id": "PER-ALEX",
+    "target_entity_id": "DEPT-MGMT",
+    "type": "BELONGS_TO",
+    "review_status": "verified",
+    "evidence_status": "missing",
+    "confidence": 1,
+    "metadata": {
+      "label": "leads",
+      "description": "Alex Morgan leads Management operations."
+    },
+    "created_at": "2024-01-15T09:00:00Z",
+    "evidence": []
+  },
+  {
+    "id": "REL-036",
+    "organization_id": "org-nexora",
+    "source_entity_id": "PER-DAVID",
+    "target_entity_id": "DEPT-PROC",
+    "type": "BELONGS_TO",
+    "review_status": "verified",
+    "evidence_status": "missing",
+    "confidence": 1,
+    "metadata": {
+      "label": "leads",
+      "description": "David Chen manages the Procurement department."
+    },
+    "created_at": "2024-03-10T09:00:00Z",
+    "evidence": []
+  },
+  {
+    "id": "REL-037",
+    "organization_id": "org-nexora",
+    "source_entity_id": "PER-SARAH",
+    "target_entity_id": "DEPT-FIN",
+    "type": "BELONGS_TO",
+    "review_status": "verified",
+    "evidence_status": "missing",
+    "confidence": 1,
+    "metadata": {
+      "label": "leads",
+      "description": "Sarah Wilson manages the Finance department."
+    },
+    "created_at": "2024-02-01T09:00:00Z",
+    "evidence": []
+  },
+  {
+    "id": "REL-038",
+    "organization_id": "org-nexora",
+    "source_entity_id": "PER-MICHAEL",
+    "target_entity_id": "DEPT-SALES",
+    "type": "BELONGS_TO",
+    "review_status": "verified",
+    "evidence_status": "missing",
+    "confidence": 1,
+    "metadata": {
+      "label": "leads",
+      "description": "Michael Brown manages the Sales department."
+    },
+    "created_at": "2024-04-05T09:00:00Z",
+    "evidence": []
+  },
+  {
+    "id": "REL-039",
+    "organization_id": "org-nexora",
+    "source_entity_id": "PER-ELENA",
+    "target_entity_id": "DEPT-INV",
+    "type": "BELONGS_TO",
+    "review_status": "verified",
+    "evidence_status": "missing",
+    "confidence": 1,
+    "metadata": {
+      "label": "leads",
+      "description": "Elena Rostova leads Warehouse B Inventory operations."
+    },
+    "created_at": "2024-06-20T09:00:00Z",
+    "evidence": []
+  },
+  {
+    "id": "REL-040",
+    "organization_id": "org-nexora",
+    "source_entity_id": "PER-MARCUS",
+    "target_entity_id": "DEPT-LOG",
+    "type": "BELONGS_TO",
+    "review_status": "verified",
+    "evidence_status": "missing",
+    "confidence": 1,
+    "metadata": {
+      "label": "belongs to",
+      "description": "Marcus Vance coordinates dispatches in Logistics."
+    },
+    "created_at": "2024-07-12T09:00:00Z",
+    "evidence": []
+  },
+  {
+    "id": "REL-041",
+    "organization_id": "org-nexora",
+    "source_entity_id": "SUP-B",
+    "target_entity_id": "DEPT-PROC",
+    "type": "BELONGS_TO",
+    "review_status": "verified",
+    "evidence_status": "missing",
+    "confidence": 0.98,
+    "metadata": {
+      "label": "managed by",
+      "description": "Supplier B vendor qualification is managed by Procurement."
+    },
+    "created_at": "2025-05-02T08:00:00Z",
+    "evidence": []
+  },
+  {
+    "id": "REL-042",
+    "organization_id": "org-nexora",
+    "source_entity_id": "PER-DAVID",
+    "target_entity_id": "REP-009",
+    "type": "AUTHORED_BY",
+    "review_status": "verified",
+    "evidence_status": "missing",
+    "confidence": 0.96,
+    "metadata": {
+      "label": "commissioned",
+      "description": "Procurement team compiled Q4 Supplier Performance Report REP-009."
+    },
+    "created_at": "2026-11-12T14:15:00Z",
+    "evidence": []
+  }
+]
