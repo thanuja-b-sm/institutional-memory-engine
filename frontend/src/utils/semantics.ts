@@ -1,4 +1,9 @@
-import { EntityType, RelationshipType, SemanticGroup } from '../types/memory';
+import {
+  EntityType,
+  EvidenceClassification,
+  RelationshipType,
+  SemanticGroup,
+} from '../types/memory';
 
 export interface SemanticPalette {
   group: SemanticGroup;
@@ -13,7 +18,7 @@ export interface SemanticPalette {
 export const SEMANTIC_PALETTES: Record<SemanticGroup, SemanticPalette> = {
   people: {
     group: 'people',
-    label: 'People & Departments',
+    label: 'Organisations & Units',
     hex: '#648DFF',
     bgTint: 'rgba(100, 141, 255, 0.12)',
     borderTint: 'rgba(100, 141, 255, 0.35)',
@@ -22,7 +27,7 @@ export const SEMANTIC_PALETTES: Record<SemanticGroup, SemanticPalette> = {
   },
   evidence: {
     group: 'evidence',
-    label: 'Evidence & Verified Records',
+    label: 'Implementations & Records',
     hex: '#2EC4A6',
     bgTint: 'rgba(46, 196, 166, 0.12)',
     borderTint: 'rgba(46, 196, 166, 0.35)',
@@ -31,7 +36,7 @@ export const SEMANTIC_PALETTES: Record<SemanticGroup, SemanticPalette> = {
   },
   decision: {
     group: 'decision',
-    label: 'Decisions',
+    label: 'Decisions & Recommendations',
     hex: '#9A83F5',
     bgTint: 'rgba(154, 131, 245, 0.14)',
     borderTint: 'rgba(154, 131, 245, 0.4)',
@@ -40,7 +45,7 @@ export const SEMANTIC_PALETTES: Record<SemanticGroup, SemanticPalette> = {
   },
   event: {
     group: 'event',
-    label: 'Events, Operations & Assumptions',
+    label: 'Missions, Systems & Events',
     hex: '#E5A93C',
     bgTint: 'rgba(229, 169, 60, 0.12)',
     borderTint: 'rgba(229, 169, 60, 0.35)',
@@ -49,7 +54,7 @@ export const SEMANTIC_PALETTES: Record<SemanticGroup, SemanticPalette> = {
   },
   risk: {
     group: 'risk',
-    label: 'Risks & Conflicts',
+    label: 'Findings, Incidents & Risks',
     hex: '#E55B64',
     bgTint: 'rgba(229, 91, 100, 0.14)',
     borderTint: 'rgba(229, 91, 100, 0.4)',
@@ -60,20 +65,28 @@ export const SEMANTIC_PALETTES: Record<SemanticGroup, SemanticPalette> = {
 
 export function getSemanticGroupForEntityType(type: EntityType): SemanticGroup {
   switch (type) {
+    case 'organization':
+    case 'program':
+    case 'commission':
+    case 'organizational_unit':
     case 'person':
     case 'department':
       return 'people';
+    case 'implementation':
     case 'document':
     case 'record':
       return 'evidence';
     case 'decision':
+    case 'recommendation':
       return 'decision';
+    case 'finding':
+    case 'incident':
     case 'risk':
       return 'risk';
+    case 'mission':
+    case 'technical_component':
     case 'event':
     case 'assumption':
-    case 'order':
-    case 'supplier':
     case 'process':
     default:
       return 'event';
@@ -85,70 +98,47 @@ export function getEntityPalette(type: EntityType): SemanticPalette {
 }
 
 export const ENTITY_TYPE_LABELS: Record<EntityType, string> = {
-  person: 'Person',
-  department: 'Department',
-  supplier: 'Supplier',
-  order: 'Order & Delivery',
-  decision: 'Decision',
+  organization: 'Organisation',
+  program: 'Programme',
+  commission: 'Investigation Board',
+  organizational_unit: 'Organisational Unit',
+  mission: 'Mission',
+  incident: 'Incident',
+  technical_component: 'Technical Component',
+  decision: 'Launch Decision',
+  finding: 'Investigation Finding',
+  recommendation: 'Formal Recommendation',
+  implementation: 'Documented Implementation',
   document: 'Document',
   record: 'Verified Record',
+  risk: 'Risk / Conflict',
+  person: 'Person / Role',
+  department: 'Department',
   event: 'Event',
   assumption: 'Assumption',
   process: 'Process',
-  risk: 'Risk / Conflict',
 };
 
 export const RELATIONSHIP_TYPE_LABELS: Record<RelationshipType, string> = {
   BELONGS_TO: 'Belongs To',
   MANAGES: 'Manages',
-  AUTHORED_BY: 'Authored By',
-  TRIGGERED: 'Triggered',
+  AUTHORED_BY: 'Issued / Authored',
+  TRIGGERED: 'Triggered / Caused',
   DEPENDS_ON: 'Depends On',
   BASED_ON: 'Based On',
   DOCUMENTED_IN: 'Documented In',
-  CONTRADICTS: 'Contradicts',
+  CONTRADICTS: 'Challenges / Diverges From',
   IMPACTS: 'Impacts',
   SELECTED: 'Selected',
-  SUPPLIED_BY: 'Supplied By',
   APPROVED_BY: 'Approved By',
-  EXECUTES: 'Executes',
+  EXECUTES: 'Executed',
 };
 
-export const ALL_DEPARTMENTS = [
-  'Sales',
-  'Procurement',
-  'Inventory',
-  'Finance',
-  'Logistics',
-  'Management',
-] as const;
-
-export const ALL_ENTITY_TYPES: EntityType[] = [
-  'person',
-  'department',
-  'decision',
-  'document',
-  'record',
-  'order',
-  'supplier',
-  'assumption',
-  'event',
-  'process',
-  'risk',
-];
-
-export const ALL_RELATIONSHIP_TYPES: RelationshipType[] = [
-  'TRIGGERED',
-  'BASED_ON',
-  'SELECTED',
-  'DOCUMENTED_IN',
-  'CONTRADICTS',
-  'IMPACTS',
-  'DEPENDS_ON',
-  'APPROVED_BY',
-  'SUPPLIED_BY',
-  'MANAGES',
-  'BELONGS_TO',
-  'AUTHORED_BY',
-  'EXECUTES',
-];
+export const EVIDENCE_CLASSIFICATION_LABELS: Record<EvidenceClassification, string> = {
+  documented_fact: 'Documented Fact',
+  investigation_finding: 'Investigation Finding',
+  formal_recommendation: 'Formal Recommendation',
+  documented_implementation: 'Documented Implementation',
+  analyst_synthesis: 'Analyst Synthesis',
+  unknown: 'Unclassified',
+};

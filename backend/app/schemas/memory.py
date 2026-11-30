@@ -13,7 +13,7 @@ class OrganizationSchema(CamelModel):
     id: str
     name: str
     subtitle: str
-    is_demo: bool = False
+    disclaimer: str | None = None
     is_empty: bool | None = None
     region: str = ""
 
@@ -25,16 +25,29 @@ class LayoutHintSchema(CamelModel):
     y: float
 
 
+EvidenceClassificationLiteral = Literal[
+    "documented_fact",
+    "investigation_finding",
+    "formal_recommendation",
+    "documented_implementation",
+    "analyst_synthesis",
+    "unknown",
+]
+
+
 class EvidenceReferenceSchema(CamelModel):
     """Source citation anchor attached to an entity or relationship."""
 
     id: str
     source_id: str
+    source_chunk_id: int | None = None
     document_code: str
     document_title: str
     page_number: int | None = None
     section: str | None = None
+    heading: str | None = None
     excerpt: str
+    evidence_classification: EvidenceClassificationLiteral = "unknown"
     captured_at: str
 
 
@@ -119,6 +132,17 @@ class ProposedRelationshipPreviewSchema(CamelModel):
     rationale: str
 
 
+class SourceChunkSchema(CamelModel):
+    """Extracted passage with exact document citation locators."""
+
+    id: int
+    chunk_index: int
+    page_number: int | None = None
+    chapter_section: str | None = None
+    heading: str | None = None
+    content: str
+
+
 class SourceSchema(CamelModel):
     """Ingested organizational source document summary."""
 
@@ -133,12 +157,19 @@ class SourceSchema(CamelModel):
     uploaded_at: str
     status: Literal["pending", "processing", "completed", "failed"]
     extraction_summary: str
+    source_url: str | None = None
+    publisher: str | None = None
+    publication_date: str | None = None
+    citation_text: str | None = None
+    checksum_sha256: str | None = None
+    retrieved_at: str | None = None
     page_count: int | None = None
     error_message: str | None = None
     extracted_entities: list[ExtractedEntityPreviewSchema] = Field(default_factory=list)
     proposed_relationships: list[ProposedRelationshipPreviewSchema] = Field(
         default_factory=list
     )
+    chunks: list[SourceChunkSchema] = Field(default_factory=list)
     raw_excerpt: str = ""
 
 
@@ -179,11 +210,15 @@ class InsightAssumptionSideSchema(CamelModel):
 
 
 class InsightEvidenceItemSchema(CamelModel):
-    """Provenance record linking a MemoryInsight to a Source."""
+    """Provenance record linking a MemoryInsight to a Source / SourceChunk."""
 
     source_id: str
+    source_chunk_id: int | None = None
     evidence_role: Literal["supports", "challenges", "contextual"]
+    evidence_classification: EvidenceClassificationLiteral = "unknown"
     page_number: int | None = None
+    chapter_section: str | None = None
+    heading: str | None = None
     excerpt: str | None = None
 
 
@@ -194,6 +229,7 @@ class InsightSchema(CamelModel):
     code: str
     title: str
     category: str
+    evidence_classification: EvidenceClassificationLiteral = "analyst_synthesis"
     severity: Literal["high", "medium", "low"]
     status: Literal["open", "monitoring", "reviewed"]
     detected_at: str

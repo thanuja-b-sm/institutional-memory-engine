@@ -45,6 +45,7 @@ from app.schemas.memory import (
     OverviewStatsSchema,
     ProposedRelationshipPreviewSchema,
     RelationshipSchema,
+    SourceChunkSchema,
     SourceSchema,
 )
 
@@ -78,7 +79,7 @@ def _serialize_organization(org: Organization) -> OrganizationSchema:
         id=org.id,
         name=org.name,
         subtitle=org.description or "",
-        is_demo=bool(meta.get("isDemo", False)),
+        disclaimer=org.disclaimer or meta.get("disclaimer"),
         is_empty=meta.get("isEmpty"),
         region=str(meta.get("region", "")),
     )
@@ -124,9 +125,9 @@ def _serialize_entity(entity: Entity) -> EntitySchema:
 def _batch_load_relationship_evidence(
     db: Session,
     relationship_ids: list[str],
-) -> tuple[dict[str, RelationshipEvidence], dict[str, Source]]:
+) -> tuple[dict[str, RelationshipEvidence], dict[str, Source], dict[int, SourceChunk]]:
     if not relationship_ids:
-        return {}, {}
+        return {}, {}, {}
 
     ev_rows = list(
         db.scalars(
@@ -137,47 +138,62 @@ def _batch_load_relationship_evidence(
     )
     available_by_rel: dict[str, RelationshipEvidence] = {}
     source_ids: set[str] = set()
+    chunk_ids: set[int] = set()
     for ev in ev_rows:
         # Never present unavailable failed-source records as available citations
         if ev.availability_status == "available" and ev.relationship_id not in available_by_rel:
             available_by_rel[ev.relationship_id] = ev
             source_ids.add(ev.source_id)
+            if ev.source_chunk_id is not None:
+                chunk_ids.add(ev.source_chunk_id)
 
     sources_by_id: dict[str, Source] = {}
     if source_ids:
         for src in db.scalars(select(Source).where(Source.id.in_(source_ids))).all():
             sources_by_id[src.id] = src
 
-    return available_by_rel, sources_by_id
+    chunks_by_id: dict[int, SourceChunk] = {}
+    if chunk_ids:
+        for chunk in db.scalars(select(SourceChunk).where(SourceChunk.id.in_(chunk_ids))).all():
+            chunks_by_id[chunk.id] = chunk
+
+    return available_by_rel, sources_by_id, chunks_by_id
 
 
 def _serialize_relationship(
     rel: Relationship,
     evidence_by_rel: dict[str, RelationshipEvidence],
     sources_by_id: dict[str, Source],
+    chunks_by_id: dict[int, SourceChunk],
 ) -> RelationshipSchema:
     meta = dict(rel.metadata_ or {})
     ev = evidence_by_rel.get(rel.id)
     evidence_ref: EvidenceReferenceSchema | None = None
-    if ev is not None and ev.excerpt:
-        src = sources_by_id.get(ev.source_id)
-        ev_meta = ev.metadata_ or {}
-        doc_code = str(
-            ev_meta.get("documentCode")
-            or (src.metadata_.get("code") if src and src.metadata_ else None)
-            or ev.source_id
-        )
-        doc_title = src.name if src is not None else doc_code
-        evidence_ref = EvidenceReferenceSchema(
-            id=str(ev_meta.get("evidenceRefId") or f"rel-ev-{ev.id}"),
-            source_id=ev.source_id,
-            document_code=doc_code,
-            document_title=doc_title,
-            page_number=ev.page_number,
-            section=ev_meta.get("section"),
-            excerpt=ev.excerpt,
-            captured_at=_format_iso(ev.created_at),
-        )
+    if ev is not None:
+        chunk = chunks_by_id.get(ev.source_chunk_id) if ev.source_chunk_id is not None else None
+        resolved_excerpt = ev.excerpt or (chunk.content if chunk is not None else None)
+        if resolved_excerpt:
+            src = sources_by_id.get(ev.source_id)
+            ev_meta = ev.metadata_ or {}
+            doc_code = str(
+                ev_meta.get("documentCode")
+                or (src.metadata_.get("code") if src and src.metadata_ else None)
+                or ev.source_id
+            )
+            doc_title = src.name if src is not None else doc_code
+            evidence_ref = EvidenceReferenceSchema(
+                id=str(ev_meta.get("evidenceRefId") or f"rel-ev-{ev.id}"),
+                source_id=ev.source_id,
+                source_chunk_id=ev.source_chunk_id,
+                document_code=doc_code,
+                document_title=doc_title,
+                page_number=ev.page_number if ev.page_number is not None else (chunk.page_number if chunk is not None else None),
+                section=ev_meta.get("section") or (chunk.chapter_section if chunk is not None else None),
+                heading=chunk.heading if chunk is not None else None,
+                excerpt=resolved_excerpt,
+                evidence_classification=ev.evidence_classification,  # type: ignore[arg-type]
+                captured_at=_format_iso(ev.created_at),
+            )
 
     return RelationshipSchema(
         id=rel.id,
@@ -203,11 +219,32 @@ def _serialize_relationships(
     relationships: list[Relationship],
 ) -> list[RelationshipSchema]:
     rel_ids = [r.id for r in relationships]
-    evidence_by_rel, sources_by_id = _batch_load_relationship_evidence(db, rel_ids)
+    evidence_by_rel, sources_by_id, chunks_by_id = _batch_load_relationship_evidence(db, rel_ids)
     return [
-        _serialize_relationship(r, evidence_by_rel, sources_by_id)
+        _serialize_relationship(r, evidence_by_rel, sources_by_id, chunks_by_id)
         for r in relationships
     ]
+
+
+def _attach_entity_evidence_refs(
+    entities: list[EntitySchema],
+    relationships: list[RelationshipSchema],
+) -> None:
+    """Populate derived entity evidenceRefs from connected RelationshipEvidence chunks."""
+    refs_by_entity: dict[str, dict[tuple[str, int | None], EvidenceReferenceSchema]] = {}
+    for rel in relationships:
+        if rel.evidence_ref is None:
+            continue
+        dedup_key = (rel.evidence_ref.source_id, rel.evidence_ref.source_chunk_id)
+        for eid in (rel.source_entity_id, rel.target_entity_id):
+            bucket = refs_by_entity.setdefault(eid, {})
+            bucket.setdefault(dedup_key, rel.evidence_ref)
+
+    for ent in entities:
+        if not ent.evidence_refs:
+            derived = refs_by_entity.get(ent.id)
+            if derived:
+                ent.evidence_refs = list(derived.values())
 
 
 def require_organization(
@@ -279,9 +316,12 @@ def get_graph(
             .order_by(Relationship.id.asc())
         ).all()
     )
+    entity_schemas = [_serialize_entity(e) for e in entities]
+    rel_schemas = _serialize_relationships(db, relationships)
+    _attach_entity_evidence_refs(entity_schemas, rel_schemas)
     return GraphResponse(
-        entities=[_serialize_entity(e) for e in entities],
-        relationships=_serialize_relationships(db, relationships),
+        entities=entity_schemas,
+        relationships=rel_schemas,
     )
 
 
@@ -334,6 +374,11 @@ def get_entity_detail(
         peers_by_id = {p.id: _serialize_entity(p) for p in peer_rows}
 
     serialized_rels = _serialize_relationships(db, rels)
+    focal_schema = _serialize_entity(focal)
+    _attach_entity_evidence_refs(
+        [focal_schema, *peers_by_id.values()],
+        serialized_rels,
+    )
     connected: list[ConnectedEntityItem] = []
     seen_decisions: dict[str, EntitySchema] = {}
     seen_docs: dict[str, EntitySchema] = {}
@@ -362,7 +407,7 @@ def get_entity_detail(
             seen_docs[peer.id] = peer
 
     return EntityDetailResponse(
-        entity=_serialize_entity(focal),
+        entity=focal_schema,
         connected_entities=connected,
         related_decisions=list(seen_decisions.values()),
         supporting_documents=list(seen_docs.values()),
@@ -430,9 +475,12 @@ def get_entity_neighborhood(
         ).all()
     )
 
+    nb_entities = [_serialize_entity(e) for e in entities]
+    nb_rels = _serialize_relationships(db, neighborhood_rels)
+    _attach_entity_evidence_refs(nb_entities, nb_rels)
     return GraphResponse(
-        entities=[_serialize_entity(e) for e in entities],
-        relationships=_serialize_relationships(db, neighborhood_rels),
+        entities=nb_entities,
+        relationships=nb_rels,
     )
 
 
@@ -467,9 +515,9 @@ def list_sources(
         .order_by(SourceChunk.source_id.asc(), SourceChunk.chunk_index.asc())
     ).all()
 
-    chunks_by_source: dict[str, list[str]] = {}
+    chunks_by_source: dict[str, list[SourceChunk]] = {}
     for chunk in chunk_rows:
-        chunks_by_source.setdefault(chunk.source_id, []).append(chunk.content)
+        chunks_by_source.setdefault(chunk.source_id, []).append(chunk)
 
     results: list[SourceSchema] = []
     for src in sources:
@@ -484,7 +532,8 @@ def list_sources(
             for item in meta.get("proposedRelationships", [])
             if isinstance(item, dict)
         ]
-        raw_excerpt = "\n\n".join(chunks_by_source.get(src.id, []))
+        src_chunks = chunks_by_source.get(src.id, [])
+        raw_excerpt = "\n\n".join(c.content for c in src_chunks)
         results.append(
             SourceSchema(
                 id=src.id,
@@ -493,15 +542,36 @@ def list_sources(
                 title=src.name,
                 file_type=src.file_type,
                 file_size_kb=max(0, round((src.file_size_bytes or 0) / 1024)),
-                department=src.department or "Management",
-                uploaded_by=str(meta.get("uploadedBy") or "System"),
+                department=src.department or "Public Record",
+                uploaded_by=str(meta.get("uploadedBy") or "Public Record Ingestion"),
                 uploaded_at=_format_iso(src.uploaded_at),
                 status=src.status,  # type: ignore[arg-type]
                 extraction_summary=str(meta.get("extractionSummary") or ""),
+                source_url=src.source_url,
+                publisher=src.publisher,
+                publication_date=src.publication_date,
+                citation_text=src.citation_text,
+                checksum_sha256=src.checksum_sha256,
+                retrieved_at=(
+                    _format_iso(src.retrieved_at)
+                    if src.retrieved_at is not None
+                    else None
+                ),
                 page_count=meta.get("pageCount"),
                 error_message=src.error_message,
                 extracted_entities=extracted,
                 proposed_relationships=proposed,
+                chunks=[
+                    SourceChunkSchema(
+                        id=chunk.id,
+                        chunk_index=chunk.chunk_index,
+                        page_number=chunk.page_number,
+                        chapter_section=chunk.chapter_section,
+                        heading=chunk.heading,
+                        content=chunk.content,
+                    )
+                    for chunk in src_chunks
+                ],
                 raw_excerpt=raw_excerpt,
             )
         )
@@ -600,32 +670,44 @@ def list_timeline_events(
 def _serialize_insight(
     insight: MemoryInsight,
     evidence_rows: list[InsightEvidence],
+    chunks_by_id: dict[int, SourceChunk] | None = None,
 ) -> InsightSchema:
     meta = insight.metadata_ or {}
     orig_raw = meta.get("originalAssumption") or {
-        "label": "Original Assumption",
+        "label": "Earlier Documentation",
         "value": "",
         "sourceCode": "",
         "sourceTitle": "",
         "date": "",
     }
     new_raw = meta.get("newEvidence") or {
-        "label": "Observed Evidence",
+        "label": "Subsequent Evidence",
         "value": "",
         "sourceCode": "",
         "sourceTitle": "",
         "date": "",
     }
 
-    evidence_items = [
-        InsightEvidenceItemSchema(
-            source_id=ev.source_id,
-            evidence_role=ev.evidence_role,  # type: ignore[arg-type]
-            page_number=ev.page_number,
-            excerpt=ev.excerpt,
+    chunk_map = chunks_by_id or {}
+    evidence_items: list[InsightEvidenceItemSchema] = []
+    for ev in evidence_rows:
+        chunk = chunk_map.get(ev.source_chunk_id) if ev.source_chunk_id is not None else None
+        evidence_items.append(
+            InsightEvidenceItemSchema(
+                source_id=ev.source_id,
+                source_chunk_id=ev.source_chunk_id,
+                evidence_role=ev.evidence_role,  # type: ignore[arg-type]
+                evidence_classification=ev.evidence_classification,  # type: ignore[arg-type]
+                page_number=(
+                    ev.page_number
+                    if ev.page_number is not None
+                    else (chunk.page_number if chunk is not None else None)
+                ),
+                chapter_section=chunk.chapter_section if chunk is not None else None,
+                heading=chunk.heading if chunk is not None else None,
+                excerpt=ev.excerpt or (chunk.content if chunk is not None else None),
+            )
         )
-        for ev in evidence_rows
-    ]
     supporting_source_ids = [ev.source_id for ev in evidence_rows]
 
     return InsightSchema(
@@ -633,10 +715,11 @@ def _serialize_insight(
         code=str(meta.get("code") or insight.id),
         title=insight.title,
         category=insight.type,
+        evidence_classification=insight.evidence_classification,  # type: ignore[arg-type]
         severity=insight.severity,  # type: ignore[arg-type]
         status=insight.status,  # type: ignore[arg-type]
         detected_at=str(meta.get("detectedAt") or _format_iso(insight.created_at)),
-        department=str(meta.get("department") or "Management"),
+        department=str(meta.get("department") or "Safety Oversight"),
         summary=insight.description,
         reasoning=str(meta.get("reasoning") or ""),
         original_assumption=InsightAssumptionSideSchema.model_validate(orig_raw),
@@ -655,6 +738,21 @@ def _serialize_insight(
         ),
         evidence=evidence_items,
     )
+
+
+def _batch_load_insight_chunks(
+    db: Session,
+    ev_rows: list[InsightEvidence],
+) -> dict[int, SourceChunk]:
+    chunk_ids = {ev.source_chunk_id for ev in ev_rows if ev.source_chunk_id is not None}
+    if not chunk_ids:
+        return {}
+    return {
+        chunk.id: chunk
+        for chunk in db.scalars(
+            select(SourceChunk).where(SourceChunk.id.in_(chunk_ids))
+        ).all()
+    }
 
 
 def list_insights(
@@ -676,18 +774,21 @@ def list_insights(
         return []
 
     insight_ids = [i.id for i in insights]
-    ev_rows = db.scalars(
-        select(InsightEvidence)
-        .where(InsightEvidence.insight_id.in_(insight_ids))
-        .order_by(InsightEvidence.insight_id.asc(), InsightEvidence.source_id.asc())
-    ).all()
+    ev_rows = list(
+        db.scalars(
+            select(InsightEvidence)
+            .where(InsightEvidence.insight_id.in_(insight_ids))
+            .order_by(InsightEvidence.insight_id.asc(), InsightEvidence.source_id.asc())
+        ).all()
+    )
+    chunks_by_id = _batch_load_insight_chunks(db, ev_rows)
 
     ev_by_insight: dict[str, list[InsightEvidence]] = {}
     for ev in ev_rows:
         ev_by_insight.setdefault(ev.insight_id, []).append(ev)
 
     return [
-        _serialize_insight(ins, ev_by_insight.get(ins.id, []))
+        _serialize_insight(ins, ev_by_insight.get(ins.id, []), chunks_by_id)
         for ins in insights
     ]
 
@@ -746,7 +847,8 @@ def update_insight_status(
             .order_by(InsightEvidence.source_id.asc())
         ).all()
     )
-    return _serialize_insight(insight, ev_rows)
+    chunks_by_id = _batch_load_insight_chunks(db, ev_rows)
+    return _serialize_insight(insight, ev_rows, chunks_by_id)
 
 
 def get_overview(

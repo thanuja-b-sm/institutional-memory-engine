@@ -17,12 +17,10 @@ export interface MemoryApiCapabilities {
   askMemory: boolean;
   uploadSource: boolean;
   reprocessSource: boolean;
-  resetDemoState: boolean;
 }
 
 /**
- * Authoritative frontend data-service contract decoupling React UI components
- * from demonstration mocks (MockMemoryApi) and FastAPI HTTP transport (HttpMemoryApi).
+ * Authoritative frontend API contract backed exclusively by the FastAPI PostgreSQL backend.
  */
 export interface MemoryApi {
   readonly capabilities: MemoryApiCapabilities;
@@ -41,5 +39,4 @@ export interface MemoryApi {
     insightId: string,
     payload: UpdateInsightStatusRequest
   ): Promise<MemoryInsight>;
-  resetDemoState?(): Promise<void>;
 }

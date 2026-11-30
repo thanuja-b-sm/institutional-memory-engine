@@ -37,8 +37,7 @@ import { SettingsPage } from './pages/SettingsPage';
 const PLACEHOLDER_ORGANIZATION: Organization = {
   id: 'loading',
   name: 'Institutional Memory Workspace',
-  subtitle: 'Connecting to data provider',
-  isDemo: false,
+  subtitle: 'Connecting to PostgreSQL API',
   region: 'Loading',
 };
 
@@ -48,7 +47,6 @@ export default function App() {
     user: currentUser,
     authError,
     configError,
-    dataMode,
     memoryApi,
     login,
     logout,
@@ -57,12 +55,7 @@ export default function App() {
     revokeSession,
     refreshSession,
   } = useAuth();
-  const capabilities = memoryApi?.capabilities ?? {
-    askMemory: false,
-    uploadSource: false,
-    reprocessSource: false,
-    resetDemoState: false,
-  };
+  const { capabilities } = memoryApi;
 
   const [activePage, setActivePage] = useState<NavPage>('overview');
   const [organizations, setOrganizations] = useState<Organization[]>([]);
@@ -94,7 +87,6 @@ export default function App() {
 
   const loadWorkspace = useCallback(
     async (organizationId?: string, preserveSelection = false) => {
-      if (!memoryApi) return;
       setIsLoading(true);
       setLoadError(null);
       setActionError(null);
@@ -121,11 +113,7 @@ export default function App() {
           if (overview.organization.isEmpty || overview.entities.length === 0) {
             setSelectedEntityId(null);
           } else {
-            const defaultEntity =
-              overview.entities.find((e) => e.id === 'D-014')?.id ??
-              overview.entities[0]?.id ??
-              null;
-            setSelectedEntityId(defaultEntity);
+            setSelectedEntityId(overview.entities[0]?.id ?? null);
           }
           setSelectedEdgeId(null);
         }
@@ -317,13 +305,6 @@ export default function App() {
     }
   };
 
-  const handleResetDemoState = async () => {
-    if (memoryApi?.resetDemoState) {
-      await memoryApi.resetDemoState();
-    }
-    await loadWorkspace(organizations[0]?.id);
-  };
-
   const activeUserRole = useMemo(
     () =>
       currentUser?.memberships.find((m) => m.organizationId === activeOrg.id)
@@ -397,7 +378,7 @@ export default function App() {
         onCloseMobile={() => setMobileMenuOpen(false)}
         currentUser={currentUser}
         activeUserRole={activeUserRole}
-        showLogout={dataMode === 'api'}
+        showLogout={true}
         onLogout={() => {
           void logout();
         }}
@@ -558,11 +539,7 @@ export default function App() {
               {activePage === 'settings' && (
                 <SettingsPage
                   activeOrg={activeOrg}
-                  canResetDemo={capabilities.resetDemoState}
-                  onResetDemoState={() => {
-                    void handleResetDemoState();
-                  }}
-                  isAuthEnabled={dataMode === 'api'}
+                  isAuthEnabled={true}
                   onListSessions={listSessions}
                   onRevokeSession={async (sessionId) => {
                     await revokeSession(sessionId);

@@ -14,6 +14,7 @@ import {
   MemoryInsight,
   Source,
 } from '../types/memory';
+import { EVIDENCE_CLASSIFICATION_LABELS } from '../utils/semantics';
 
 interface InsightsPageProps {
   insights: MemoryInsight[];
@@ -92,7 +93,16 @@ export function InsightsPage({
         </div>
       </div>
 
-      {visibleInsights.length === 0 ? (
+      {insights.length === 0 ? (
+        <div className="rounded-xl bg-[#121821] border border-[#273244] p-10 text-center space-y-2">
+          <p className="text-[15px] font-medium text-[#E7ECF4]">
+            No analytical insights recorded yet
+          </p>
+          <p className="text-[13px] text-[#8995A8] max-w-md mx-auto">
+            Insights highlight documented divergences or assumption drift once source evidence and entity relationships are indexed.
+          </p>
+        </div>
+      ) : visibleInsights.length === 0 ? (
         <div className="rounded-xl bg-[#121821] border border-[#273244] p-10 text-center">
           <p className="text-[14px] font-medium text-[#E7ECF4]">
             No insights in this status bucket
@@ -109,9 +119,15 @@ export function InsightsPage({
         <div className="space-y-6">
           {visibleInsights.map((insight) => {
             const isReviewed = insight.status === 'reviewed';
+            const primaryEvidence = insight.evidence?.[0];
             const primaryEvidenceSource =
+              sources.find((s) => s.id === primaryEvidence?.sourceId) ??
               sources.find((s) => s.code === insight.newEvidence.sourceCode) ??
               sourceMap.get(insight.supportingSourceIds[0]);
+            const classificationLabel =
+              EVIDENCE_CLASSIFICATION_LABELS[
+                insight.evidenceClassification ?? 'analyst_synthesis'
+              ];
 
             return (
               <article
@@ -149,6 +165,12 @@ export function InsightsPage({
                       </span>
                       <span className="text-[#8995A8]">
                         {insight.department}
+                      </span>
+                      <span className="text-[#4B586E]" aria-hidden="true">
+                        ·
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-[#171E29] border border-[#273244] text-[11px] font-medium text-[#89ABFF]">
+                        {classificationLabel}
                       </span>
                     </div>
 
@@ -269,14 +291,28 @@ export function InsightsPage({
                           {
                             id: `ev-${insight.id}`,
                             sourceId:
+                              primaryEvidence?.sourceId ??
                               primaryEvidenceSource?.id ??
                               insight.supportingSourceIds[0] ??
                               '',
-                            documentCode: insight.newEvidence.sourceCode,
-                            documentTitle: insight.newEvidence.sourceTitle,
-                            pageNumber: extractPageNumber(insight.newEvidence.pageRef),
-                            section: insight.newEvidence.pageRef,
+                            sourceChunkId: primaryEvidence?.sourceChunkId,
+                            documentCode:
+                              primaryEvidenceSource?.code ??
+                              insight.newEvidence.sourceCode,
+                            documentTitle:
+                              primaryEvidenceSource?.title ??
+                              insight.newEvidence.sourceTitle,
+                            pageNumber:
+                              primaryEvidence?.pageNumber ??
+                              extractPageNumber(insight.newEvidence.pageRef),
+                            section:
+                              primaryEvidence?.chapterSection ??
+                              insight.newEvidence.pageRef,
+                            heading: primaryEvidence?.heading,
+                            evidenceClassification:
+                              primaryEvidence?.evidenceClassification,
                             excerpt:
+                              primaryEvidence?.excerpt ??
                               primaryEvidenceSource?.rawExcerpt ??
                               insight.summary,
                             capturedAt: insight.newEvidence.date,

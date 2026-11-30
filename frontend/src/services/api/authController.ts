@@ -1,14 +1,12 @@
 import {
   AuthUser,
-  DataMode,
   LogoutResponse,
   SessionRecord,
 } from '../../types/memory';
 import { ApiClient, ApiError, FetchLike } from './apiClient';
 import { AuthApi } from './authApi';
 import { MemoryApi } from './MemoryApi';
-import { createMemoryApi, resolveDataMode } from './memoryApiFactory';
-import { MockMemoryApi } from './mockMemoryApi';
+import { createMemoryApi } from './memoryApiFactory';
 
 export type AuthStatus =
   | 'loading'
@@ -20,38 +18,18 @@ export interface AuthStateSnapshot {
   status: AuthStatus;
   user: AuthUser | null;
   authError: string | null;
-  dataMode: DataMode;
 }
 
 export interface AuthControllerOptions {
-  mode?: string;
   baseUrl?: string;
   fetchFn?: FetchLike;
 }
 
-const MOCK_DEMO_USER: AuthUser = {
-  id: 'demo-user',
-  email: 'demo@nexora.local',
-  fullName: 'Nexora Demo Analyst',
-  isActive: true,
-  memberships: [
-    {
-      organizationId: 'org-nexora',
-      organizationName: 'Nexora Trading & Distribution',
-      organizationSubtitle: 'Mid-Sized B2B Distribution · Demonstration Data',
-      isDemo: true,
-      region: 'Austin, TX',
-      role: 'owner',
-    },
-  ],
-};
-
 /**
- * Pure framework-agnostic authentication & session controller backed by ApiClient + AuthApi.
- * Holds CSRF tokens only in ApiClient memory and cleanly resets auth state on 401/logout.
+ * Framework-agnostic authentication & session controller backed exclusively by FastAPI + PostgreSQL.
+ * Holds CSRF tokens only in ApiClient memory and never falls back to offline/mock data.
  */
 export class AuthController {
-  public readonly dataMode: DataMode;
   public readonly apiClient: ApiClient;
   public readonly authApi: AuthApi;
   public readonly memoryApi: MemoryApi;
@@ -60,41 +38,28 @@ export class AuthController {
   private listeners: Set<(snapshot: AuthStateSnapshot) => void> = new Set();
 
   constructor(options: AuthControllerOptions = {}) {
-    this.dataMode = resolveDataMode(options.mode);
     this.apiClient = new ApiClient({
       baseUrl: options.baseUrl,
       fetchFn: options.fetchFn,
     });
     this.authApi = new AuthApi(this.apiClient);
     this.memoryApi = createMemoryApi({
-      mode: this.dataMode,
       client: this.apiClient,
     });
 
     this.apiClient.setOnUnauthorized(() => {
-      if (this.dataMode === 'api') {
-        this.updateState({
-          status: 'unauthenticated',
-          user: null,
-          authError: 'Your session has expired. Please sign in again.',
-        });
-      }
+      this.updateState({
+        status: 'unauthenticated',
+        user: null,
+        authError: 'Your session has expired. Please sign in again.',
+      });
     });
 
-    this.state =
-      this.dataMode === 'mock'
-        ? {
-            status: 'authenticated',
-            user: MOCK_DEMO_USER,
-            authError: null,
-            dataMode: 'mock',
-          }
-        : {
-            status: 'loading',
-            user: null,
-            authError: null,
-            dataMode: 'api',
-          };
+    this.state = {
+      status: 'loading',
+      user: null,
+      authError: null,
+    };
   }
 
   public getSnapshot(): AuthStateSnapshot {
@@ -116,15 +81,6 @@ export class AuthController {
   }
 
   public async restoreSession(): Promise<AuthUser | null> {
-    if (this.dataMode === 'mock') {
-      this.updateState({
-        status: 'authenticated',
-        user: MOCK_DEMO_USER,
-        authError: null,
-      });
-      return MOCK_DEMO_USER;
-    }
-
     this.updateState({ status: 'loading', authError: null });
     try {
       const payload = await this.authApi.getMe();
@@ -158,15 +114,6 @@ export class AuthController {
   }
 
   public async login(email: string, password: string): Promise<AuthUser> {
-    if (this.dataMode === 'mock') {
-      this.updateState({
-        status: 'authenticated',
-        user: MOCK_DEMO_USER,
-        authError: null,
-      });
-      return MOCK_DEMO_USER;
-    }
-
     this.updateState({ authError: null });
     try {
       const payload = await this.authApi.login(email, password);
@@ -178,7 +125,10 @@ export class AuthController {
       return payload.user;
     } catch (err) {
       const message =
-        err instanceof ApiError && err.detail && typeof err.detail === 'object' && 'detail' in err.detail
+        err instanceof ApiError &&
+        err.detail &&
+        typeof err.detail === 'object' &&
+        'detail' in err.detail
           ? String((err.detail as { detail: unknown }).detail)
           : err instanceof Error
           ? err.message
@@ -193,24 +143,19 @@ export class AuthController {
   }
 
   public async logout(): Promise<void> {
-    if (this.dataMode === 'api') {
-      try {
-        await this.authApi.logout();
-      } catch {
-        // Always clear local auth state even if session already expired
-      }
-      this.updateState({
-        status: 'unauthenticated',
-        user: null,
-        authError: null,
-      });
+    try {
+      await this.authApi.logout();
+    } catch {
+      // Always clear local auth state even if session already expired
     }
+    this.updateState({
+      status: 'unauthenticated',
+      user: null,
+      authError: null,
+    });
   }
 
   public async logoutAll(): Promise<LogoutResponse> {
-    if (this.dataMode !== 'api') {
-      return { status: 'ok', revokedCount: 0 };
-    }
     try {
       return await this.authApi.logoutAll();
     } finally {
@@ -223,24 +168,15 @@ export class AuthController {
   }
 
   public async listSessions(): Promise<SessionRecord[]> {
-    if (this.dataMode !== 'api') {
-      return [];
-    }
     return this.authApi.listSessions();
   }
 
   public async revokeSession(sessionId: string): Promise<LogoutResponse> {
-    if (this.dataMode !== 'api') {
-      return { status: 'ok', revokedCount: 0 };
-    }
     return this.authApi.revokeSession(sessionId);
   }
 
   public dispose(): void {
     this.apiClient.setOnUnauthorized(null);
     this.apiClient.setCsrfToken(null);
-    if (this.memoryApi instanceof MockMemoryApi) {
-      this.memoryApi.dispose();
-    }
   }
 }

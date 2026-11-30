@@ -47,24 +47,29 @@ institutional-memory-engine/
 │   ├── alembic/                 # Database migrations (env.py + versions/)
 │   ├── app/
 │   │   ├── main.py
-│   │   ├── seed.py              # Idempotent Nexora fixture seeder (python -m app.seed)
-│   │   ├── api/v1/              # FastAPI routers (health, organization, overview, graph, sources, timeline, insights, memory)
-│   │   ├── core/                # config.py (root .env loader) & database.py
+│   │   ├── seed.py              # Idempotent Space Shuttle Safety Case Study seeder (python -m app.seed)
+│   │   ├── api/v1/              # FastAPI routers (health, auth, organization, overview, graph, sources, timeline, insights, memory)
+│   │   ├── core/                # config.py (root .env loader), database.py & auth security
 │   │   ├── models/              # SQLAlchemy 2.x ORM models + PostgreSQL JSONB
 │   │   ├── schemas/             # CamelModel Pydantic response/request contracts
 │   │   └── services/            # memory_repository.py query & persistence layer
-│   └── tests/                   # pytest suite (health, config, seed, business APIs)
+│   ├── scripts/
+│   │   ├── fetch_sources.py     # Downloads & SHA-256 verifies official NASA primary sources
+│   │   ├── extract_sources.py   # Verifies curated chunk excerpts against local downloaded files
+│   │   └── import_case_study.py # Idempotently imports Space Shuttle Safety Case Study into PostgreSQL
+│   └── tests/                   # pytest suite (health, auth, config, real dataset, business APIs)
 ├── frontend/
 │   ├── package.json
 │   ├── tsconfig.json
 │   ├── vite.config.ts           # Reads VITE_* from root .env; proxies /api -> http://127.0.0.1:8000
 │   └── src/
-│       ├── data/                # nexoraData.ts (canonical fixture adapter) & mockUiData.ts
-│       ├── pages/               # Overview, Knowledge Graph, Ask Memory, Timeline, Insights, Sources, Settings
-│       ├── services/            # MemoryApi abstraction (MockMemoryApi & HttpMemoryApi)
+│       ├── context/             # AuthContext session bootstrap & login/logout state
+│       ├── pages/               # Overview, Knowledge Graph, Ask Memory, Timeline, Insights, Sources, Settings, Login
+│       ├── services/            # HttpMemoryApi, authApi & graph/timeline helper services
 │       └── types/               # TypeScript contracts (memory.ts)
 ├── data/
-│   ├── sample/nexora/           # Canonical Nexora dataset (organization, entities, relationships, sources, events, insights)
+│   ├── source_registry/         # Official NASA source manifest & structured Space Shuttle Safety Case Study JSON
+│   ├── raw_sources/             # Downloaded NASA reports (gitignored; fetched via fetch_sources.py)
 │   └── uploads/                 # Runtime uploads (gitignored)
 └── docs/
     ├── architecture.md
@@ -101,14 +106,14 @@ Copy-Item .env.example .env
 Key settings in root `.env`:
 - `DATABASE_URL`: PostgreSQL connection string for the `ime_user` role (`institutional_memory`)
 - `TEST_DATABASE_URL`: Dedicated test database connection string (`institutional_memory_test`)
-- `VITE_DATA_MODE`: Frontend data mode (`api` for FastAPI + PostgreSQL, or `mock` for in-browser Nexora sample data)
 - `VITE_API_BASE_URL`: Frontend API base path (defaults to `/api/v1` through Vite's `/api` proxy)
+- `LOGIN_RATE_LIMIT_PEPPER`: Secret server-side HMAC key for login failure throttling
 - `UPLOAD_DIR`: Relative paths (default `data/uploads`) resolve against the repository root regardless of working directory
 - `GEMINI_API_KEY` / `GEMINI_MODEL`: Backend-only Gemini configuration (deferred to Phase 5)
 
-> **Security Rule:** Never commit `.env`, `.env.local`, database dumps, or real organizational documents. Never expose `GEMINI_API_KEY` in `frontend/` code or `VITE_*` variables.
+> **Security Rule:** Never commit `.env`, `.env.local`, database dumps, or downloaded/uploaded source files. Never expose `GEMINI_API_KEY` or `LOGIN_RATE_LIMIT_PEPPER` in `frontend/` code or `VITE_*` variables.
 
-### 4. PostgreSQL 17, Migrations, and Nexora Seed Data
+### 4. PostgreSQL 17, Migrations, and Historical Case Study Dataset
 Create the `ime_user` role, `institutional_memory` database, and `institutional_memory_test` test database in PostgreSQL 17:
 
 ```powershell
@@ -126,10 +131,12 @@ GRANT ALL PRIVILEGES ON DATABASE institutional_memory_test TO ime_user;
 \q
 ```
 
-Apply Alembic migrations and seed the canonical Nexora dataset from `data/sample/nexora/`:
+Apply Alembic migrations, download official NASA primary documents, verify excerpts, and populate the **Space Shuttle Safety Case Study** (`org-space-shuttle-case-study`):
 
 ```powershell
 backend\.venv\Scripts\alembic.exe -c backend/alembic.ini upgrade head
+backend\.venv\Scripts\python.exe backend\scripts\fetch_sources.py
+backend\.venv\Scripts\python.exe backend\scripts\extract_sources.py
 Push-Location backend
 .\.venv\Scripts\python.exe -m app.seed
 Pop-Location
@@ -146,7 +153,7 @@ There is no public signup endpoint. Provision user accounts securely via the bac
 
 ```powershell
 Push-Location backend
-.\.venv\Scripts\python.exe -m app.create_user --email owner@nexora.local --name "Jordan Hayes" --org org-nexora --role owner
+.\.venv\Scripts\python.exe -m app.create_user --email analyst@organization.local --name "Case Analyst" --org org-space-shuttle-case-study --role owner
 Pop-Location
 ```
 
@@ -174,9 +181,8 @@ npm run dev
 Pop-Location
 ```
 
-Switching between **API** and **Mock** modes:
-- **API mode (`VITE_DATA_MODE=api` in root `.env`):** Connects React to FastAPI + PostgreSQL (`/api/v1`) via the Vite `/api` proxy. Features deferred to Phase 5 (`POST /api/v1/sources/upload`, `POST /api/v1/memory/ask`) return `501`, and client-only controls (`Retry`/`Process` reprocessing, `Reset Demo Data`) are hidden via `MemoryApi.capabilities`.
-- **Mock mode (`VITE_DATA_MODE=mock` in root `.env`):** Uses `MockMemoryApi` backed by the canonical JSON fixtures in `data/sample/nexora/` plus UI-only demonstration chat/notifications.
+Runtime architecture:
+- React communicates exclusively with FastAPI + PostgreSQL (`/api/v1`) via `HttpMemoryApi` through Vite's `/api` proxy, gated by cookie/CSRF authentication (`/api/v1/auth/*`). Features deferred to Phase 5 (`POST /api/v1/sources/upload`, `POST /api/v1/memory/ask`) return `501`, and unsupported client actions (`reprocessSource`) are disabled via `MemoryApi.capabilities`.
 
 Run automated backend and frontend verification checks:
 

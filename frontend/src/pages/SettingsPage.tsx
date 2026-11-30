@@ -4,7 +4,6 @@ import {
   Check,
   LogOut,
   Monitor,
-  RotateCcw,
   Shield,
   Trash2,
 } from 'lucide-react';
@@ -12,8 +11,6 @@ import { Organization, SessionRecord } from '../types/memory';
 
 interface SettingsPageProps {
   activeOrg: Organization;
-  canResetDemo?: boolean;
-  onResetDemoState: () => void;
   isAuthEnabled?: boolean;
   onListSessions?: () => Promise<SessionRecord[]>;
   onRevokeSession?: (sessionId: string) => Promise<void>;
@@ -40,9 +37,7 @@ function formatSessionTimestamp(iso: string): string {
 
 export function SettingsPage({
   activeOrg,
-  canResetDemo = true,
-  onResetDemoState,
-  isAuthEnabled = false,
+  isAuthEnabled = true,
   onListSessions,
   onRevokeSession,
   onLogoutAll,
@@ -125,7 +120,7 @@ export function SettingsPage({
           Workspace Settings
         </h2>
         <p className="text-[13.5px] text-[#8995A8] mt-1">
-          Configure demonstration environment context, graph exploration defaults, and memory alert preferences.
+          Inspect workspace context, configure view preferences, and manage authenticated browser sessions.
         </p>
       </div>
 
@@ -141,11 +136,9 @@ export function SettingsPage({
             </div>
           </div>
           <div className="p-3.5 rounded-lg bg-[#171E29] border border-[#273244]">
-            <div className="text-[11.5px] text-[#8995A8]">Data Mode</div>
+            <div className="text-[11.5px] text-[#8995A8]">Data Source</div>
             <div className="font-medium text-[#E7ECF4] mt-1">
-              {activeOrg.isDemo
-                ? 'Local Demonstration Dataset (Synthetic)'
-                : 'Connected FastAPI Backend (/api/v1)'}
+              Connected FastAPI + PostgreSQL (/api/v1)
             </div>
           </div>
           <div className="p-3.5 rounded-lg bg-[#171E29] border border-[#273244]">
@@ -172,7 +165,7 @@ export function SettingsPage({
             Graph & Intelligence Preferences
           </h3>
           <p className="text-[12px] text-[#8995A8] mt-1">
-            Temporary view-state controls for demonstration preview; preference changes are not persisted.
+            Temporary view-state controls for local inspection; preference changes are not persisted to PostgreSQL.
           </p>
         </div>
 
@@ -249,20 +242,6 @@ export function SettingsPage({
             )}
           </div>
           <div className="flex items-center gap-2.5">
-            {canResetDemo && (
-              <button
-                type="button"
-                onClick={() => {
-                  onResetDemoState();
-                  setSavedNotice('Demonstration data reset to initial state.');
-                  window.setTimeout(() => setSavedNotice(null), 2800);
-                }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#171E29] border border-[#273244] hover:border-[#36455E] text-[13px] font-medium text-[#E7ECF4] transition-colors whitespace-nowrap"
-              >
-                <RotateCcw className="w-3.5 h-3.5 text-[#8995A8]" />
-                Reset Demo Data
-              </button>
-            )}
             <button
               type="submit"
               className="px-4 py-2 rounded-lg bg-[#648DFF] hover:bg-[#547DF0] text-[13px] font-medium text-white transition-colors whitespace-nowrap"

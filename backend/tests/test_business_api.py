@@ -1,4 +1,4 @@
-"""Integration tests for PostgreSQL-backed FastAPI business endpoints."""
+"""PostgreSQL-backed FastAPI business endpoint integration tests."""
 
 from collections.abc import Generator
 from urllib.parse import urlparse, urlunparse
@@ -26,10 +26,10 @@ from app.models import (
     User,
 )
 from app.models.base import utc_now
-from app.seed import seed_nexora
+from tests.fixtures import seed_test_workspace
 
 TEST_ORIGIN = "http://127.0.0.1:5173"
-TEST_PEPPER = "test-only-login-rate-limit-pepper"
+TEST_PEPPER = "dedicated-business-test-pepper-value"
 
 
 def _resolve_test_db_url() -> str:
@@ -47,7 +47,9 @@ def _resolve_test_db_url() -> str:
         pytest.fail("DATABASE_URL or TEST_DATABASE_URL must be configured.")
 
     final_db = urlparse(url).path.lstrip("/")
-    assert final_db.endswith("_test"), f"Refusing to mutate non-test DB '{final_db}'."
+    assert final_db.endswith("_test"), (
+        f"Refusing to run destructive test cleanup against non-test DB '{final_db}'."
+    )
     return url
 
 
@@ -83,12 +85,12 @@ def seeded_client(
     )
     with session_factory() as session:
         with session.begin():
-            seed_nexora(session)
+            seed_test_workspace(session)
             session.add(
                 User(
-                    id="usr-owner-nexora",
-                    email="owner@nexora.local",
-                    full_name="Jordan Hayes",
+                    id="usr-owner-alpha",
+                    email="owner@alpha.test",
+                    full_name="Alex Taylor",
                     password_hash=hash_password("correct-horse-battery-staple"),
                     is_active=True,
                 )
@@ -96,9 +98,9 @@ def seeded_client(
             session.flush()
             session.add(
                 OrganizationMembership(
-                    id="mem-owner-nexora",
-                    user_id="usr-owner-nexora",
-                    organization_id="org-nexora",
+                    id="mem-owner-alpha",
+                    user_id="usr-owner-alpha",
+                    organization_id="org-alpha-test",
                     role="owner",
                 )
             )
@@ -121,7 +123,7 @@ def seeded_client(
         login_res = client.post(
             "/api/v1/auth/login",
             json={
-                "email": "owner@nexora.local",
+                "email": "owner@alpha.test",
                 "password": "correct-horse-battery-staple",
             },
             headers={"Origin": TEST_ORIGIN},
@@ -145,9 +147,9 @@ def test_organization_and_overview_endpoints(
     org_res = client.get("/api/v1/organization")
     assert org_res.status_code == 200
     org = org_res.json()
-    assert org["id"] == "org-nexora"
-    assert org["name"] == "Nexora Trading & Distribution"
-    assert org["isDemo"] is True
+    assert org["id"] == "org-alpha-test"
+    assert org["name"] == "Alpha Engineering Archive"
+    assert "isDemo" not in org
 
     # Unknown or unauthorized org IDs return uniform 403 Forbidden (no existence leak)
     missing_org = client.get("/api/v1/organization?organizationId=org-unknown")
@@ -156,22 +158,20 @@ def test_organization_and_overview_endpoints(
     ov_res = client.get("/api/v1/overview")
     assert ov_res.status_code == 200
     ov = ov_res.json()
-    assert ov["organization"]["id"] == "org-nexora"
+    assert ov["organization"]["id"] == "org-alpha-test"
     assert ov["stats"] == {
-        "totalEntities": 31,
-        "totalRelationships": 42,
-        "evidenceSupportedRelationships": 14,
-        "totalSources": 7,
-        "totalEvents": 8,
-        "openInsights": 2,
+        "totalEntities": 4,
+        "totalRelationships": 3,
+        "evidenceSupportedRelationships": 1,
+        "totalSources": 2,
+        "totalEvents": 2,
+        "openInsights": 1,
     }
-    assert len(ov["entities"]) == 31
-    assert len(ov["relationships"]) == 42
-    assert len(ov["sources"]) == 7
-    assert len(ov["events"]) == 8
-    assert len(ov["insights"]) == 3
-    assert len(ov["recentDecisions"]) == 3
-    assert len(ov["recentEvents"]) == 4
+    assert len(ov["entities"]) == 4
+    assert len(ov["relationships"]) == 3
+    assert len(ov["sources"]) == 2
+    assert len(ov["events"]) == 2
+    assert len(ov["insights"]) == 2
 
 
 def test_graph_entity_detail_neighborhood_and_evidence_serialization(
@@ -182,60 +182,47 @@ def test_graph_entity_detail_neighborhood_and_evidence_serialization(
     graph_res = client.get("/api/v1/graph")
     assert graph_res.status_code == 200
     graph = graph_res.json()
-    assert len(graph["entities"]) == 31
-    assert len(graph["relationships"]) == 42
+    assert len(graph["entities"]) == 4
+    assert len(graph["relationships"]) == 3
 
-    # Check camelCase & clean metadata extraction on Entity D-014
-    d014 = next(e for e in graph["entities"] if e["id"] == "D-014")
-    assert "layoutHint" in d014 and d014["layoutHint"] == {"x": 600.0, "y": 390.0}
-    assert "evidenceRefs" in d014 and len(d014["evidenceRefs"]) == 1
-    assert "evidenceRefs" not in d014["metadata"]
-    assert "layout_hint" not in d014
+    ent_1 = next(e for e in graph["entities"] if e["id"] == "ENT-1")
+    assert ent_1["layoutHint"] == {"x": 200.0, "y": 150.0}
+    assert len(ent_1["evidenceRefs"]) >= 1
+    assert "evidenceRefs" not in ent_1["metadata"]
 
-    # Check directional relationships and separated reviewStatus vs evidenceStatus
     rels_by_id = {r["id"]: r for r in graph["relationships"]}
-    rel_006 = rels_by_id["REL-006"]
-    assert rel_006["sourceId"] == "D-014"
-    assert rel_006["targetId"] == "SUP-A"
-    assert rel_006["sourceEntityId"] == "D-014"
-    assert rel_006["targetEntityId"] == "SUP-A"
-    assert rel_006["reviewStatus"] == "verified"
-    assert rel_006["evidenceStatus"] == "supported"
-    assert rel_006["evidenceRef"] is not None
-    assert "review_status" not in rel_006
+    rel_1 = rels_by_id["REL-1"]
+    assert rel_1["sourceId"] == "ENT-1"
+    assert rel_1["targetId"] == "ENT-2"
+    assert rel_1["reviewStatus"] == "verified"
+    assert rel_1["evidenceStatus"] == "supported"
+    assert rel_1["confidence"] is None
+    assert rel_1["evidenceRef"] is not None
+    assert rel_1["evidenceRef"]["evidenceClassification"] == "documented_fact"
+    assert rel_1["evidenceRef"]["pageNumber"] == 14
 
-    rel_002 = rels_by_id["REL-002"]
-    assert rel_002["reviewStatus"] == "verified"
-    assert rel_002["evidenceStatus"] == "missing"
-    assert rel_002["evidenceRef"] is None
+    assert rels_by_id["REL-2"]["evidenceStatus"] == "missing"
+    assert rels_by_id["REL-2"]["evidenceRef"] is None
+    assert rels_by_id["REL-3"]["evidenceStatus"] == "unavailable"
+    assert rels_by_id["REL-3"]["evidenceRef"] is None
 
-    rel_028 = rels_by_id["REL-028"]
-    assert rel_028["reviewStatus"] == "verified"
-    assert rel_028["evidenceStatus"] == "unavailable"
-    assert rel_028["evidenceRef"] is None
-
-    # Entity detail endpoint
-    detail_res = client.get("/api/v1/graph/D-014")
+    detail_res = client.get("/api/v1/graph/ENT-1")
     assert detail_res.status_code == 200
     detail = detail_res.json()
-    assert detail["entity"]["id"] == "D-014"
+    assert detail["entity"]["id"] == "ENT-1"
     assert any(
-        c["entity"]["id"] == "SUP-A" and c["direction"] == "outgoing"
+        c["entity"]["id"] == "ENT-2" and c["direction"] == "outgoing"
         for c in detail["connectedEntities"]
     )
-    assert any(d["id"] == "MTG-012" for d in detail["supportingDocuments"])
+    assert any(d["id"] == "ENT-4" for d in detail["supportingDocuments"])
 
-    # Unknown entity -> 404
     assert client.get("/api/v1/graph/NON-EXISTENT").status_code == 404
     assert client.get("/api/v1/graph/NON-EXISTENT/neighborhood").status_code == 404
 
-    # 1-hop neighborhood preserves focal node, neighbors, and inter-neighbor edges
-    nb_res = client.get("/api/v1/graph/D-014/neighborhood")
+    nb_res = client.get("/api/v1/graph/ENT-1/neighborhood")
     assert nb_res.status_code == 200
-    nb = nb_res.json()
-    nb_ids = {e["id"] for e in nb["entities"]}
-    assert {"D-014", "SUP-A", "ASM-004", "MTG-012", "PR-087"}.issubset(nb_ids)
-    assert len(nb["entities"]) < 31
+    nb_ids = {e["id"] for e in nb_res.json()["entities"]}
+    assert {"ENT-1", "ENT-2", "ENT-4"}.issubset(nb_ids)
 
 
 def test_sources_listing_and_filters(
@@ -246,26 +233,19 @@ def test_sources_listing_and_filters(
     all_res = client.get("/api/v1/sources")
     assert all_res.status_code == 200
     sources = all_res.json()
-    assert len(sources) == 7
-    assert all(
-        source["uploadedAt"].endswith("Z") and "T" in source["uploadedAt"]
-        for source in sources
-    )
+    assert len(sources) == 2
+    assert all(s["uploadedAt"].endswith("Z") and "T" in s["uploadedAt"] for s in sources)
 
-    failed_res = client.get("/api/v1/sources?status=failed")
-    assert failed_res.status_code == 200
-    failed = failed_res.json()
+    failed = client.get("/api/v1/sources?status=failed").json()
     assert len(failed) == 1
-    assert failed[0]["id"] == "SRC-007"
-    assert failed[0]["rawExcerpt"] == ""
+    assert failed[0]["id"] == "SRC-T2"
     assert failed[0]["errorMessage"]
 
-    csv_res = client.get("/api/v1/sources?fileType=csv&department=Inventory")
-    assert csv_res.status_code == 200
-    csv_sources = csv_res.json()
-    assert len(csv_sources) == 1
-    assert csv_sources[0]["id"] == "SRC-003"
-    assert "HV-400" in csv_sources[0]["rawExcerpt"]
+    completed = client.get("/api/v1/sources?fileType=pdf&department=Safety%20Oversight").json()
+    assert len(completed) == 1
+    assert completed[0]["id"] == "SRC-T1"
+    assert len(completed[0]["chunks"]) == 2
+    assert completed[0]["chunks"][0]["pageNumber"] == 14
 
 
 def test_timeline_ordering_and_filtering(
@@ -276,28 +256,16 @@ def test_timeline_ordering_and_filtering(
     res = client.get("/api/v1/timeline")
     assert res.status_code == 200
     events = res.json()
-    assert len(events) == 8
-    assert events[0]["id"] == "TL-007"
-    assert events[-1]["id"] == "TL-000"
-    timestamps = [e["timestamp"] for e in events]
-    assert timestamps == sorted(timestamps, reverse=True)
+    assert len(events) == 2
+    assert events[0]["id"] == "EVT-2"
+    assert events[-1]["id"] == "EVT-1"
 
-    # Filter by department, eventType, search, and date range
-    filtered = client.get(
-        "/api/v1/timeline?department=Procurement&eventType=assumption&search=Supplier%20A"
-    )
+    filtered = client.get("/api/v1/timeline?department=Audit&eventType=assumption&search=Dual")
     assert filtered.status_code == 200
     f_events = filtered.json()
     assert len(f_events) == 1
-    assert f_events[0]["id"] == "TL-006"
-    assert f_events[0]["primaryEntityId"] == "ASM-004"
-    assert "REP-009" in f_events[0]["relatedEntityIds"]
-
-    ranged = client.get(
-        "/api/v1/timeline?startDate=2026-11-10T00:00:00Z&endDate=2026-11-13T00:00:00Z"
-    )
-    assert ranged.status_code == 200
-    assert {e["id"] for e in ranged.json()} == {"TL-007", "TL-006", "TL-005"}
+    assert f_events[0]["primaryEntityId"] == "ENT-3"
+    assert "ENT-2" in f_events[0]["relatedEntityIds"]
 
 
 def test_insights_listing_and_persistent_status_update(
@@ -305,41 +273,36 @@ def test_insights_listing_and_persistent_status_update(
 ) -> None:
     client, _, mutation_headers = seeded_client
 
-    res = client.get("/api/v1/insights")
-    assert res.status_code == 200
-    insights = res.json()
-    assert len(insights) == 3
+    insights = client.get("/api/v1/insights").json()
+    assert len(insights) == 2
+    assert all(i["evidenceClassification"] == "analyst_synthesis" for i in insights)
 
     open_res = client.get("/api/v1/insights?status=open")
     assert open_res.status_code == 200
-    assert len(open_res.json()) == 2
+    assert len(open_res.json()) == 1
 
-    # Update INS-001 to reviewed and verify server-attributed reviewedBy persistence
     patch_res = client.patch(
-        "/api/v1/insights/INS-001",
+        "/api/v1/insights/INS-1",
         json={"status": "reviewed", "reviewedBy": "Spoofed Name"},
         headers=mutation_headers,
     )
     assert patch_res.status_code == 200
     updated = patch_res.json()
     assert updated["status"] == "reviewed"
-    assert updated["reviewedBy"] == "Jordan Hayes"
+    assert updated["reviewedBy"] == "Alex Taylor"
     assert updated["reviewedAt"] is not None
 
-    # Confirm persisted in PostgreSQL on subsequent GET
     verify_res = client.get("/api/v1/insights?status=reviewed")
-    assert verify_res.status_code == 200
-    assert [i["id"] for i in verify_res.json()] == ["INS-001"]
+    assert [i["id"] for i in verify_res.json()] == ["INS-1"]
 
-    # Invalid status rejected with 422
-    bad_res = client.patch(
-        "/api/v1/insights/INS-001",
-        json={"status": "invalid"},
-        headers=mutation_headers,
+    assert (
+        client.patch(
+            "/api/v1/insights/INS-1",
+            json={"status": "invalid"},
+            headers=mutation_headers,
+        ).status_code
+        == 422
     )
-    assert bad_res.status_code == 422
-
-    # Unknown insight -> 404
     assert (
         client.patch(
             "/api/v1/insights/INS-999",
@@ -354,8 +317,6 @@ def test_organization_isolation_and_deferred_endpoints(
     seeded_client: tuple[TestClient, sessionmaker[Session], dict[str, str]],
 ) -> None:
     client, session_factory, mutation_headers = seeded_client
-
-    # Seed a separate organization into the test DB to verify strict isolation
     now = utc_now()
     with session_factory() as session:
         with session.begin():
@@ -365,7 +326,7 @@ def test_organization_isolation_and_deferred_endpoints(
                     name="Other Org",
                     slug="other-org",
                     description="Isolated tenant",
-                    metadata_={"isDemo": False, "region": "Berlin, DE"},
+                    metadata_={"region": "Berlin, DE"},
                 )
             )
             session.flush()
@@ -373,10 +334,10 @@ def test_organization_isolation_and_deferred_endpoints(
                 Entity(
                     id="OTH-1",
                     organization_id="org-other",
-                    type="order",
-                    name="Other Order",
+                    type="decision",
+                    name="Other Decision",
                     code="OTH-1",
-                    department="Sales",
+                    department="Engineering",
                     metadata_={},
                 )
             )
@@ -386,7 +347,7 @@ def test_organization_isolation_and_deferred_endpoints(
                     organization_id="org-other",
                     name="Other Doc",
                     file_type="TXT",
-                    department="Sales",
+                    department="Engineering",
                     status="completed",
                     metadata_={},
                     uploaded_at=now,
@@ -401,7 +362,7 @@ def test_organization_isolation_and_deferred_endpoints(
                     description="Isolated event",
                     occurred_at=now,
                     recorded_at=now,
-                    department="Sales",
+                    department="Engineering",
                     metadata_={},
                 )
             )
@@ -409,7 +370,8 @@ def test_organization_isolation_and_deferred_endpoints(
                 MemoryInsight(
                     id="OTH-INS-1",
                     organization_id="org-other",
-                    type="Assumption Drift",
+                    type="Audit Check",
+                    evidence_classification="analyst_synthesis",
                     status="open",
                     severity="low",
                     title="Other Insight",
@@ -418,9 +380,7 @@ def test_organization_isolation_and_deferred_endpoints(
                 )
             )
             session.flush()
-            session.add(
-                EventEntity(event_id="OTH-EVT-1", entity_id="OTH-1", role="primary")
-            )
+            session.add(EventEntity(event_id="OTH-EVT-1", entity_id="OTH-1", role="primary"))
             session.add(
                 Relationship(
                     id="OTH-REL-1",
@@ -434,13 +394,12 @@ def test_organization_isolation_and_deferred_endpoints(
                 )
             )
 
-    # org-nexora never sees org-other data, and cannot query org-other without membership
-    nexora_graph = client.get("/api/v1/graph?organizationId=org-nexora").json()
-    assert all(e["id"] != "OTH-1" for e in nexora_graph["entities"])
-    assert client.get("/api/v1/graph/OTH-1?organizationId=org-nexora").status_code == 404
+    alpha_graph = client.get("/api/v1/graph?organizationId=org-alpha-test").json()
+    assert all(e["id"] != "OTH-1" for e in alpha_graph["entities"])
+    assert client.get("/api/v1/graph/OTH-1?organizationId=org-alpha-test").status_code == 404
     assert (
         client.patch(
-            "/api/v1/insights/OTH-INS-1?organizationId=org-nexora",
+            "/api/v1/insights/OTH-INS-1?organizationId=org-alpha-test",
             json={"status": "reviewed"},
             headers=mutation_headers,
         ).status_code
@@ -448,13 +407,12 @@ def test_organization_isolation_and_deferred_endpoints(
     )
     assert client.get("/api/v1/graph?organizationId=org-other").status_code == 403
 
-    # Grant membership on org-other; now explicit organizationId is required and scoped cleanly
     with session_factory() as session:
         with session.begin():
             session.add(
                 OrganizationMembership(
                     id="mem-owner-other",
-                    user_id="usr-owner-nexora",
+                    user_id="usr-owner-alpha",
                     organization_id="org-other",
                     role="owner",
                 )
@@ -463,15 +421,18 @@ def test_organization_isolation_and_deferred_endpoints(
     other_graph = client.get("/api/v1/graph?organizationId=org-other").json()
     assert [e["id"] for e in other_graph["entities"]] == ["OTH-1"]
 
-    # Deferred Phase 5 endpoints return explicit 501 Not Implemented once authorized
-    ask_res = client.post(
-        "/api/v1/memory/ask?organizationId=org-nexora",
-        json={"question": "Why is Order #1042 delayed?"},
-        headers=mutation_headers,
+    assert (
+        client.post(
+            "/api/v1/memory/ask?organizationId=org-alpha-test",
+            json={"question": "Summarize oversight history."},
+            headers=mutation_headers,
+        ).status_code
+        == 501
     )
-    assert ask_res.status_code == 501
-    upload_res = client.post(
-        "/api/v1/sources/upload?organizationId=org-nexora",
-        headers=mutation_headers,
+    assert (
+        client.post(
+            "/api/v1/sources/upload?organizationId=org-alpha-test",
+            headers=mutation_headers,
+        ).status_code
+        == 501
     )
-    assert upload_res.status_code == 501

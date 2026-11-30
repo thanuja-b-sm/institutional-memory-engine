@@ -9,6 +9,7 @@ from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Numeric, String, T
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.models.association import EVIDENCE_CLASSIFICATION_CHECK, EvidenceClassification
 from app.models.base import Base, TimestampMixin
 
 
@@ -45,6 +46,10 @@ class MemoryInsight(TimestampMixin, Base):
             "confidence IS NULL OR (confidence >= 0 AND confidence <= 1)",
             name="confidence_range",
         ),
+        CheckConstraint(
+            EVIDENCE_CLASSIFICATION_CHECK,
+            name="memory_insight_classification_valid",
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -55,6 +60,11 @@ class MemoryInsight(TimestampMixin, Base):
         index=True,
     )
     type: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    evidence_classification: Mapped[str] = mapped_column(
+        String(64),
+        default=EvidenceClassification.ANALYST_SYNTHESIS.value,
+        nullable=False,
+    )
     status: Mapped[str] = mapped_column(
         String(32),
         default=InsightStatus.OPEN.value,

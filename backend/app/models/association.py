@@ -34,6 +34,23 @@ class AvailabilityStatus(StrEnum):
     UNAVAILABLE = "unavailable"
 
 
+class EvidenceClassification(StrEnum):
+    """Epistemic classification of a historical claim or analytical link."""
+
+    DOCUMENTED_FACT = "documented_fact"
+    INVESTIGATION_FINDING = "investigation_finding"
+    FORMAL_RECOMMENDATION = "formal_recommendation"
+    DOCUMENTED_IMPLEMENTATION = "documented_implementation"
+    ANALYST_SYNTHESIS = "analyst_synthesis"
+    UNKNOWN = "unknown"
+
+
+EVIDENCE_CLASSIFICATION_CHECK = (
+    "evidence_classification IN ('documented_fact', 'investigation_finding', "
+    "'formal_recommendation', 'documented_implementation', 'analyst_synthesis', 'unknown')"
+)
+
+
 class RelationshipEvidence(Base):
     """Provenance link connecting a Relationship edge to a Source / SourceChunk."""
 
@@ -52,6 +69,10 @@ class RelationshipEvidence(Base):
         CheckConstraint(
             "availability_status IN ('available', 'unavailable')",
             name="availability_status_valid",
+        ),
+        CheckConstraint(
+            EVIDENCE_CLASSIFICATION_CHECK,
+            name="rel_evidence_classification_valid",
         ),
     )
 
@@ -80,6 +101,11 @@ class RelationshipEvidence(Base):
     availability_status: Mapped[str] = mapped_column(
         String(32),
         default=AvailabilityStatus.AVAILABLE.value,
+        nullable=False,
+    )
+    evidence_classification: Mapped[str] = mapped_column(
+        String(64),
+        default=EvidenceClassification.UNKNOWN.value,
         nullable=False,
     )
     metadata_: Mapped[dict[str, Any]] = mapped_column(
@@ -127,6 +153,10 @@ class InsightEvidence(Base):
             "evidence_role IN ('supports', 'challenges', 'contextual')",
             name="evidence_role_valid",
         ),
+        CheckConstraint(
+            EVIDENCE_CLASSIFICATION_CHECK,
+            name="insight_evidence_classification_valid",
+        ),
     )
 
     insight_id: Mapped[str] = mapped_column(
@@ -151,6 +181,11 @@ class InsightEvidence(Base):
     )
     page_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
     excerpt: Mapped[str | None] = mapped_column(Text, nullable=True)
+    evidence_classification: Mapped[str] = mapped_column(
+        String(64),
+        default=EvidenceClassification.UNKNOWN.value,
+        nullable=False,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=utc_now,

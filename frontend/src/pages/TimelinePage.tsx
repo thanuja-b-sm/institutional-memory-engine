@@ -17,7 +17,7 @@ import {
   Source,
 } from '../types/memory';
 import { filterTimelineEvents } from '../services/memoryService';
-import { ALL_DEPARTMENTS, getEntityPalette } from '../utils/semantics';
+import { getEntityPalette } from '../utils/semantics';
 
 interface TimelinePageProps {
   events: OrganizationalEvent[];
@@ -72,6 +72,12 @@ export function TimelinePage({
   const sourceByCode = useMemo(
     () => new Map(sources.map((s) => [s.code, s])),
     [sources]
+  );
+
+  const availableDepartments = useMemo(
+    () =>
+      Array.from(new Set(events.map((e) => e.department).filter(Boolean))).sort(),
+    [events]
   );
 
   const visibleEvents = useMemo(
@@ -135,8 +141,8 @@ export function TimelinePage({
             onChange={(e) => setDepartment(e.target.value as Department | 'all')}
             className="h-9 px-3 rounded-lg bg-[#121821] border border-[#273244] text-[12.5px] text-[#E7ECF4] focus:border-[#648DFF]"
           >
-            <option value="all">All Departments</option>
-            {ALL_DEPARTMENTS.map((dept) => (
+            <option value="all">All Units</option>
+            {availableDepartments.map((dept) => (
               <option key={dept} value={dept}>
                 {dept}
               </option>
@@ -167,19 +173,23 @@ export function TimelinePage({
       {visibleEvents.length === 0 ? (
         <div className="rounded-xl bg-[#121821] border border-[#273244] p-10 text-center">
           <p className="text-[14px] font-medium text-[#E7ECF4]">
-            No timeline events match the active filters
+            {events.length === 0
+              ? 'No chronological events recorded in PostgreSQL yet'
+              : 'No timeline events match the active filters'}
           </p>
-          <button
-            type="button"
-            onClick={() => {
-              setCategory('all');
-              setDepartment('all');
-              setSearchQuery('');
-            }}
-            className="mt-4 px-3.5 py-1.5 rounded-lg bg-[#171E29] border border-[#273244] hover:border-[#648DFF] text-[12.5px] text-[#E7ECF4]"
-          >
-            Reset Filters
-          </button>
+          {events.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setCategory('all');
+                setDepartment('all');
+                setSearchQuery('');
+              }}
+              className="mt-4 px-3.5 py-1.5 rounded-lg bg-[#171E29] border border-[#273244] hover:border-[#648DFF] text-[12.5px] text-[#E7ECF4]"
+            >
+              Reset Filters
+            </button>
+          )}
         </div>
       ) : (
         <div className="relative pl-6 sm:pl-8 space-y-4">

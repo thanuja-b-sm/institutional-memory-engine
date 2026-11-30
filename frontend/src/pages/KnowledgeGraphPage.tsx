@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   Filter,
+  Network,
   Search,
   RotateCcw,
   Globe,
@@ -19,9 +20,6 @@ import {
 } from '../types/memory';
 import { filterGraphData } from '../services/memoryService';
 import {
-  ALL_DEPARTMENTS,
-  ALL_ENTITY_TYPES,
-  ALL_RELATIONSHIP_TYPES,
   ENTITY_TYPE_LABELS,
   getEntityPalette,
   RELATIONSHIP_TYPE_LABELS,
@@ -59,6 +57,28 @@ export function KnowledgeGraphPage({
 }: KnowledgeGraphPageProps) {
   const [filters, setFilters] = useState<GraphFilterState>(DEFAULT_FILTERS);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+
+  const availableEntityTypes = useMemo(
+    () =>
+      Array.from(new Set(entities.map((e) => e.type))).sort((a, b) =>
+        a.localeCompare(b)
+      ),
+    [entities]
+  );
+
+  const availableDepartments = useMemo(
+    () =>
+      Array.from(new Set(entities.map((e) => e.department).filter(Boolean))).sort(),
+    [entities]
+  );
+
+  const availableRelTypes = useMemo(
+    () =>
+      Array.from(new Set(relationships.map((r) => r.type))).sort((a, b) =>
+        a.localeCompare(b)
+      ),
+    [relationships]
+  );
 
   const filtered = useMemo(
     () => filterGraphData(entities, relationships, filters),
@@ -286,7 +306,7 @@ export function KnowledgeGraphPage({
             Entity Type
           </div>
           <div className="space-y-1">
-            {ALL_ENTITY_TYPES.map((type) => {
+            {availableEntityTypes.map((type) => {
               const checked = filters.entityTypes.includes(type);
               const palette = getEntityPalette(type);
               const count = entities.filter((e) => e.type === type).length;
@@ -308,7 +328,7 @@ export function KnowledgeGraphPage({
                       style={{ backgroundColor: palette.hex }}
                       aria-hidden="true"
                     />
-                    <span className="truncate">{ENTITY_TYPE_LABELS[type]}</span>
+                    <span className="truncate">{ENTITY_TYPE_LABELS[type] ?? type}</span>
                   </span>
                   <span className="font-mono text-[11px] text-[#6B778B] tabular-nums">
                     {count}
@@ -319,13 +339,13 @@ export function KnowledgeGraphPage({
           </div>
         </section>
 
-        {/* Department Filter */}
+        {/* Department / Unit Filter */}
         <section className="pt-4 border-t border-[#273244]">
           <div className="text-[11.5px] font-medium text-[#8995A8] mb-2">
-            Department
+            Unit / Domain
           </div>
-          <div className="grid grid-cols-2 gap-1.5">
-            {ALL_DEPARTMENTS.map((dept) => {
+          <div className="grid grid-cols-1 gap-1.5">
+            {availableDepartments.map((dept) => {
               const active = filters.departments.includes(dept);
               return (
                 <button
@@ -352,7 +372,7 @@ export function KnowledgeGraphPage({
             Relationship Type
           </div>
           <div className="space-y-1">
-            {ALL_RELATIONSHIP_TYPES.map((rel) => {
+            {availableRelTypes.map((rel) => {
               const active = filters.relationshipTypes.includes(rel);
               return (
                 <button
@@ -367,10 +387,10 @@ export function KnowledgeGraphPage({
                   }`}
                 >
                   <span className="truncate">
-                    {RELATIONSHIP_TYPE_LABELS[rel]}
+                    {RELATIONSHIP_TYPE_LABELS[rel] ?? rel}
                   </span>
                   {rel === 'CONTRADICTS' && (
-                    <span className="text-[10.5px] text-[#F28289]">Conflict</span>
+                    <span className="text-[10.5px] text-[#F28289]">Assessment</span>
                   )}
                 </button>
               );
@@ -380,6 +400,24 @@ export function KnowledgeGraphPage({
       </div>
     </div>
   );
+
+  if (entities.length === 0) {
+    return (
+      <div className="p-6 lg:p-8 max-w-4xl mx-auto">
+        <div className="rounded-xl bg-[#121821] border border-[#273244] p-10 text-center">
+          <div className="w-12 h-12 rounded-xl bg-[#171E29] border border-[#273244] flex items-center justify-center mx-auto text-[#648DFF]">
+            <Network className="w-6 h-6" />
+          </div>
+          <h2 className="text-[20px] font-semibold text-[#E7ECF4] mt-4">
+            No Entities Indexed Yet
+          </h2>
+          <p className="text-[14px] text-[#8995A8] mt-2 max-w-md mx-auto leading-relaxed">
+            This workspace does not yet contain knowledge graph nodes or documented relationships. Import or ingest source documents to build the graph.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="h-[calc(100vh-4rem)] flex overflow-hidden relative">

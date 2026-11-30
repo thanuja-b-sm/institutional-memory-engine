@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
-import { FileText, X, ArrowUpRight } from 'lucide-react';
+import { ExternalLink, FileText, X, ArrowUpRight } from 'lucide-react';
 import { EvidenceReference, Source } from '../../types/memory';
+import { EVIDENCE_CLASSIFICATION_LABELS } from '../../utils/semantics';
 
 interface EvidenceModalProps {
   evidence: EvidenceReference | null;
@@ -66,6 +67,17 @@ export function EvidenceModal({
                   <span className="text-[#8995A8] truncate">{evidence.section}</span>
                 </>
               )}
+              {evidence?.evidenceClassification && (
+                <>
+                  <span className="text-[#8995A8]" aria-hidden="true">
+                    ·
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-[#171E29] border border-[#273244] text-[10.5px] text-[#B3A1F8]">
+                    {EVIDENCE_CLASSIFICATION_LABELS[evidence.evidenceClassification] ??
+                      evidence.evidenceClassification}
+                  </span>
+                </>
+              )}
             </div>
             <h2
               id="evidence-modal-title"
@@ -107,15 +119,31 @@ export function EvidenceModal({
                 <div className="text-[#E7ECF4] mt-0.5">{source.department}</div>
               </div>
               <div>
-                <div className="text-[#8995A8]">Uploaded By</div>
-                <div className="text-[#E7ECF4] mt-0.5">{source.uploadedBy}</div>
-              </div>
-              <div>
-                <div className="text-[#8995A8]">Indexed</div>
-                <div className="font-mono text-[#E7ECF4] mt-0.5 tabular-nums">
-                  {source.uploadedAt}
+                <div className="text-[#8995A8]">Publisher</div>
+                <div className="text-[#E7ECF4] mt-0.5">
+                  {source.publisher ?? source.department}
                 </div>
               </div>
+              <div>
+                <div className="text-[#8995A8]">Published</div>
+                <div className="font-mono text-[#E7ECF4] mt-0.5 tabular-nums">
+                  {source.publicationDate ?? 'Unstated'}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {source?.sourceUrl && (
+            <div className="pt-2">
+              <a
+                href={source.sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-[12.5px] text-[#648DFF] hover:text-[#89ABFF] hover:underline break-all"
+              >
+                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                <span>{source.sourceUrl}</span>
+              </a>
             </div>
           )}
 
@@ -149,7 +177,7 @@ export function EvidenceModal({
 
         <div className="px-6 py-3.5 bg-[#0D1117] border-t border-[#273244] flex items-center justify-between">
           <span className="text-[12px] text-[#8995A8]">
-            Demonstration dataset · Verified citation anchor
+            PostgreSQL public-record provenance · Verified citation anchor
           </span>
           <button
             type="button"

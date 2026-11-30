@@ -3,6 +3,7 @@
 from app.models.association import (
     AvailabilityStatus,
     EventEntity,
+    EvidenceClassification,
     EvidenceRole,
     InsightEvidence,
     RelationshipEvidence,
@@ -29,6 +30,7 @@ __all__ = [
     "Entity",
     "Event",
     "EventEntity",
+    "EvidenceClassification",
     "EvidenceRole",
     "EvidenceStatus",
     "InsightEvidence",

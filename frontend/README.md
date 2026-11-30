@@ -31,15 +31,14 @@ Vite runs strictly on port `5173` (`--strictPort`) and proxies `/api` requests t
 - `npm run build` — Build production bundle into `frontend/dist/`
 - `npm run preview` — Preview the production build locally
 - `npm run typecheck` — Run TypeScript type checking (`tsc --noEmit`)
-- `npm test` — Run unit tests (`tsx --test src/services/memoryService.test.ts`)
+- `npm test` — Run unit tests (`tsx --test src/**/*.test.ts`)
 
 ## Backend Connection & Environment Configuration
 
+The frontend operates exclusively against the authenticated FastAPI + PostgreSQL backend via `HttpMemoryApi` (there is no client-side mock/demo mode).
+
 Public frontend environment variables (optional; safe defaults apply automatically):
 
-- `VITE_DATA_MODE` — `mock` (default) or `api`
-  - `mock`: Uses `MockMemoryApi` backed by the synthetic Nexora Trading & Distribution dataset.
-  - `api`: Uses `HttpMemoryApi` against the FastAPI backend (does not fall back silently to mock mode on errors).
 - `VITE_API_BASE_URL` — Base URL prefix for FastAPI requests (default: `/api/v1`).
 
 Security rules:

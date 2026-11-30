@@ -21,7 +21,6 @@ class OrganizationMembershipSchema(CamelModel):
     organization_id: str
     organization_name: str
     organization_subtitle: str
-    is_demo: bool = False
     is_empty: bool | None = None
     region: str = ""
     role: MembershipRole

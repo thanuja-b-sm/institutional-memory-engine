@@ -2,148 +2,40 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ApiClient, ApiError, FetchLike } from './apiClient';
 import { HttpMemoryApi } from './httpMemoryApi';
-import { createMemoryApi, resolveDataMode } from './memoryApiFactory';
-import { MockMemoryApi } from './mockMemoryApi';
+import { createMemoryApi } from './memoryApiFactory';
 
-test('MockMemoryApi returns Nexora organization, overview, graph, sources, timeline, and insights', async () => {
-  const api = new MockMemoryApi({ simulateAsyncIngestion: false });
-  try {
-    const org = await api.getOrganization();
-    assert.equal(org.name, 'Nexora Trading & Distribution');
-
-    const overview = await api.getOverview();
-    assert.equal(overview.entities.length, 31);
-    assert.equal(overview.relationships.length, 42);
-    assert.equal(overview.sources.length, 7);
-    assert.equal(overview.events.length, 8);
-    assert.equal(overview.insights.length, 3);
-    assert.equal(overview.conversations.length, 2);
-    assert.equal(overview.notifications.length, 3);
-
-    const graph = await api.getGraph();
-    assert.equal(graph.entities.length, 31);
-    assert.equal(graph.relationships.length, 42);
-
-    const emptyOverview = await api.getOverview('org-nexora-eu');
-    assert.equal(emptyOverview.organization.isEmpty, true);
-    assert.equal(emptyOverview.entities.length, 0);
-    assert.equal(emptyOverview.relationships.length, 0);
-  } finally {
-    api.dispose();
-  }
+test('createMemoryApi always returns API-backed HttpMemoryApi with zero client mock fallback', () => {
+  const api = createMemoryApi({ baseUrl: '/api/v1' });
+  assert.ok(api instanceof HttpMemoryApi);
+  assert.equal(api.capabilities.uploadSource, false);
+  assert.equal(api.capabilities.reprocessSource, false);
+  assert.equal(api.capabilities.askMemory, false);
 });
 
-test('MockMemoryApi local graph retrieval returns focal entity and neighborhood', async () => {
-  const api = new MockMemoryApi({ simulateAsyncIngestion: false });
-  try {
-    const detail = await api.getEntity('D-014');
-    assert.equal(detail.entity.code, 'D-014');
-    assert.ok(detail.connectedEntities.some((c) => c.entity.id === 'SUP-A'));
+test('ApiClient passes credentials=include, Origin/CSRF headers in memory, and normalizes failures', async () => {
+  const seenRequests: Array<{ url: string; init?: RequestInit }> = [];
 
-    const neighborhood = await api.getEntityNeighborhood('D-014');
-    const ids = new Set(neighborhood.entities.map((e) => e.id));
-    assert.ok(ids.has('D-014'));
-    assert.ok(ids.has('SUP-A'));
-    assert.ok(ids.has('MTG-012'));
-    assert.ok(neighborhood.entities.length < 31);
-  } finally {
-    api.dispose();
-  }
-});
-
-test('MockMemoryApi askMemory returns deterministic responses for all 4 key scenarios', async () => {
-  const api = new MockMemoryApi({ simulateAsyncIngestion: false });
-  try {
-    const q1 = await api.askMemory({ question: 'Why was Supplier A selected?' });
-    assert.ok(q1.message.entityIds?.includes('SUP-A'));
-    assert.ok(q1.message.entityIds?.includes('D-014'));
-
-    const q2 = await api.askMemory({ question: 'Why is Order #1042 at risk?' });
-    assert.ok(q2.message.entityIds?.includes('ORD-1042'));
-    assert.ok(q2.message.entityIds?.includes('REP-009'));
-
-    const q3 = await api.askMemory({ question: 'Which decisions affected this order?' });
-    assert.ok(q3.message.entityIds?.includes('D-014'));
-    assert.ok(q3.message.entityIds?.includes('D-015'));
-    assert.ok(q3.message.entityIds?.includes('D-011'));
-
-    const q4 = await api.askMemory({
-      question: 'What new evidence challenges the original assumption?',
-    });
-    assert.ok(q4.message.entityIds?.includes('ASM-004'));
-    assert.ok(q4.message.entityIds?.includes('REP-009'));
-  } finally {
-    api.dispose();
-  }
-});
-
-test('MockMemoryApi uploadSource creates valid mock source and enforces size/format checks', async () => {
-  const api = new MockMemoryApi({ simulateAsyncIngestion: false });
-  try {
-    const uploaded = await api.uploadSource({
-      filename: 'Backup_Supplier_Memo.pdf',
-      fileSizeBytes: 256 * 1024,
-      department: 'Procurement',
-    });
-    assert.equal(uploaded.fileType, 'PDF');
-    assert.equal(uploaded.status, 'pending');
-    assert.equal(uploaded.department, 'Procurement');
-    assert.match(uploaded.rawExcerpt, /no real file parsing executed/i);
-
-    const sources = await api.getSources();
-    assert.equal(sources[0].id, uploaded.id);
-
-    await assert.rejects(
-      () =>
-        api.uploadSource({
-          filename: 'malware.exe',
-          fileSizeBytes: 1024,
-          department: 'Procurement',
-        }),
-      /Unsupported file format/
+  const mockFetch: FetchLike = async (input, init) => {
+    const url = typeof input === 'string' ? input : input.toString();
+    seenRequests.push({ url, init });
+    return new Response(
+      JSON.stringify({ id: 'INS-001', status: 'reviewed', evidenceClassification: 'analyst_synthesis' }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
     );
+  };
 
-    await assert.rejects(
-      () =>
-        api.uploadSource({
-          filename: 'huge.pdf',
-          fileSizeBytes: 26 * 1024 * 1024,
-          department: 'Procurement',
-        }),
-      /25 MB upload limit/
-    );
-  } finally {
-    api.dispose();
-  }
-});
+  const client = new ApiClient({ baseUrl: '/api/v1', fetchFn: mockFetch });
+  client.setCsrfToken('csrf-in-memory-token');
 
-test('memoryApiFactory selects MockMemoryApi by default and HttpMemoryApi when configured', () => {
-  assert.equal(resolveDataMode(undefined), 'mock');
-  assert.equal(resolveDataMode('mock'), 'mock');
-  assert.equal(resolveDataMode('api'), 'api');
-  assert.throws(() => resolveDataMode('invalid'), /Unsupported VITE_DATA_MODE/);
-
-  const defaultApi = createMemoryApi();
-  assert.ok(defaultApi instanceof MockMemoryApi);
-  assert.deepEqual(defaultApi.capabilities, {
-    askMemory: true,
-    uploadSource: true,
-    reprocessSource: true,
-    resetDemoState: true,
+  const updated = await client.requestJson<{ status: string }>('/insights/INS-001', {
+    method: 'PATCH',
+    body: { status: 'reviewed' },
   });
-  defaultApi.dispose();
+  assert.equal(updated.status, 'reviewed');
+  assert.equal(seenRequests[0].init?.credentials, 'include');
+  const headers = (seenRequests[0].init?.headers ?? {}) as Record<string, string>;
+  assert.equal(headers['X-CSRF-Token'], 'csrf-in-memory-token');
 
-  const httpApi = createMemoryApi({ mode: 'api', baseUrl: '/api/v1' });
-  assert.ok(httpApi instanceof HttpMemoryApi);
-  assert.deepEqual(httpApi.capabilities, {
-    askMemory: false,
-    uploadSource: false,
-    reprocessSource: false,
-    resetDemoState: false,
-  });
-});
-
-test('ApiClient handles non-200 HTTP errors and network errors cleanly', async () => {
   const failingHttpFetch: FetchLike = async () =>
     new Response(JSON.stringify({ detail: 'Insight not found' }), {
       status: 404,
@@ -180,46 +72,57 @@ test('ApiClient handles non-200 HTTP errors and network errors cleanly', async (
   );
 });
 
-test('HttpMemoryApi routes requests to /api/v1 endpoints and omits manual multipart Content-Type', async () => {
+test('HttpMemoryApi routes requests to /api/v1 endpoints and preserves provenance fields', async () => {
   const calls: Array<{ url: string; init?: RequestInit }> = [];
 
   const mockFetch: FetchLike = async (input, init) => {
     const url = typeof input === 'string' ? input : input.toString();
     calls.push({ url, init });
 
-    if (url.endsWith('/sources/upload')) {
+    if (url.endsWith('/sources')) {
       return new Response(
-        JSON.stringify({
-          id: 'SRC-API-1',
-          code: 'DOC-100',
-          filename: 'note.txt',
-          title: 'note',
-          fileType: 'TXT',
-          fileSizeKb: 12,
-          department: 'Procurement',
-          uploadedBy: 'Alex Morgan',
-          uploadedAt: '2026-11-30',
-          status: 'pending',
-          extractionSummary: 'Queued on FastAPI',
-          extractedEntities: [],
-          proposedRelationships: [],
-          rawExcerpt: 'Sample',
-        }),
+        JSON.stringify([
+          {
+            id: 'SRC-004',
+            code: 'CAIB-V1',
+            filename: 'CAIBreportv1.pdf',
+            title: 'Columbia Accident Investigation Board Report, Volume I',
+            fileType: 'PDF',
+            fileSizeKb: 8036,
+            department: 'External Investigation',
+            uploadedBy: 'Official NASA Primary Archive',
+            uploadedAt: '2003-08-26T12:00:00Z',
+            status: 'completed',
+            extractionSummary: 'Verified official CAIB report',
+            sourceUrl: 'https://www.nasa.gov/wp-content/uploads/static/history/columbia/reports/CAIBreportv1.pdf',
+            publisher: 'Columbia Accident Investigation Board / NASA',
+            publicationDate: '2003-08-26',
+            checksumSha256: '2f1aca1' + '0'.repeat(57),
+            retrievedAt: '2026-11-30T12:00:00Z',
+            pageCount: 248,
+            extractedEntities: [],
+            proposedRelationships: [],
+            chunks: [
+              {
+                id: 8,
+                chunkIndex: 1,
+                pageNumber: 100,
+                chapterSection: 'Chapter 5, Section 5.1',
+                heading: 'The Shuttle Program After Return to Flight',
+                content: 'NASA also established an Office of Safety, Reliability, and Quality Assurance...',
+              },
+            ],
+            rawExcerpt: 'Verified excerpt',
+          },
+        ]),
         { status: 200, headers: { 'Content-Type': 'application/json' } }
       );
     }
 
-    if (url.endsWith('/memory/ask')) {
+    if (url.endsWith('/sources/upload')) {
       return new Response(
-        JSON.stringify({
-          message: {
-            id: 'msg-1',
-            role: 'assistant',
-            timestamp: 'Just now',
-            content: 'Backend response',
-          },
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
+        JSON.stringify({ detail: 'Document upload is disabled until Phase 5.' }),
+        { status: 501, headers: { 'Content-Type': 'application/json' } }
       );
     }
 
@@ -234,57 +137,26 @@ test('HttpMemoryApi routes requests to /api/v1 endpoints and omits manual multip
   await api.getGraph();
   assert.equal(calls[0].url, '/api/v1/graph');
 
-  await api.getEntityNeighborhood('D-014');
-  assert.equal(calls[1].url, '/api/v1/graph/D-014/neighborhood');
+  await api.getEntityNeighborhood('ENT-FIND-CAIB-5-1');
+  assert.equal(calls[1].url, '/api/v1/graph/ENT-FIND-CAIB-5-1/neighborhood');
+
+  const sources = await api.getSources();
+  assert.equal(sources.length, 1);
+  assert.equal(sources[0].chunks?.[0].pageNumber, 100);
+  assert.ok(sources[0].sourceUrl?.endsWith('CAIBreportv1.pdf'));
 
   const file = new File(['hello'], 'note.txt', { type: 'text/plain' });
-  const uploaded = await api.uploadSource({
-    file,
-    filename: 'note.txt',
-    fileSizeBytes: 5,
-    department: 'Procurement',
-  });
-  assert.equal(uploaded.id, 'SRC-API-1');
-  assert.equal(calls[2].url, '/api/v1/sources/upload');
-  const uploadHeaders = (calls[2].init?.headers ?? {}) as Record<string, string>;
+  await assert.rejects(
+    () =>
+      api.uploadSource({
+        file,
+        filename: 'note.txt',
+        fileSizeBytes: 5,
+        department: 'Safety Oversight',
+      }),
+    (err: unknown) => err instanceof ApiError && err.status === 501
+  );
+  const uploadHeaders = (calls[3].init?.headers ?? {}) as Record<string, string>;
   assert.equal(uploadHeaders['Content-Type'], undefined);
-  assert.ok(calls[2].init?.body instanceof FormData);
-
-  const askRes = await api.askMemory({ question: 'Why is Order #1042 delayed?' });
-  assert.equal(askRes.message.content, 'Backend response');
-  assert.equal(calls[3].url, '/api/v1/memory/ask');
-});
-
-test('MockMemoryApi consumes canonical Nexora JSON fixtures including unavailable evidence and blank failed excerpt', async () => {
-  const mockApi = new MockMemoryApi();
-  try {
-    const overview = await mockApi.getOverview('org-nexora');
-    assert.equal(overview.entities.length, 31);
-    assert.equal(overview.relationships.length, 42);
-    assert.equal(overview.sources.length, 7);
-    assert.equal(overview.events.length, 8);
-    assert.equal(overview.insights.length, 3);
-    const supportedRels = overview.relationships.filter(
-      (r) => r.evidenceStatus === 'supported'
-    );
-    assert.equal(supportedRels.length, 14);
-
-    const rel28 = overview.relationships.find((r) => r.id === 'REL-028');
-    assert.ok(rel28);
-    assert.equal(rel28.evidenceStatus, 'unavailable');
-    assert.equal(rel28.evidenceRef, undefined);
-    assert.equal(rel28.confidence, 0.97);
-
-    const src7 = overview.sources.find((s) => s.id === 'SRC-007');
-    assert.ok(src7);
-    assert.equal(src7.status, 'failed');
-    assert.equal(src7.rawExcerpt, '');
-
-    const ins3 = overview.insights.find((i) => i.id === 'INS-003');
-    assert.ok(ins3);
-    assert.equal(ins3.newEvidence.sourceCode, 'REP-009');
-    assert.equal(ins3.supportingSourceIds[0], 'SRC-002');
-  } finally {
-    mockApi.dispose();
-  }
+  assert.ok(calls[3].init?.body instanceof FormData);
 });

@@ -1,11 +1,13 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpRight,
+  Clock3,
   FileText,
+  Lightbulb,
+  MessageSquareText,
   Network,
   Plus,
   SendHorizontal,
-  MessageSquareText,
 } from 'lucide-react';
 import {
   AskMemoryRequest,
@@ -37,16 +39,9 @@ interface AskMemoryPageProps {
   onNavigate: (page: NavPage) => void;
 }
 
-const EXAMPLE_QUESTIONS = [
-  'Why was Supplier A selected?',
-  'Why is Order #1042 delayed?',
-  'Which decisions affected this order?',
-  'What recent information challenges our assumptions?',
-];
-
 export function AskMemoryPage({
   activeOrg,
-  isAskAvailable = true,
+  isAskAvailable = false,
   entities,
   relationships,
   conversations,
@@ -66,11 +61,20 @@ export function AskMemoryPage({
   const threadEndRef = useRef<HTMLDivElement>(null);
   const mountedRef = useRef(true);
 
+  const entityMap = useMemo(() => new Map(entities.map((e) => [e.id, e])), [entities]);
   const activeConversation =
     conversations.find((c) => c.id === activeConversationId) ?? conversations[0];
   const activeConvId = activeConversation?.id;
 
-  const entityMap = new Map(entities.map((e) => [e.id, e]));
+  const suggestedPrompts = useMemo(() => {
+    if (!isAskAvailable || entities.length === 0) return [];
+    const primary = entities[0];
+    return [
+      `Summarize documented relationships for ${primary.name}.`,
+      `Which source records substantiate decisions in ${activeOrg.name}?`,
+      `What divergences or findings are documented across ${activeOrg.name} records?`,
+    ];
+  }, [isAskAvailable, entities, activeOrg.name]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -82,20 +86,30 @@ export function AskMemoryPage({
   const submitQuestion = useCallback(
     async (rawQuestion: string) => {
       if (activeOrg.isEmpty || entities.length === 0) return;
+      if (!isAskAvailable) {
+        setValidationError(
+          'Natural-language memory synthesis is not configured on this server. Explore documented evidence via Knowledge Graph, Timeline, Insights, and Sources.'
+        );
+        return;
+      }
 
       const trimmed = rawQuestion.trim();
       if (!trimmed) {
-        setValidationError('Enter a question about organizational records, decisions, or assumptions.');
+        setValidationError('Enter a question about organizational records, decisions, or evidence.');
         return;
       }
       setValidationError(null);
       setInputValue('');
       setIsResponding(true);
 
+      const nowLabel = new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
       const userMsg = {
         id: `msg-u-${Date.now()}`,
         role: 'user' as const,
-        timestamp: 'Just now',
+        timestamp: nowLabel,
         content: trimmed,
       };
 
@@ -104,7 +118,7 @@ export function AskMemoryPage({
         const newConv: ChatConversation = {
           id: targetConvId,
           title: trimmed,
-          updatedAt: 'Just now',
+          createdAt: nowLabel,
           messages: [userMsg],
         };
         onUpdateConversations((prev) => [newConv, ...prev]);
@@ -116,7 +130,6 @@ export function AskMemoryPage({
               ? {
                   ...c,
                   title: c.messages.length === 0 ? trimmed : c.title,
-                  updatedAt: 'Just now',
                   messages: [...c.messages, userMsg],
                 }
               : c
@@ -137,7 +150,6 @@ export function AskMemoryPage({
             c.id === targetConvId
               ? {
                   ...c,
-                  updatedAt: 'Just now',
                   messages: [...c.messages, response.message],
                 }
               : c
@@ -161,6 +173,7 @@ export function AskMemoryPage({
       activeOrg.id,
       activeOrg.isEmpty,
       entities.length,
+      isAskAvailable,
       onAskMemory,
       onSelectConversation,
       onUpdateConversations,
@@ -168,14 +181,17 @@ export function AskMemoryPage({
   );
 
   useEffect(() => {
-    if (pendingQuestion && !activeOrg.isEmpty && entities.length > 0) {
+    if (pendingQuestion && !activeOrg.isEmpty && entities.length > 0 && isAskAvailable) {
       void submitQuestion(pendingQuestion);
+      onClearPendingQuestion();
+    } else if (pendingQuestion && !isAskAvailable) {
       onClearPendingQuestion();
     }
   }, [
     pendingQuestion,
     activeOrg.isEmpty,
     entities.length,
+    isAskAvailable,
     submitQuestion,
     onClearPendingQuestion,
   ]);
@@ -195,7 +211,7 @@ export function AskMemoryPage({
             {activeOrg.name} has no indexed memory to query
           </h2>
           <p className="text-[14px] text-[#8995A8] mt-2 max-w-md mx-auto leading-relaxed">
-            Ask Memory queries require indexed organizational entities and source records. Ingest documents in Sources or switch to a populated workspace.
+            Ask Memory queries require indexed organizational entities and source records. Inspect or import verified source documents before querying.
           </p>
           <div className="mt-6 flex items-center justify-center gap-3">
             <button
@@ -216,7 +232,10 @@ export function AskMemoryPage({
     const fresh: ChatConversation = {
       id: newId,
       title: 'New Memory Inquiry',
-      updatedAt: 'Just now',
+      createdAt: new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
       messages: [],
     };
     onUpdateConversations((prev) => [fresh, ...prev]);
@@ -224,21 +243,15 @@ export function AskMemoryPage({
     setValidationError(null);
   };
 
-  // Determine the latest assistant message's subgraph for the connected graph preview
   const latestAssistant = [...(activeConversation?.messages ?? [])]
     .reverse()
     .find((m) => m.role === 'assistant');
 
   const previewNodeIds = new Set(
-    latestAssistant?.focusSubgraphIds ?? [
-      'ORD-1042',
-      'INV-022',
-      'PR-087',
-      'D-014',
-      'MTG-012',
-      'REP-009',
-      'DEL-042',
-    ]
+    latestAssistant?.graphHighlightEntityIds &&
+      latestAssistant.graphHighlightEntityIds.length > 0
+      ? latestAssistant.graphHighlightEntityIds
+      : entities.slice(0, 7).map((e) => e.id)
   );
 
   const matchedSubgraph = entities.filter((e) => previewNodeIds.has(e.id));
@@ -251,13 +264,13 @@ export function AskMemoryPage({
 
   return (
     <div className="h-[calc(100vh-4rem)] flex overflow-hidden">
-      {/* Left Conversation History Rail */}
       <aside className="hidden lg:flex w-[264px] shrink-0 flex-col bg-[#121821] border-r border-[#273244]">
         <div className="p-4 border-b border-[#273244]">
           <button
             type="button"
+            disabled={!isAskAvailable}
             onClick={handleNewConversation}
-            className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-[#171E29] border border-[#273244] hover:border-[#648DFF] text-[13px] font-medium text-[#E7ECF4] transition-colors whitespace-nowrap"
+            className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-[#171E29] border border-[#273244] hover:border-[#648DFF] disabled:opacity-50 text-[13px] font-medium text-[#E7ECF4] transition-colors whitespace-nowrap"
           >
             <Plus className="w-4 h-4 text-[#648DFF]" />
             New Conversation
@@ -268,56 +281,60 @@ export function AskMemoryPage({
           <div className="px-2 py-1 text-[11.5px] font-medium text-[#8995A8]">
             Recent Inquiries
           </div>
-          {conversations.map((conv) => {
-            const isActive = conv.id === activeConversation?.id;
-            return (
-              <button
-                key={conv.id}
-                type="button"
-                onClick={() => onSelectConversation(conv.id)}
-                className={`w-full px-3 py-2.5 rounded-lg text-left transition-colors ${
-                  isActive
-                    ? 'bg-[#171E29] border border-[#273244] text-[#E7ECF4]'
-                    : 'text-[#8995A8] hover:text-[#E7ECF4] hover:bg-[#171E29]/60 border border-transparent'
-                }`}
-              >
-                <div className="text-[13px] font-medium truncate">
-                  {conv.title}
-                </div>
-                <div className="font-mono text-[11px] text-[#6B778B] mt-0.5 tabular-nums">
-                  {conv.updatedAt}
-                </div>
-              </button>
-            );
-          })}
+          {conversations.length === 0 ? (
+            <p className="px-2 py-2 text-[12px] text-[#6B778B]">
+              No inquiry sessions recorded.
+            </p>
+          ) : (
+            conversations.map((conv) => {
+              const isActive = conv.id === activeConversation?.id;
+              return (
+                <button
+                  key={conv.id}
+                  type="button"
+                  onClick={() => onSelectConversation(conv.id)}
+                  className={`w-full px-3 py-2.5 rounded-lg text-left transition-colors ${
+                    isActive
+                      ? 'bg-[#171E29] border border-[#273244] text-[#E7ECF4]'
+                      : 'text-[#8995A8] hover:text-[#E7ECF4] hover:bg-[#171E29]/60 border border-transparent'
+                  }`}
+                >
+                  <div className="text-[13px] font-medium truncate">
+                    {conv.title}
+                  </div>
+                  <div className="font-mono text-[11px] text-[#6B778B] mt-0.5 tabular-nums">
+                    {conv.createdAt}
+                  </div>
+                </button>
+              );
+            })
+          )}
         </div>
 
         <div className="p-4 border-t border-[#273244] text-[11.5px] text-[#8995A8] leading-relaxed">
-          Organizational memory inquiry grounded in indexed records and graph relationships.
+          Organizational memory inquiry grounded strictly in verified PostgreSQL records and source chunks.
         </div>
       </aside>
 
-      {/* Center Analytical Memory Workspace */}
       <div className="flex-1 min-w-0 flex flex-col bg-[#0D1117]">
-        {/* Mobile New Conversation Bar */}
         <div className="lg:hidden px-4 py-2.5 bg-[#121821] border-b border-[#273244] flex items-center justify-between gap-3">
           <span className="text-[13px] font-medium text-[#E7ECF4] truncate">
-            {activeConversation?.title}
+            {activeConversation?.title ?? 'Memory Inquiry'}
           </span>
           <button
             type="button"
+            disabled={!isAskAvailable}
             onClick={handleNewConversation}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#171E29] border border-[#273244] text-[12px] text-[#E7ECF4] shrink-0"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#171E29] border border-[#273244] disabled:opacity-50 text-[12px] text-[#E7ECF4] shrink-0"
           >
             <Plus className="w-3.5 h-3.5 text-[#648DFF]" />
             New
           </button>
         </div>
 
-        {/* Thread Scroll Region */}
         <div className="flex-1 overflow-y-auto px-5 lg:px-8 py-6">
           <div className="max-w-3xl mx-auto space-y-6">
-            {(!activeConversation || activeConversation.messages.length === 0) ? (
+            {!activeConversation || activeConversation.messages.length === 0 ? (
               <div className="py-10 space-y-6">
                 <div className="space-y-2">
                   <div className="inline-flex items-center gap-2 text-[12.5px] text-[#89ABFF]">
@@ -325,39 +342,93 @@ export function AskMemoryPage({
                     <span>Organizational Memory Inquiry</span>
                   </div>
                   <h2 className="text-[22px] font-semibold text-[#E7ECF4]">
-                    Reconstruct decisions, dependencies, and evidence
+                    Trace documented authority, decisions, and evidence
                   </h2>
                   <p className="text-[14px] text-[#8995A8] leading-relaxed max-w-2xl">
-                    Ask natural-language questions to trace how orders, inventory records, meetings, and supplier reports connect across Nexora Trading & Distribution.
+                    Query verified institutional records across {activeOrg.name} or inspect the underlying graph, chronology, and primary source documents directly.
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                  {EXAMPLE_QUESTIONS.map((q) => (
-                    <button
-                      key={q}
-                      type="button"
-                      onClick={() => submitQuestion(q)}
-                      className="p-4 rounded-xl bg-[#121821] border border-[#273244] hover:border-[#648DFF] text-left transition-colors group"
-                    >
-                      <div className="text-[13.5px] font-medium text-[#E7ECF4] group-hover:text-[#89ABFF] transition-colors">
-                        {q}
-                      </div>
-                      <div className="text-[11.5px] text-[#8995A8] mt-1.5">
-                        Trace linked graph nodes & source pages
-                      </div>
-                    </button>
-                  ))}
-                </div>
+                {!isAskAvailable ? (
+                  <div className="rounded-xl bg-[#121821] border border-[#273244] p-6 space-y-4">
+                    <div className="text-[14px] font-medium text-[#E7ECF4]">
+                      Natural-language synthesis endpoint is not active in this deployment
+                    </div>
+                    <p className="text-[13px] text-[#8995A8] leading-relaxed">
+                      Ask Memory is reserved for grounded backend synthesis over indexed source chunks and does not generate simulated responses. Explore all documented evidence using the live workspace views:
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('graph')}
+                        className="p-3.5 rounded-lg bg-[#171E29] border border-[#273244] hover:border-[#648DFF] text-left transition-colors flex items-center gap-3"
+                      >
+                        <Network className="w-4 h-4 text-[#648DFF] shrink-0" />
+                        <div>
+                          <div className="text-[13px] font-medium text-[#E7ECF4]">Knowledge Graph</div>
+                          <div className="text-[11.5px] text-[#8995A8]">Inspect verified entity &amp; relationship chains</div>
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('timeline')}
+                        className="p-3.5 rounded-lg bg-[#171E29] border border-[#273244] hover:border-[#E5A93C] text-left transition-colors flex items-center gap-3"
+                      >
+                        <Clock3 className="w-4 h-4 text-[#E5A93C] shrink-0" />
+                        <div>
+                          <div className="text-[13px] font-medium text-[#E7ECF4]">Timeline</div>
+                          <div className="text-[11.5px] text-[#8995A8]">Follow chronological events &amp; directives</div>
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('insights')}
+                        className="p-3.5 rounded-lg bg-[#171E29] border border-[#273244] hover:border-[#F28289] text-left transition-colors flex items-center gap-3"
+                      >
+                        <Lightbulb className="w-4 h-4 text-[#F28289] shrink-0" />
+                        <div>
+                          <div className="text-[13px] font-medium text-[#E7ECF4]">Insights</div>
+                          <div className="text-[11.5px] text-[#8995A8]">Review documented recommendation divergences</div>
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('sources')}
+                        className="p-3.5 rounded-lg bg-[#171E29] border border-[#273244] hover:border-[#2EC4A6] text-left transition-colors flex items-center gap-3"
+                      >
+                        <FileText className="w-4 h-4 text-[#4CD6BA] shrink-0" />
+                        <div>
+                          <div className="text-[13px] font-medium text-[#E7ECF4]">Sources</div>
+                          <div className="text-[11.5px] text-[#8995A8]">Inspect primary source URLs, SHA-256 &amp; chunks</div>
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                    {suggestedPrompts.map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        onClick={() => void submitQuestion(q)}
+                        className="p-4 rounded-xl bg-[#121821] border border-[#273244] hover:border-[#648DFF] text-left transition-colors group"
+                      >
+                        <div className="text-[13.5px] font-medium text-[#E7ECF4] group-hover:text-[#89ABFF] transition-colors">
+                          {q}
+                        </div>
+                        <div className="text-[11.5px] text-[#8995A8] mt-1.5">
+                          Query documented entities &amp; source chunks
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             ) : (
               activeConversation.messages.map((msg) => {
                 if (msg.role === 'user') {
                   return (
-                    <div
-                      key={msg.id}
-                      className="pb-4 border-b border-[#273244]"
-                    >
+                    <div key={msg.id} className="pb-4 border-b border-[#273244]">
                       <div className="text-[11.5px] text-[#8995A8] font-mono tabular-nums">
                         Inquiry · {msg.timestamp}
                       </div>
@@ -373,102 +444,46 @@ export function AskMemoryPage({
                     key={msg.id}
                     className="space-y-5 rounded-xl bg-[#121821] border border-[#273244] p-5 lg:p-6"
                   >
-                    {/* Executive Synthesis */}
-                    {msg.summary && (
-                      <div>
-                        <div className="text-[11.5px] font-medium text-[#89ABFF] mb-1.5">
-                          Memory Reconstruction
-                        </div>
-                        <p className="text-[14.5px] text-[#E7ECF4] leading-relaxed font-medium">
-                          {msg.summary}
+                    <div>
+                      <div className="text-[11.5px] font-medium text-[#89ABFF] mb-1.5">
+                        Memory Reconstruction
+                      </div>
+                      <p className="text-[14.5px] text-[#E7ECF4] leading-relaxed font-medium">
+                        {msg.content}
+                      </p>
+                      {msg.reasoningSummary && (
+                        <p className="text-[13px] text-[#B9C4D6] mt-2 leading-relaxed">
+                          {msg.reasoningSummary}
                         </p>
-                      </div>
-                    )}
+                      )}
+                    </div>
 
-                    {/* Causal Chain Steps */}
-                    {msg.causalChain && msg.causalChain.length > 0 && (
-                      <div className="pt-4 border-t border-[#273244] space-y-3.5">
-                        <div className="text-[12px] font-medium text-[#8995A8]">
-                          {msg.content}
-                        </div>
-                        <div className="space-y-3">
-                          {msg.causalChain.map((step) => (
-                            <div
-                              key={step.label}
-                              className="p-3.5 rounded-lg bg-[#171E29] border border-[#273244]"
-                            >
-                              <div className="text-[13px] font-semibold text-[#E7ECF4]">
-                                {step.label}
-                              </div>
-                              <p className="text-[13px] text-[#B9C4D6] mt-1 leading-relaxed">
-                                {step.detail}
-                              </p>
-                              <div className="flex flex-wrap gap-1.5 mt-2.5">
-                                {step.entityIds.map((eid) => {
-                                  const ent = entityMap.get(eid);
-                                  const palette = ent
-                                    ? getEntityPalette(ent.type)
-                                    : null;
-                                  return (
-                                    <button
-                                      key={eid}
-                                      type="button"
-                                      onClick={() => onInspectEntityInGraph(eid)}
-                                      className="inline-flex items-center gap-1.5 px-2 py-1 rounded bg-[#0D1117] border border-[#273244] hover:border-[#648DFF] text-[11.5px] font-mono text-[#E7ECF4] transition-colors"
-                                    >
-                                      {palette && (
-                                        <span
-                                          className="w-1.5 h-1.5 rounded-full"
-                                          style={{ backgroundColor: palette.hex }}
-                                          aria-hidden="true"
-                                        />
-                                      )}
-                                      <span>{eid}</span>
-                                      <ArrowUpRight className="w-3 h-3 text-[#8995A8]" />
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Referenced Entities Row */}
-                    {msg.entityIds && msg.entityIds.length > 0 && (
+                    {msg.referencedEntities && msg.referencedEntities.length > 0 && (
                       <div className="pt-4 border-t border-[#273244]">
                         <div className="text-[12px] font-medium text-[#8995A8] mb-2">
                           Connected Memory Entities
                         </div>
                         <div className="flex flex-wrap gap-2">
-                          {msg.entityIds.map((eid) => {
-                            const ent = entityMap.get(eid);
-                            const palette = ent
-                              ? getEntityPalette(ent.type)
-                              : null;
+                          {msg.referencedEntities.map((refEnt) => {
+                            const ent = entityMap.get(refEnt.entityId);
+                            const palette = getEntityPalette(ent?.type ?? refEnt.type);
                             return (
                               <button
-                                key={eid}
+                                key={refEnt.entityId}
                                 type="button"
-                                onClick={() => onInspectEntityInGraph(eid)}
+                                onClick={() => onInspectEntityInGraph(refEnt.entityId)}
                                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#171E29] border border-[#273244] hover:border-[#648DFF] text-[12px] text-[#E7ECF4] transition-colors"
                               >
-                                {palette && (
-                                  <span
-                                    className="w-2 h-2 rounded-full shrink-0"
-                                    style={{ backgroundColor: palette.hex }}
-                                    aria-hidden="true"
-                                  />
-                                )}
+                                <span
+                                  className="w-2 h-2 rounded-full shrink-0"
+                                  style={{ backgroundColor: palette.hex }}
+                                  aria-hidden="true"
+                                />
                                 <span className="font-mono text-[#89ABFF]">
-                                  {eid}
+                                  {refEnt.code}
                                 </span>
-                                {ent && (
-                                  <span className="text-[#C5D0E0]">
-                                    {ent.name}
-                                  </span>
-                                )}
+                                <span className="text-[#C5D0E0]">{refEnt.name}</span>
+                                <ArrowUpRight className="w-3 h-3 text-[#8995A8]" />
                               </button>
                             );
                           })}
@@ -476,7 +491,6 @@ export function AskMemoryPage({
                       </div>
                     )}
 
-                    {/* Supporting Source Cards */}
                     {msg.citations && msg.citations.length > 0 && (
                       <div className="pt-4 border-t border-[#273244]">
                         <div className="text-[12px] font-medium text-[#8995A8] mb-2.5">
@@ -505,10 +519,11 @@ export function AskMemoryPage({
                                   <FileText className="w-3.5 h-3.5 shrink-0" />
                                   {cit.documentCode}
                                 </span>
-                                <span className="font-mono text-[#8995A8]">
-                                  {cit.fileType}
-                                  {cit.pageNumber ? ` · p. ${cit.pageNumber}` : ''}
-                                </span>
+                                {cit.pageNumber && (
+                                  <span className="font-mono text-[#8995A8]">
+                                    p. {cit.pageNumber}
+                                  </span>
+                                )}
                               </div>
                               <div className="text-[13px] font-medium text-[#E7ECF4] mt-1.5 truncate">
                                 {cit.documentTitle}
@@ -521,18 +536,11 @@ export function AskMemoryPage({
                         </div>
                       </div>
                     )}
-
-                    {msg.caveat && (
-                      <div className="pt-3 border-t border-[#273244]/70 text-[11.5px] text-[#6B778B]">
-                        {msg.caveat}
-                      </div>
-                    )}
                   </article>
                 );
               })
             )}
 
-            {/* Loading Skeleton during mock query resolution */}
             {isResponding && (
               <div
                 aria-live="polite"
@@ -550,7 +558,6 @@ export function AskMemoryPage({
           </div>
         </div>
 
-        {/* Example Question Bar & Natural Language Input */}
         <div className="border-t border-[#273244] bg-[#121821] px-5 lg:px-8 py-4 shrink-0">
           <div className="max-w-3xl mx-auto space-y-2.5">
             {!isAskAvailable && (
@@ -558,28 +565,14 @@ export function AskMemoryPage({
                 role="status"
                 className="px-3 py-2 rounded-lg bg-[#171E29] border border-[#273244] text-[12px] text-[#F0BD5E]"
               >
-                Ask Memory AI reasoning (POST /api/v1/memory/ask) is unavailable in API mode until Phase 5 Gemini integration.
-              </div>
-            )}
-            {activeConversation && activeConversation.messages.length > 0 && (
-              <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                {EXAMPLE_QUESTIONS.map((q) => (
-                  <button
-                    key={q}
-                    type="button"
-                    onClick={() => submitQuestion(q)}
-                    className="px-2.5 py-1 rounded-md bg-[#171E29] border border-[#273244] hover:border-[#648DFF] text-[12px] text-[#A8B3C5] hover:text-[#E7ECF4] transition-colors whitespace-nowrap shrink-0"
-                  >
-                    {q}
-                  </button>
-                ))}
+                Ask Memory natural-language query execution is currently disabled until a backend synthesis provider is configured.
               </div>
             )}
 
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                submitQuestion(inputValue);
+                void submitQuestion(inputValue);
               }}
               className="flex items-center gap-2.5"
             >
@@ -590,16 +583,17 @@ export function AskMemoryPage({
                 id="ask-memory-input"
                 type="text"
                 value={inputValue}
+                disabled={!isAskAvailable}
                 onChange={(e) => {
                   setInputValue(e.target.value);
                   if (validationError) setValidationError(null);
                 }}
-                placeholder="Ask why a decision was made, trace an order delay, or check assumptions..."
-                className="flex-1 h-10 px-3.5 rounded-lg bg-[#0D1117] border border-[#273244] text-[13.5px] text-[#E7ECF4] placeholder:text-[#6B778B] focus:border-[#648DFF]"
+                placeholder="Ask a question grounded in indexed organizational records and evidence..."
+                className="flex-1 h-10 px-3.5 rounded-lg bg-[#0D1117] border border-[#273244] text-[13.5px] text-[#E7ECF4] placeholder:text-[#6B778B] focus:border-[#648DFF] disabled:opacity-50"
               />
               <button
                 type="submit"
-                disabled={isResponding}
+                disabled={!isAskAvailable || isResponding}
                 className="inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-[#648DFF] hover:bg-[#547DF0] disabled:opacity-50 text-[13px] font-medium text-white transition-colors whitespace-nowrap shrink-0"
               >
                 <span>Query</span>
@@ -615,7 +609,6 @@ export function AskMemoryPage({
         </div>
       </div>
 
-      {/* Right Connected Subgraph Preview */}
       <aside className="hidden xl:flex w-[340px] shrink-0 flex-col bg-[#121821] border-l border-[#273244]">
         <div className="px-4 py-3.5 border-b border-[#273244] flex items-center justify-between">
           <div>
@@ -624,7 +617,7 @@ export function AskMemoryPage({
               Connected Subgraph
             </h3>
             <p className="text-[11.5px] text-[#8995A8] mt-0.5">
-              {subgraphEntities.length} entities referenced in active trace
+              {subgraphEntities.length} entities in workspace preview
             </p>
           </div>
         </div>

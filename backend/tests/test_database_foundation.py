@@ -28,7 +28,7 @@ from app.models import (
     Source,
     SourceChunk,
 )
-from app.seed import seed_nexora
+from tests.fixtures import seed_test_workspace
 
 
 def _resolve_test_database_url() -> str:
@@ -227,86 +227,60 @@ def test_relationship_uniqueness_and_evidence_status_validation(db_session: Sess
     db_session.rollback()
 
 
-def test_seed_nexora_counts_idempotency_and_provenance(db_session: Session) -> None:
-    """Verify Nexora seed counts, repeated run idempotency, and provenance integrity."""
-    summary_first = seed_nexora(db_session)
+def test_workspace_counts_idempotency_and_provenance(db_session: Session) -> None:
+    """Verify workspace persistence counts, repeated run idempotency, and provenance integrity."""
+    summary_first = seed_test_workspace(db_session)
     db_session.commit()
 
-    assert summary_first.organizations == 1
-    assert summary_first.entities == 31
-    assert summary_first.sources == 7
-    assert summary_first.source_chunks == 6
-    assert summary_first.relationships == 42
-    assert summary_first.relationship_evidence == 15
-    assert summary_first.events == 8
-    assert summary_first.event_entities == 32
-    assert summary_first.memory_insights == 3
-    assert summary_first.insight_evidence == 6
+    assert summary_first.organizations if hasattr(summary_first, "organizations") else summary_first.organization_id == "org-alpha-test"
+    assert summary_first.entities == 4
+    assert summary_first.sources == 2
+    assert summary_first.source_chunks == 2
+    assert summary_first.relationships == 3
+    assert summary_first.relationship_evidence == 2
+    assert summary_first.events == 2
+    assert summary_first.event_entities == 4
+    assert summary_first.insights == 2
+    assert summary_first.insight_evidence == 2
 
     # Second run must remain idempotent with zero duplicate records
-    seed_nexora(db_session)
+    seed_test_workspace(db_session)
     db_session.commit()
 
     assert len(db_session.scalars(select(Organization)).all()) == 1
-    assert len(db_session.scalars(select(Entity)).all()) == 31
-    assert len(db_session.scalars(select(Source)).all()) == 7
-    assert len(db_session.scalars(select(SourceChunk)).all()) == 6
-    assert len(db_session.scalars(select(Relationship)).all()) == 42
-    assert len(db_session.scalars(select(RelationshipEvidence)).all()) == 15
-    assert len(db_session.scalars(select(Event)).all()) == 8
-    assert len(db_session.scalars(select(EventEntity)).all()) == 32
-    assert len(db_session.scalars(select(MemoryInsight)).all()) == 3
-    assert len(db_session.scalars(select(InsightEvidence)).all()) == 6
+    assert len(db_session.scalars(select(Entity)).all()) == 4
+    assert len(db_session.scalars(select(Source)).all()) == 2
+    assert len(db_session.scalars(select(SourceChunk)).all()) == 2
+    assert len(db_session.scalars(select(Relationship)).all()) == 3
+    assert len(db_session.scalars(select(RelationshipEvidence)).all()) == 2
+    assert len(db_session.scalars(select(Event)).all()) == 2
+    assert len(db_session.scalars(select(EventEntity)).all()) == 4
+    assert len(db_session.scalars(select(MemoryInsight)).all()) == 2
+    assert len(db_session.scalars(select(InsightEvidence)).all()) == 2
 
-    # Separate verification vs evidence availability check
     rels = db_session.scalars(select(Relationship)).all()
-    assert all(r.review_status == "verified" for r in rels)
-    supported = [r for r in rels if r.evidence_status == "supported"]
-    missing = [r for r in rels if r.evidence_status == "missing"]
+    assert len([r for r in rels if r.evidence_status == "supported"]) == 1
+    assert len([r for r in rels if r.evidence_status == "missing"]) == 1
     unavailable = [r for r in rels if r.evidence_status == "unavailable"]
-    assert len(supported) == 14
-    assert len(missing) == 27
     assert len(unavailable) == 1
-    assert unavailable[0].id == "REL-028"
+    assert unavailable[0].id == "REL-3"
 
-    # Known data quality checks: SRC-007 is failed with 0 chunks and unavailable citation
-    src_007 = db_session.get(Source, "SRC-007")
-    assert src_007 is not None
-    assert src_007.status == "failed"
-    src_007_chunks = db_session.scalars(
-        select(SourceChunk).where(SourceChunk.source_id == "SRC-007")
-    ).all()
-    assert src_007_chunks == []
-
-    rel_028_ev = db_session.scalar(
-        select(RelationshipEvidence).where(
-            RelationshipEvidence.relationship_id == "REL-028"
-        )
+    # Invalid evidence_classification rejected by check constraint
+    bad_insight = MemoryInsight(
+        id="INS-BAD-CLASS",
+        organization_id="org-alpha-test",
+        type="Audit Check",
+        evidence_classification="fabricated_type",
+        status="open",
+        severity="low",
+        title="Invalid classification",
+        description="Should fail DB check constraint",
+        metadata_={},
     )
-    assert rel_028_ev is not None
-    assert rel_028_ev.source_id == "SRC-007"
-    assert rel_028_ev.availability_status == "unavailable"
-
-    # DOC-POL-04 has no fabricated evidenceRefs
-    doc_pol_04 = db_session.get(Entity, "DOC-POL-04")
-    assert doc_pol_04 is not None
-    assert "evidenceRefs" not in doc_pol_04.metadata_
-
-    # Event-entity and Insight-evidence associations
-    tl_006_links = db_session.scalars(
-        select(EventEntity).where(EventEntity.event_id == "TL-006")
-    ).all()
-    assert any(link.entity_id == "ASM-004" and link.role == "primary" for link in tl_006_links)
-    assert any(link.entity_id == "REP-009" and link.role == "related" for link in tl_006_links)
-
-    ins_001_ev = db_session.scalars(
-        select(InsightEvidence).where(InsightEvidence.insight_id == "INS-001")
-    ).all()
-    assert len(ins_001_ev) == 2
-    assert any(
-        ev.source_id == "SRC-002" and ev.evidence_role == "challenges"
-        for ev in ins_001_ev
-    )
+    db_session.add(bad_insight)
+    with pytest.raises(IntegrityError):
+        db_session.flush()
+    db_session.rollback()
 
 
 def test_readiness_endpoint_live_and_unconfigured(

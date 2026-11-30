@@ -1,7 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import {
   AuthUser,
-  DataMode,
   LogoutResponse,
   SessionRecord,
 } from '../types/memory';
@@ -16,8 +15,7 @@ export interface AuthContextValue {
   user: AuthUser | null;
   authError: string | null;
   configError: string | null;
-  dataMode: DataMode | null;
-  memoryApi: MemoryApi | null;
+  memoryApi: MemoryApi;
   login: (email: string, password: string) => Promise<AuthUser>;
   logout: () => Promise<void>;
   logoutAll: () => Promise<LogoutResponse>;
@@ -34,39 +32,17 @@ export interface AuthProviderProps {
 }
 
 export function AuthProvider({ children, controller: externalController }: AuthProviderProps) {
-  const { controller, configError } = useMemo(() => {
-    if (externalController) {
-      return { controller: externalController, configError: null };
-    }
-    try {
-      return { controller: new AuthController(), configError: null };
-    } catch (err) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : 'Invalid frontend environment configuration.';
-      return { controller: null, configError: message };
-    }
-  }, [externalController]);
-
-  const [snapshot, setSnapshot] = useState(() =>
-    controller
-      ? controller.getSnapshot()
-      : {
-          status: 'connection_error' as AuthStatus,
-          user: null,
-          authError: configError,
-          dataMode: 'api' as DataMode,
-        }
+  const controller = useMemo(
+    () => externalController ?? new AuthController(),
+    [externalController]
   );
 
+  const [snapshot, setSnapshot] = useState(() => controller.getSnapshot());
+
   useEffect(() => {
-    if (!controller) return;
     setSnapshot(controller.getSnapshot());
     const unsubscribe = controller.subscribe(setSnapshot);
-    if (controller.dataMode === 'api') {
-      void controller.restoreSession();
-    }
+    void controller.restoreSession();
     return () => {
       unsubscribe();
       if (!externalController) {
@@ -75,31 +51,12 @@ export function AuthProvider({ children, controller: externalController }: AuthP
     };
   }, [controller, externalController]);
 
-  const value = useMemo<AuthContextValue>(() => {
-    if (!controller) {
-      const fail = () => Promise.reject(new Error(configError ?? 'Invalid configuration.'));
-      return {
-        status: 'connection_error',
-        user: null,
-        authError: configError,
-        configError,
-        dataMode: null,
-        memoryApi: null,
-        login: fail,
-        logout: async () => {},
-        logoutAll: fail,
-        listSessions: fail,
-        revokeSession: fail,
-        refreshSession: async () => null,
-      };
-    }
-
-    return {
+  const value = useMemo<AuthContextValue>(
+    () => ({
       status: snapshot.status,
       user: snapshot.user,
       authError: snapshot.authError,
       configError: null,
-      dataMode: snapshot.dataMode,
       memoryApi: controller.memoryApi,
       login: (email, password) => controller.login(email, password),
       logout: () => controller.logout(),
@@ -107,8 +64,9 @@ export function AuthProvider({ children, controller: externalController }: AuthP
       listSessions: () => controller.listSessions(),
       revokeSession: (sessionId) => controller.revokeSession(sessionId),
       refreshSession: () => controller.restoreSession(),
-    };
-  }, [snapshot, controller, configError]);
+    }),
+    [snapshot, controller]
+  );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

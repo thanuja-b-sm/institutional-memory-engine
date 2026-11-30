@@ -31,7 +31,7 @@ from app.models import (
     UserSession,
 )
 from app.models.base import utc_now
-from app.seed import seed_nexora
+from tests.fixtures import seed_test_workspace
 from app.services.auth_service import validate_and_refresh_session
 
 TRUSTED_ORIGIN = "http://127.0.0.1:5173"
@@ -91,14 +91,14 @@ def auth_env(
     )
     with session_factory() as session:
         with session.begin():
-            seed_nexora(session)
+            seed_test_workspace(session)
             session.add(
                 Organization(
                     id="org-other",
                     name="Other Tenant Corp",
                     slug="other-tenant",
                     description="Isolated workspace",
-                    metadata_={"isDemo": False, "region": "Berlin, DE"},
+                    metadata_={"isEmpty": False, "region": "Berlin, DE"},
                 )
             )
             session.flush()
@@ -131,35 +131,35 @@ def auth_env(
                 [
                     User(
                         id="usr-owner",
-                        email="owner@nexora.local",
-                        full_name="Jordan Hayes",
+                        email="owner@alpha.test",
+                        full_name="Alex Taylor",
                         password_hash=hash_password(STRONG_PASSWORD),
                         is_active=True,
                     ),
                     User(
                         id="usr-member",
-                        email="member@nexora.local",
+                        email="member@alpha.test",
                         full_name="Samira Patel",
                         password_hash=hash_password(STRONG_PASSWORD),
                         is_active=True,
                     ),
                     User(
                         id="usr-viewer",
-                        email="viewer@nexora.local",
+                        email="viewer@alpha.test",
                         full_name="Taylor Brooks",
                         password_hash=hash_password(STRONG_PASSWORD),
                         is_active=True,
                     ),
                     User(
                         id="usr-inactive",
-                        email="inactive@nexora.local",
+                        email="inactive@alpha.test",
                         full_name="Inactive User",
                         password_hash=hash_password(STRONG_PASSWORD),
                         is_active=False,
                     ),
                     User(
                         id="usr-multi",
-                        email="multi@nexora.local",
+                        email="multi@alpha.test",
                         full_name="Multi Org User",
                         password_hash=hash_password(STRONG_PASSWORD),
                         is_active=True,
@@ -172,25 +172,25 @@ def auth_env(
                     OrganizationMembership(
                         id="mem-owner",
                         user_id="usr-owner",
-                        organization_id="org-nexora",
+                        organization_id="org-alpha-test",
                         role="owner",
                     ),
                     OrganizationMembership(
                         id="mem-member",
                         user_id="usr-member",
-                        organization_id="org-nexora",
+                        organization_id="org-alpha-test",
                         role="member",
                     ),
                     OrganizationMembership(
                         id="mem-viewer",
                         user_id="usr-viewer",
-                        organization_id="org-nexora",
+                        organization_id="org-alpha-test",
                         role="viewer",
                     ),
                     OrganizationMembership(
                         id="mem-multi-1",
                         user_id="usr-multi",
-                        organization_id="org-nexora",
+                        organization_id="org-alpha-test",
                         role="member",
                     ),
                     OrganizationMembership(
@@ -253,8 +253,8 @@ def test_anonymous_access_rejected_across_business_endpoints(
         "/api/v1/organization",
         "/api/v1/overview",
         "/api/v1/graph",
-        "/api/v1/graph/D-014",
-        "/api/v1/graph/D-014/neighborhood",
+        "/api/v1/graph/ENT-1",
+        "/api/v1/graph/ENT-1/neighborhood",
         "/api/v1/sources",
         "/api/v1/timeline",
         "/api/v1/insights",
@@ -263,7 +263,7 @@ def test_anonymous_access_rejected_across_business_endpoints(
         assert res.status_code == 401, f"Expected 401 for GET {path}, got {res.status_code}"
 
     for method, path in [
-        ("PATCH", "/api/v1/insights/INS-001"),
+        ("PATCH", "/api/v1/insights/INS-1"),
         ("POST", "/api/v1/sources/upload"),
         ("POST", "/api/v1/memory/ask"),
     ]:
@@ -278,13 +278,13 @@ def test_login_cookie_attributes_no_secrets_and_multi_tab_me(
     client, session_factory, settings = auth_env
 
     # Case-insensitive email normalization works
-    res = _login(client, "  OWNER@Nexora.Local ")
+    res = _login(client, "  OWNER@Alpha.Test ")
     assert res.status_code == 200
     assert res.headers.get("cache-control") == "no-store"
 
     body = res.json()
-    assert body["user"]["email"] == "owner@nexora.local"
-    assert body["user"]["fullName"] == "Jordan Hayes"
+    assert body["user"]["email"] == "owner@alpha.test"
+    assert body["user"]["fullName"] == "Alex Taylor"
     assert "passwordHash" not in body["user"]
     assert "password_hash" not in body["user"]
     csrf_token = body["csrfToken"]
@@ -338,7 +338,7 @@ def test_login_cookie_attributes_no_secrets_and_multi_tab_me(
     with TestClient(prod_app, base_url="https://memory.example.com") as prod_client:
         prod_res = prod_client.post(
             "/api/v1/auth/login",
-            json={"email": "owner@nexora.local", "password": STRONG_PASSWORD},
+            json={"email": "owner@alpha.test", "password": STRONG_PASSWORD},
             headers={"Origin": "https://memory.example.com"},
         )
         assert prod_res.status_code == 200
@@ -351,9 +351,9 @@ def test_invalid_inactive_and_hmac_rate_limiting(
     """3, 4. Invalid/inactive credentials return identical 401; 5 failures trigger HMAC 15-min throttle."""
     client, session_factory, _ = auth_env
 
-    wrong_pw_res = _login(client, "owner@nexora.local", "wrong-password-1")
-    missing_user_res = _login(client, "nobody@nexora.local", "wrong-password-1")
-    inactive_res = _login(client, "inactive@nexora.local", STRONG_PASSWORD)
+    wrong_pw_res = _login(client, "owner@alpha.test", "wrong-password-1")
+    missing_user_res = _login(client, "nobody@alpha.test", "wrong-password-1")
+    inactive_res = _login(client, "inactive@alpha.test", STRONG_PASSWORD)
 
     assert wrong_pw_res.status_code == 401
     assert missing_user_res.status_code == 401
@@ -364,28 +364,28 @@ def test_invalid_inactive_and_hmac_rate_limiting(
 
     # Verify rate-limit row uses HMAC-SHA256(pepper, email), never raw email or plain SHA-256
     with session_factory() as db:
-        expected_key = compute_rate_limit_key("owner@nexora.local", TEST_PEPPER)
+        expected_key = compute_rate_limit_key("owner@alpha.test", TEST_PEPPER)
         bucket = db.get(LoginRateLimit, expected_key)
         assert bucket is not None
         assert bucket.failed_count == 1
-        assert bucket.rate_key != "owner@nexora.local"
-        assert bucket.rate_key != hash_token("owner@nexora.local")
+        assert bucket.rate_key != "owner@alpha.test"
+        assert bucket.rate_key != hash_token("owner@alpha.test")
 
     # 4 more wrong attempts (total 5) succeed up to 5th failure, 6th is blocked with 429
     for _ in range(4):
-        assert _login(client, "owner@nexora.local", "wrong-password").status_code == 401
+        assert _login(client, "owner@alpha.test", "wrong-password").status_code == 401
 
-    blocked = _login(client, "owner@nexora.local", STRONG_PASSWORD)
+    blocked = _login(client, "owner@alpha.test", STRONG_PASSWORD)
     assert blocked.status_code == 429
     assert blocked.headers.get("retry-after") is not None
 
     # Different email still resets on success after 4 failures
     for _ in range(4):
-        assert _login(client, "member@nexora.local", "wrong-password").status_code == 401
-    success = _login(client, "member@nexora.local", STRONG_PASSWORD)
+        assert _login(client, "member@alpha.test", "wrong-password").status_code == 401
+    success = _login(client, "member@alpha.test", STRONG_PASSWORD)
     assert success.status_code == 200
     with session_factory() as db:
-        member_key = compute_rate_limit_key("member@nexora.local", TEST_PEPPER)
+        member_key = compute_rate_limit_key("member@alpha.test", TEST_PEPPER)
         assert db.get(LoginRateLimit, member_key) is None
 
 
@@ -399,21 +399,21 @@ def test_csrf_and_origin_enforcement(
     assert (
         client.post(
             "/api/v1/auth/login",
-            json={"email": "owner@nexora.local", "password": STRONG_PASSWORD},
+            json={"email": "owner@alpha.test", "password": STRONG_PASSWORD},
         ).status_code
         == 403
     )
     assert (
-        _login(client, "owner@nexora.local", origin=UNTRUSTED_ORIGIN).status_code == 403
+        _login(client, "owner@alpha.test", origin=UNTRUSTED_ORIGIN).status_code == 403
     )
 
-    login_res = _login(client, "owner@nexora.local")
+    login_res = _login(client, "owner@alpha.test")
     csrf = login_res.json()["csrfToken"]
 
     # Missing CSRF token rejected
     assert (
         client.patch(
-            "/api/v1/insights/INS-001",
+            "/api/v1/insights/INS-1",
             json={"status": "reviewed"},
             headers={"Origin": TRUSTED_ORIGIN},
         ).status_code
@@ -423,7 +423,7 @@ def test_csrf_and_origin_enforcement(
     # Incorrect CSRF token rejected
     assert (
         client.patch(
-            "/api/v1/insights/INS-001",
+            "/api/v1/insights/INS-1",
             json={"status": "reviewed"},
             headers={"Origin": TRUSTED_ORIGIN, "X-CSRF-Token": "wrong-token"},
         ).status_code
@@ -433,7 +433,7 @@ def test_csrf_and_origin_enforcement(
     # Untrusted Origin rejected even with valid CSRF token
     assert (
         client.patch(
-            "/api/v1/insights/INS-001",
+            "/api/v1/insights/INS-1",
             json={"status": "reviewed"},
             headers={"Origin": UNTRUSTED_ORIGIN, "X-CSRF-Token": csrf},
         ).status_code
@@ -455,7 +455,7 @@ def test_session_idle_and_absolute_expiration_and_revocation_lifecycle(
 ) -> None:
     """11-17. Idle/absolute expiry, logout, session listing, cross-user protection, logout-all."""
     client_user1, session_factory, settings = auth_env
-    login_1 = _login(client_user1, "owner@nexora.local", user_agent="DeviceOne/1.0")
+    login_1 = _login(client_user1, "owner@alpha.test", user_agent="DeviceOne/1.0")
     assert login_1.status_code == 200
     csrf_1 = login_1.json()["csrfToken"]
     token_1 = client_user1.cookies.get(settings.session_cookie_name)
@@ -463,7 +463,7 @@ def test_session_idle_and_absolute_expiration_and_revocation_lifecycle(
 
     # Open second browser session for the same user
     with TestClient(client_user1.app) as client_user1_b:
-        login_2 = _login(client_user1_b, "owner@nexora.local", user_agent="DeviceTwo/2.0")
+        login_2 = _login(client_user1_b, "owner@alpha.test", user_agent="DeviceTwo/2.0")
         assert login_2.status_code == 200
 
         sessions_res = client_user1.get("/api/v1/auth/sessions")
@@ -476,7 +476,7 @@ def test_session_idle_and_absolute_expiration_and_revocation_lifecycle(
 
         # Another user cannot list or revoke usr-owner's sessions
         with TestClient(client_user1.app) as client_member:
-            m_login = _login(client_member, "member@nexora.local")
+            m_login = _login(client_member, "member@alpha.test")
             m_csrf = m_login.json()["csrfToken"]
             m_sessions = client_member.get("/api/v1/auth/sessions").json()["sessions"]
             assert len(m_sessions) == 1
@@ -527,7 +527,7 @@ def test_session_idle_and_absolute_expiration_and_revocation_lifecycle(
     assert client_user1.get("/api/v1/overview").status_code == 401
 
     # Logout and logout-all invalidate sessions immediately
-    login_a = _login(client_user1, "owner@nexora.local")
+    login_a = _login(client_user1, "owner@alpha.test")
     csrf_a = login_a.json()["csrfToken"]
     logout_res = client_user1.post(
         "/api/v1/auth/logout",
@@ -537,8 +537,8 @@ def test_session_idle_and_absolute_expiration_and_revocation_lifecycle(
     assert client_user1.get("/api/v1/auth/me").status_code == 401
 
     with TestClient(client_user1.app) as client_b:
-        l1 = _login(client_user1, "owner@nexora.local")
-        _login(client_b, "owner@nexora.local")
+        l1 = _login(client_user1, "owner@alpha.test")
+        _login(client_b, "owner@alpha.test")
         res_all = client_user1.post(
             "/api/v1/auth/logout-all",
             headers={"Origin": TRUSTED_ORIGIN, "X-CSRF-Token": l1.json()["csrfToken"]},
@@ -557,12 +557,12 @@ def test_rbac_and_organization_scoping_rules(
     client, _, _ = auth_env
 
     # Viewer can read, cannot update insights or call mutation endpoints
-    v_login = _login(client, "viewer@nexora.local")
+    v_login = _login(client, "viewer@alpha.test")
     v_csrf = v_login.json()["csrfToken"]
     assert client.get("/api/v1/insights").status_code == 200
     assert (
         client.patch(
-            "/api/v1/insights/INS-001",
+            "/api/v1/insights/INS-1",
             json={"status": "reviewed"},
             headers={"Origin": TRUSTED_ORIGIN, "X-CSRF-Token": v_csrf},
         ).status_code
@@ -584,10 +584,10 @@ def test_rbac_and_organization_scoping_rules(
 
     # Member CAN update insights on authorized org
     with TestClient(client.app) as m_client:
-        m_login = _login(m_client, "member@nexora.local")
+        m_login = _login(m_client, "member@alpha.test")
         m_csrf = m_login.json()["csrfToken"]
         patch_res = m_client.patch(
-            "/api/v1/insights/INS-001",
+            "/api/v1/insights/INS-1",
             json={"status": "reviewed"},
             headers={"Origin": TRUSTED_ORIGIN, "X-CSRF-Token": m_csrf},
         )
@@ -596,13 +596,13 @@ def test_rbac_and_organization_scoping_rules(
 
     # Multi-membership user must pass explicit organizationId; only sees authorized orgs
     with TestClient(client.app) as multi_client:
-        _login(multi_client, "multi@nexora.local")
+        _login(multi_client, "multi@alpha.test")
         assert multi_client.get("/api/v1/graph").status_code == 400
         ov_res = multi_client.get("/api/v1/overview?organizationId=org-other")
         assert ov_res.status_code == 200
         ov = ov_res.json()
         assert ov["organization"]["id"] == "org-other"
-        assert {o["id"] for o in ov["organizations"]} == {"org-nexora", "org-other"}
+        assert {o["id"] for o in ov["organizations"]} == {"org-alpha-test", "org-other"}
         assert [e["id"] for e in ov["entities"]] == ["OTH-E1"]
 
 
@@ -618,11 +618,11 @@ def test_account_provisioning_cli_validation_and_creation(
         create_user_cli_main(
             [
                 "--email",
-                "newuser@nexora.local",
+                "newuser@alpha.test",
                 "--name",
                 "New User",
                 "--org",
-                "org-nexora",
+                "org-alpha-test",
                 "--role",
                 "member",
             ],
@@ -638,7 +638,7 @@ def test_account_provisioning_cli_validation_and_creation(
         create_user_cli_main(
             [
                 "--email",
-                "newuser@nexora.local",
+                "newuser@alpha.test",
                 "--name",
                 "New User",
                 "--org",
@@ -658,11 +658,11 @@ def test_account_provisioning_cli_validation_and_creation(
         create_user_cli_main(
             [
                 "--email",
-                "CLI.User@Nexora.Local",
+                "CLI.User@Alpha.Test",
                 "--name",
                 "CLI Provisioned",
                 "--org",
-                "org-nexora",
+                "org-alpha-test",
                 "--role",
                 "admin",
             ],
@@ -673,7 +673,7 @@ def test_account_provisioning_cli_validation_and_creation(
     )
 
     with session_factory() as db:
-        created = db.scalar(select(User).where(User.email == "cli.user@nexora.local"))
+        created = db.scalar(select(User).where(User.email == "cli.user@alpha.test"))
         assert created is not None
         assert created.password_hash.startswith("$argon2")
         membership = db.scalar(
@@ -687,11 +687,11 @@ def test_account_provisioning_cli_validation_and_creation(
         create_user_cli_main(
             [
                 "--email",
-                "cli.user@nexora.local",
+                "cli.user@alpha.test",
                 "--name",
                 "Duplicate",
                 "--org",
-                "org-nexora",
+                "org-alpha-test",
                 "--role",
                 "viewer",
             ],

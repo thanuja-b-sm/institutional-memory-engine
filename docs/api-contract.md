@@ -5,7 +5,7 @@
 - **Frontend Proxy Path:** Vite dev server (`http://127.0.0.1:5173`) proxies `/api` requests to `http://127.0.0.1:8000`.
 - **JSON & Query Parameter Convention:** All `/api/v1` Pydantic response models inherit `CamelModel` (`backend/app/schemas/base.py`), using `alias_generator=to_camel` and `populate_by_name=True` to match frontend TypeScript interfaces in `frontend/src/types/memory.ts`. *(Legacy `/api/v1/health` preserves `api_prefix` for backward compatibility.)* Query parameters standardize on camelCase names (for example `organizationId`, `fileType`, `eventType`, `startDate`, `endDate`), while backend endpoints also accept snake_case aliases (`organization_id`, `file_type`, `start_date`, `end_date`) for compatibility.
 - **Timestamp Serialization:** Timestamp fields such as `Source.uploadedAt` and `OrganizationalEvent.timestamp` are serialized as UTC ISO-8601 strings (for example `2026-11-30T09:15:00Z`).
-- **Unsupported Actions:** Operations deferred to Phase 5 return HTTP `501 Not Implemented` (`POST /api/v1/sources/upload`, `POST /api/v1/memory/ask`), and frontend `MemoryApi.capabilities` hides unsupported controls (`reprocessSource`, `resetDemoState`) when running in `api` mode.
+- **Unsupported Actions:** Operations deferred to Phase 5 return HTTP `501 Not Implemented` (`POST /api/v1/sources/upload`, `POST /api/v1/memory/ask`), and frontend `MemoryApi.capabilities` hides unsupported controls (`reprocessSource`, `askMemory`, `uploadSource`).
 
 ---
 
@@ -60,11 +60,11 @@ Returns basic service metadata and endpoint pointers.
 ## Implemented Business Endpoints (`/api/v1`, camelCase JSON)
 
 ### `GET /api/v1/organization`
-- **Query:** `organizationId?: string` (alias: `organization_id`, defaults to `org-nexora`)
-- **Response (`200 OK`):** `Organization` (`{ id, name, subtitle, isDemo, isEmpty?, region }`), `404` if missing.
+- **Query:** `organizationId?: string` (alias: `organization_id`, defaults to the authenticated user's primary organization such as `org-space-shuttle-case-study`)
+- **Response (`200 OK`):** `Organization` (`{ id, name, subtitle, disclaimer?, isEmpty?, region }`), `404` if missing.
 
 ### `GET /api/v1/overview`
-- **Query:** `organizationId?: string` (alias: `organization_id`, defaults to `org-nexora`)
+- **Query:** `organizationId?: string` (alias: `organization_id`, defaults to the authenticated user's primary organization)
 - **Response (`200 OK`):** `OverviewData` (`{ organization, organizations, entities, relationships, sources, events, insights, conversations, notifications, stats, recentDecisions, recentEvents }`) where `stats` includes `totalEntities`, `totalRelationships`, `evidenceSupportedRelationships` (actual `evidence_status == "supported"` count), `totalSources`, `totalEvents`, `openInsights`.
 
 ### `GET /api/v1/graph`

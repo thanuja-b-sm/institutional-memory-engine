@@ -166,7 +166,7 @@ export function Sidebar({
                 {activeOrg.name}
               </div>
               <div className="text-[11px] text-[#8995A8] truncate mt-0.5">
-                {activeOrg.isDemo ? 'Demonstration Data' : activeOrg.region}
+                {activeOrg.region || 'PostgreSQL Workspace'}
               </div>
             </div>
             <ChevronsUpDown className="w-3.5 h-3.5 text-[#8995A8] shrink-0" />

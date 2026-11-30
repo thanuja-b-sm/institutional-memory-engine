@@ -19,6 +19,7 @@ dependencies = [
     "google-genai",
     "python-multipart",
     "pwdlib[argon2]",
+    "pypdf",
 ]
 
 [project.optional-dependencies]

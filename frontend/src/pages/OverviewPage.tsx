@@ -33,19 +33,6 @@ interface OverviewPageProps {
   onOpenAskWithQuestion: (question: string) => void;
 }
 
-const CORE_PREVIEW_IDS = new Set([
-  'ORD-1042',
-  'INV-022',
-  'PR-087',
-  'D-014',
-  'SUP-A',
-  'MTG-012',
-  'REP-009',
-  'DEL-042',
-  'ASM-004',
-  'RSK-003',
-]);
-
 export function OverviewPage({
   activeOrg,
   stats,
@@ -60,16 +47,24 @@ export function OverviewPage({
 }: OverviewPageProps) {
   if (activeOrg.isEmpty || entities.length === 0) {
     return (
-      <div className="p-6 lg:p-8 max-w-4xl mx-auto">
+      <div className="p-6 lg:p-8 max-w-4xl mx-auto space-y-4">
+        {activeOrg.disclaimer && (
+          <div
+            role="note"
+            className="rounded-xl bg-[#121821] border border-[#273244] px-4 py-3 text-[12.5px] text-[#B9C4D6]"
+          >
+            {activeOrg.disclaimer}
+          </div>
+        )}
         <div className="rounded-xl bg-[#121821] border border-[#273244] p-10 text-center">
           <div className="w-12 h-12 rounded-xl bg-[#171E29] border border-[#273244] flex items-center justify-center mx-auto text-[#648DFF]">
             <Network className="w-6 h-6" />
           </div>
           <h2 className="text-[20px] font-semibold text-[#E7ECF4] mt-4">
-            {activeOrg.name} has no indexed memory yet
+            {activeOrg.name} has no indexed memory records yet
           </h2>
           <p className="text-[14px] text-[#8995A8] mt-2 max-w-md mx-auto leading-relaxed">
-            Upload operational documents, meeting minutes, or order ledgers in Sources to build this workspace’s organizational knowledge graph.
+            PostgreSQL currently contains zero knowledge entities for this workspace. Run the source ingestion pipeline or inspect Sources once documents are loaded.
           </p>
           <div className="mt-6 flex items-center justify-center gap-3">
             <button
@@ -77,7 +72,7 @@ export function OverviewPage({
               onClick={() => onNavigate('sources')}
               className="px-4 py-2 rounded-lg bg-[#648DFF] hover:bg-[#547DF0] text-[13px] font-medium text-white transition-colors whitespace-nowrap"
             >
-              Ingest First Document
+              View Sources
             </button>
           </div>
         </div>
@@ -97,12 +92,12 @@ export function OverviewPage({
     ? entities.find((e) => e.id === primaryInsight.relatedDecisionId)
     : undefined;
   const departmentCount = new Set(entities.map((e) => e.department)).size;
-  const recentDecisions = entities.filter((e) => e.type === 'decision');
+  const recentDecisions = entities.filter(
+    (e) => e.type === 'decision' || e.type === 'recommendation' || e.type === 'implementation'
+  );
   const recentEvents = events.slice(0, 4);
 
-  const matchedPreview = entities.filter((e) => CORE_PREVIEW_IDS.has(e.id));
-  const previewEntities =
-    matchedPreview.length > 0 ? matchedPreview : entities.slice(0, 10);
+  const previewEntities = entities.slice(0, 10);
   const previewIds = new Set(previewEntities.map((e) => e.id));
   const previewRelationships = relationships.filter(
     (r) => previewIds.has(r.sourceId) && previewIds.has(r.targetId)
@@ -110,24 +105,37 @@ export function OverviewPage({
 
   return (
     <div className="p-5 lg:p-8 max-w-[1320px] mx-auto space-y-8">
+      {activeOrg.disclaimer && (
+        <div
+          role="note"
+          className="rounded-xl bg-[#121821] border border-[#273244] px-4 py-3 text-[12.5px] text-[#B9C4D6] leading-relaxed"
+        >
+          {activeOrg.disclaimer}
+        </div>
+      )}
+
       {/* Welcome & Organization Context */}
       <section className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-[#273244]">
         <div className="space-y-1.5">
           <div className="text-[12.5px] text-[#8995A8]">
-            {activeOrg.name} · Demonstration Dataset · The living memory of an organization
+            {activeOrg.name} · PostgreSQL Knowledge Graph
           </div>
           <h2 className="text-[24px] lg:text-[28px] font-semibold tracking-tight text-[#E7ECF4]">
-            Organizational Memory Workspace
+            Institutional Memory Workspace
           </h2>
           <p className="text-[14px] text-[#8995A8] max-w-2xl leading-relaxed">
-            Connected intelligence across Sales, Procurement, Inventory, Finance, Logistics, and Management—reconstructing how decisions, assumptions, and evidence interact.
+            {activeOrg.subtitle}
           </p>
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0">
           <button
             type="button"
-            onClick={() => onOpenAskWithQuestion('Why is Order #1042 delayed?')}
+            onClick={() =>
+              primaryInsight
+                ? onOpenAskWithQuestion(primaryInsight.title)
+                : onNavigate('ask')
+            }
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#171E29] border border-[#273244] hover:border-[#36455E] text-[13px] font-medium text-[#E7ECF4] transition-colors whitespace-nowrap"
           >
             <MessageSquareText className="w-4 h-4 text-[#9A83F5]" />
@@ -176,7 +184,7 @@ export function OverviewPage({
             </span>
           </div>
           <div className="text-[12px] text-[#8995A8] mt-1">
-            PDF, DOCX, CSV & TXT sources
+            Official HTML &amp; PDF sources
           </div>
         </div>
         <div className="rounded-xl bg-[#121821] border border-[#273244] p-4">
@@ -185,7 +193,7 @@ export function OverviewPage({
             {openInsights.length}
           </div>
           <div className="text-[12px] text-[#8995A8] mt-1">
-            Potential assumption drifts
+            Analytical syntheses open
           </div>
         </div>
       </section>
@@ -197,7 +205,7 @@ export function OverviewPage({
           <div className="px-5 py-3.5 border-b border-[#273244] flex items-center justify-between gap-3">
             <div>
               <h3 className="text-[14.5px] font-semibold text-[#E7ECF4]">
-                Active Subgraph — Order #1042 & Supplier A Context
+                Active Knowledge Subgraph Preview
               </h3>
               <p className="text-[12px] text-[#8995A8] mt-0.5">
                 Click any node to open it in the full Knowledge Graph inspector

@@ -47,7 +47,6 @@ export class HttpMemoryApi implements MemoryApi {
     askMemory: false,
     uploadSource: false,
     reprocessSource: false,
-    resetDemoState: false,
   };
 
   private readonly client: ApiClient;

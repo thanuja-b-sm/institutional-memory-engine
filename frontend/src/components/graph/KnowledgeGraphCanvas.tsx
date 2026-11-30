@@ -22,15 +22,21 @@ function getNodeSize(type: Entity['type'], compact: boolean): number {
   const scale = compact ? 0.78 : 1;
   switch (type) {
     case 'decision':
-    case 'order':
+    case 'recommendation':
+    case 'incident':
       return Math.round(36 * scale);
+    case 'finding':
     case 'risk':
     case 'assumption':
       return Math.round(32 * scale);
+    case 'organization':
+    case 'program':
+    case 'commission':
+    case 'organizational_unit':
     case 'department':
-      return Math.round(28 * scale);
-    default:
       return Math.round(30 * scale);
+    default:
+      return Math.round(28 * scale);
   }
 }
 

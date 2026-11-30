@@ -81,7 +81,6 @@ class AuthorizedMembership:
     organization_id: str
     organization_name: str
     organization_subtitle: str
-    is_demo: bool
     is_empty: bool | None
     region: str
     role: MembershipRole
@@ -148,7 +147,6 @@ def load_user_memberships(db: Session, user_id: str) -> list[AuthorizedMembershi
                 organization_id=org.id,
                 organization_name=org.name,
                 organization_subtitle=org.description or "",
-                is_demo=bool(meta.get("isDemo", False)),
                 is_empty=meta.get("isEmpty"),
                 region=str(meta.get("region") or ""),
                 role=membership.role,  # type: ignore[arg-type]
@@ -170,7 +168,6 @@ def serialize_auth_response(auth: AuthContext) -> AuthSessionResponse:
                     organization_id=m.organization_id,
                     organization_name=m.organization_name,
                     organization_subtitle=m.organization_subtitle,
-                    is_demo=m.is_demo,
                     is_empty=m.is_empty,
                     region=m.region,
                     role=m.role,

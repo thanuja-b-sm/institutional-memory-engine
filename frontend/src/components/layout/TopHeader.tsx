@@ -259,7 +259,7 @@ export function TopHeader({
 
         {/* Organization Context Label */}
         <div className="hidden xl:flex items-center gap-2 pl-3 border-l border-[#273244] text-[12px] text-[#8995A8] whitespace-nowrap">
-          <span>{activeOrg.isDemo ? 'Demonstration Data' : activeOrg.region}</span>
+          <span>{activeOrg.region || 'PostgreSQL API'}</span>
         </div>
       </div>
     </header>

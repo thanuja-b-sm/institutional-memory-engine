@@ -7,26 +7,28 @@ export type NavPage =
   | 'sources'
   | 'settings';
 
-export type Department =
-  | 'Sales'
-  | 'Procurement'
-  | 'Inventory'
-  | 'Finance'
-  | 'Logistics'
-  | 'Management';
+export type Department = string;
 
 export type EntityType =
-  | 'person'
-  | 'department'
-  | 'supplier'
-  | 'order'
+  | 'organization'
+  | 'program'
+  | 'commission'
+  | 'organizational_unit'
+  | 'mission'
+  | 'incident'
+  | 'technical_component'
   | 'decision'
+  | 'finding'
+  | 'recommendation'
+  | 'implementation'
   | 'document'
   | 'record'
+  | 'risk'
+  | 'person'
+  | 'department'
   | 'event'
   | 'assumption'
-  | 'process'
-  | 'risk';
+  | 'process';
 
 export type SemanticGroup = 'people' | 'evidence' | 'decision' | 'event' | 'risk';
 
@@ -41,18 +43,28 @@ export type RelationshipType =
   | 'CONTRADICTS'
   | 'IMPACTS'
   | 'SELECTED'
-  | 'SUPPLIED_BY'
   | 'APPROVED_BY'
   | 'EXECUTES';
+
+export type EvidenceClassification =
+  | 'documented_fact'
+  | 'investigation_finding'
+  | 'formal_recommendation'
+  | 'documented_implementation'
+  | 'analyst_synthesis'
+  | 'unknown';
 
 export interface EvidenceReference {
   id: string;
   sourceId: string;
+  sourceChunkId?: number | null;
   documentCode: string;
   documentTitle: string;
-  pageNumber?: number;
-  section?: string;
+  pageNumber?: number | null;
+  section?: string | null;
+  heading?: string | null;
   excerpt: string;
+  evidenceClassification?: EvidenceClassification;
   capturedAt: string;
 }
 
@@ -91,7 +103,7 @@ export interface Relationship {
   evidenceRef?: EvidenceReference;
 }
 
-export type SourceFileType = 'PDF' | 'DOCX' | 'TXT' | 'CSV';
+export type SourceFileType = 'HTML' | 'PDF' | 'DOCX' | 'TXT' | 'CSV';
 export type SourceStatus = 'pending' | 'processing' | 'completed' | 'failed';
 
 export interface ExtractedEntityPreview {
@@ -109,6 +121,15 @@ export interface ProposedRelationshipPreview {
   rationale: string;
 }
 
+export interface SourceChunk {
+  id: number;
+  chunkIndex: number;
+  pageNumber?: number | null;
+  chapterSection?: string | null;
+  heading?: string | null;
+  content: string;
+}
+
 export interface Source {
   id: string;
   code: string;
@@ -121,10 +142,17 @@ export interface Source {
   uploadedAt: string;
   status: SourceStatus;
   extractionSummary: string;
-  pageCount?: number;
-  errorMessage?: string;
+  sourceUrl?: string | null;
+  publisher?: string | null;
+  publicationDate?: string | null;
+  citationText?: string | null;
+  checksumSha256?: string | null;
+  retrievedAt?: string | null;
+  pageCount?: number | null;
+  errorMessage?: string | null;
   extractedEntities: ExtractedEntityPreview[];
   proposedRelationships: ProposedRelationshipPreview[];
+  chunks?: SourceChunk[];
   rawExcerpt: string;
 }
 
@@ -154,8 +182,12 @@ export type InsightStatus = 'open' | 'reviewed' | 'monitoring';
 
 export interface InsightEvidenceItem {
   sourceId: string;
+  sourceChunkId?: number | null;
   evidenceRole: 'supports' | 'challenges' | 'contextual';
+  evidenceClassification?: EvidenceClassification;
   pageNumber?: number | null;
+  chapterSection?: string | null;
+  heading?: string | null;
   excerpt?: string | null;
 }
 
@@ -163,7 +195,8 @@ export interface MemoryInsight {
   id: string;
   code: string;
   title: string;
-  category: 'Assumption Drift' | 'Dependency Concentration' | 'Policy Alignment';
+  category: string;
+  evidenceClassification?: EvidenceClassification;
   severity: InsightSeverity;
   status: InsightStatus;
   detectedAt: string;
@@ -195,21 +228,13 @@ export interface MemoryInsight {
   evidence?: InsightEvidenceItem[];
 }
 
-export interface EvidenceCitation {
+export interface Citation {
   id: string;
   sourceId: string;
   documentCode: string;
   documentTitle: string;
-  fileType: SourceFileType;
   pageNumber?: number;
   excerpt: string;
-  department: Department;
-}
-
-export interface StructuredAnswerStep {
-  label: string;
-  detail: string;
-  entityIds: string[];
 }
 
 export interface ChatMessage {
@@ -217,18 +242,22 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   timestamp: string;
   content: string;
-  summary?: string;
-  causalChain?: StructuredAnswerStep[];
-  entityIds?: string[];
-  citations?: EvidenceCitation[];
-  focusSubgraphIds?: string[];
-  caveat?: string;
+  reasoningSummary?: string;
+  referencedEntities?: Array<{
+    entityId: string;
+    code: string;
+    name: string;
+    type: EntityType;
+  }>;
+  citations?: Citation[];
+  graphHighlightEntityIds?: string[];
+  followUpSuggestions?: string[];
 }
 
 export interface ChatConversation {
   id: string;
   title: string;
-  updatedAt: string;
+  createdAt: string;
   messages: ChatMessage[];
 }
 
@@ -236,9 +265,19 @@ export interface Organization {
   id: string;
   name: string;
   subtitle: string;
-  isDemo: boolean;
+  disclaimer?: string | null;
   isEmpty?: boolean;
   region: string;
+}
+
+export interface AppNotification {
+  id: string;
+  title: string;
+  detail: string;
+  timestamp: string;
+  read: boolean;
+  targetPage: NavPage;
+  targetEntityId?: string;
 }
 
 export interface GraphFilterState {
@@ -250,18 +289,30 @@ export interface GraphFilterState {
   localFocusEntityId: string | null;
 }
 
-export interface AppNotification {
+export interface CytoscapeNodeData {
   id: string;
-  title: string;
-  detail: string;
-  timestamp: string;
-  read: boolean;
-  targetPage: NavPage;
+  label: string;
+  code: string;
+  type: EntityType;
+  department: Department;
+  semantic: SemanticGroup;
+  color: string;
+  bgTint: string;
+  borderTint: string;
+}
+
+export interface CytoscapeEdgeData {
+  id: string;
+  source: string;
+  target: string;
+  label: string;
+  relType: RelationshipType;
+  verified: boolean;
+  isConflict: boolean;
+  sourceEntityId?: string;
   targetEntityId?: string;
   semantic: SemanticGroup;
 }
-
-export type DataMode = 'mock' | 'api';
 
 export interface GraphData {
   entities: Entity[];
@@ -341,7 +392,7 @@ export interface OrganizationMembership {
   organizationId: string;
   organizationName: string;
   organizationSubtitle: string;
-  isDemo: boolean;
+  disclaimer?: string | null;
   isEmpty?: boolean | null;
   region: string;
   role: MembershipRole;

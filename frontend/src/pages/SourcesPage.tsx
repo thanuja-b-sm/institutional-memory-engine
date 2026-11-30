@@ -5,6 +5,7 @@ import {
   ArrowUpRight,
   CheckCircle2,
   Clock,
+  ExternalLink,
   FileSpreadsheet,
   FileText,
   Loader2,
@@ -19,7 +20,6 @@ import {
   UploadSourceInput,
 } from '../types/memory';
 import {
-  ALL_DEPARTMENTS,
   ENTITY_TYPE_LABELS,
   getEntityPalette,
   RELATIONSHIP_TYPE_LABELS,
@@ -88,11 +88,26 @@ export function SourcesPage({
   onRetrySource,
   onInspectEntityInGraph,
 }: SourcesPageProps) {
+  const availableDepartments = useMemo(() => {
+    const defaults = [
+      'Safety Oversight',
+      'Human Spaceflight',
+      'Quality Assurance',
+      'Investigation',
+      'Engineering',
+    ];
+    return Array.from(new Set([...sources.map((s) => s.department), ...defaults])).filter(
+      Boolean
+    );
+  }, [sources]);
+
   const [statusFilter, setStatusFilter] = useState<SourceStatus | 'all'>('all');
   const [selectedSourceId, setSelectedSourceId] = useState<string>(
     sources[0]?.id ?? ''
   );
-  const [uploadDept, setUploadDept] = useState<Department>('Procurement');
+  const [uploadDept, setUploadDept] = useState<Department>(
+    sources[0]?.department ?? 'Safety Oversight'
+  );
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -171,7 +186,7 @@ export function SourcesPage({
             Knowledge Sources & Ingestion
           </h2>
           <p className="text-[13.5px] text-[#8995A8] mt-1">
-            Queue organizational documents for entity extraction and relationship mapping. In demonstration mode, sample extractions are simulated without parsing file contents.
+            Inspect verified source documents, provenance metadata, cryptographic checksums, structured text chunks, and extracted knowledge graph records.
           </p>
         </div>
         <div className="flex items-center gap-3 text-[12px] text-[#8995A8] font-mono tabular-nums">
@@ -228,7 +243,7 @@ export function SourcesPage({
                   role="status"
                   className="text-[12px] text-[#F0BD5E] mt-1.5"
                 >
-                  Document upload &amp; Gemini extraction (POST /api/v1/sources/upload) is unavailable in API mode until Phase 5; displaying persisted PostgreSQL source records below.
+                  Interactive file upload is disabled in this configuration; displaying persisted PostgreSQL source records below.
                 </p>
               )}
             </div>
@@ -236,15 +251,16 @@ export function SourcesPage({
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <label htmlFor="upload-dept-select" className="sr-only">
-              Target department for uploaded document
+              Target organizational unit for uploaded document
             </label>
             <select
               id="upload-dept-select"
               value={uploadDept}
               onChange={(e) => setUploadDept(e.target.value as Department)}
-              className="h-9 px-3 rounded-lg bg-[#0D1117] border border-[#273244] text-[12.5px] text-[#E7ECF4] focus:border-[#648DFF]"
+              disabled={!isUploadAvailable}
+              className="h-9 px-3 rounded-lg bg-[#0D1117] border border-[#273244] text-[12.5px] text-[#E7ECF4] focus:border-[#648DFF] disabled:opacity-50"
             >
-              {ALL_DEPARTMENTS.map((d) => (
+              {availableDepartments.map((d) => (
                 <option key={d} value={d}>
                   {d}
                 </option>
@@ -264,30 +280,12 @@ export function SourcesPage({
 
             <button
               type="button"
-              disabled={isUploading}
+              disabled={!isUploadAvailable || isUploading}
               onClick={() => fileInputRef.current?.click()}
               className="px-3.5 py-2 rounded-lg bg-[#171E29] border border-[#273244] hover:border-[#648DFF] disabled:opacity-50 text-[12.5px] font-medium text-[#E7ECF4] transition-colors whitespace-nowrap"
             >
               {isUploading ? 'Uploading…' : 'Choose File'}
             </button>
-
-            {isUploadAvailable && activeOrg.isDemo && (
-              <button
-                type="button"
-                disabled={isUploading}
-                onClick={() =>
-                  void submitUpload({
-                    filename: 'SupplierB_Backup_Quote_1042.pdf',
-                    fileSizeBytes: 286 * 1024,
-                    department: uploadDept,
-                    organizationId: activeOrg.id,
-                  })
-                }
-                className="px-4 py-2 rounded-lg bg-[#648DFF] hover:bg-[#547DF0] disabled:opacity-50 text-[12.5px] font-medium text-white transition-colors whitespace-nowrap"
-              >
-                Simulate Sample Upload
-              </button>
-            )}
           </div>
         </div>
 
@@ -331,7 +329,9 @@ export function SourcesPage({
 
           {visibleSources.length === 0 ? (
             <div className="p-10 text-center text-[13.5px] text-[#8995A8]">
-              No source documents in this status category.
+              {sources.length === 0
+                ? 'No source documents indexed in this workspace yet.'
+                : 'No source documents in this status category.'}
             </div>
           ) : (
             <div className="divide-y divide-[#273244]/70">
@@ -413,9 +413,70 @@ export function SourcesPage({
                   {selectedSource.title}
                 </h3>
                 <div className="text-[12px] text-[#8995A8] mt-1">
-                  {selectedSource.filename} · Uploaded by{' '}
+                  {selectedSource.filename} · Indexed by{' '}
                   {selectedSource.uploadedBy} ({selectedSource.uploadedAt})
                 </div>
+
+                {(selectedSource.sourceUrl ||
+                  selectedSource.publisher ||
+                  selectedSource.publicationDate ||
+                  selectedSource.checksumSha256) && (
+                  <div className="mt-4 p-3.5 rounded-lg bg-[#0D1117] border border-[#273244] space-y-2 text-[12px]">
+                    {selectedSource.publisher && (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[#8995A8]">Publisher</span>
+                        <span className="text-[#E7ECF4] text-right">
+                          {selectedSource.publisher}
+                        </span>
+                      </div>
+                    )}
+                    {selectedSource.publicationDate && (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[#8995A8]">Publication Date</span>
+                        <span className="font-mono text-[#E7ECF4]">
+                          {selectedSource.publicationDate}
+                        </span>
+                      </div>
+                    )}
+                    {selectedSource.retrievedAt && (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[#8995A8]">Retrieved</span>
+                        <span className="font-mono text-[#E7ECF4]">
+                          {selectedSource.retrievedAt}
+                        </span>
+                      </div>
+                    )}
+                    {selectedSource.checksumSha256 && (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[#8995A8]">SHA-256</span>
+                        <span
+                          className="font-mono text-[#4CD6BA] truncate max-w-[240px]"
+                          title={selectedSource.checksumSha256}
+                        >
+                          {selectedSource.checksumSha256.slice(0, 16)}…
+                        </span>
+                      </div>
+                    )}
+                    {selectedSource.sourceUrl && (
+                      <div className="pt-1 border-t border-[#273244]">
+                        <a
+                          href={selectedSource.sourceUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 text-[#89ABFF] hover:underline break-all"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                          <span>{selectedSource.sourceUrl}</span>
+                        </a>
+                      </div>
+                    )}
+                    {selectedSource.citationText && (
+                      <p className="pt-1 border-t border-[#273244] text-[#9AA6B8] leading-relaxed">
+                        {selectedSource.citationText}
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 {selectedSource.errorMessage &&
                   selectedSource.status === 'failed' && (
@@ -426,13 +487,48 @@ export function SourcesPage({
               </div>
 
               <div className="p-5">
-                <div className="text-[12px] font-medium text-[#8995A8] mb-2">
-                  Document Excerpt
+                <div className="flex items-center justify-between mb-2">
+                  <div className="text-[12px] font-medium text-[#8995A8]">
+                    {selectedSource.chunks && selectedSource.chunks.length > 0
+                      ? 'Verified Document Chunks'
+                      : 'Document Excerpt'}
+                  </div>
+                  {selectedSource.chunks && selectedSource.chunks.length > 0 && (
+                    <span className="font-mono text-[11.5px] text-[#8995A8] tabular-nums">
+                      {selectedSource.chunks.length}
+                    </span>
+                  )}
                 </div>
-                <p className="text-[13px] text-[#C5D0E0] leading-relaxed p-3.5 rounded-lg bg-[#0D1117] border border-[#273244]">
-                  {selectedSource.rawExcerpt ||
-                    'No extracted text available for this source.'}
-                </p>
+                {selectedSource.chunks && selectedSource.chunks.length > 0 ? (
+                  <div className="space-y-2.5 max-h-[320px] overflow-y-auto pr-1">
+                    {selectedSource.chunks.map((chunk) => (
+                      <div
+                        key={chunk.id}
+                        className="p-3 rounded-lg bg-[#0D1117] border border-[#273244] space-y-1.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[#4CD6BA]">
+                          <span>
+                            {chunk.chapterSection ?? `Chunk ${chunk.chunkIndex + 1}`}
+                            {chunk.pageNumber ? ` · Page ${chunk.pageNumber}` : ''}
+                          </span>
+                          {chunk.heading && (
+                            <span className="text-[#8995A8] truncate max-w-[220px]">
+                              {chunk.heading}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[12.5px] text-[#C5D0E0] leading-relaxed">
+                          {chunk.content}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[13px] text-[#C5D0E0] leading-relaxed p-3.5 rounded-lg bg-[#0D1117] border border-[#273244]">
+                    {selectedSource.rawExcerpt ||
+                      'No extracted text available for this source.'}
+                  </p>
+                )}
               </div>
 
               <div className="p-5">
