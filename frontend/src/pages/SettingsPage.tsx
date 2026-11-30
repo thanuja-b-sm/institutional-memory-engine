@@ -1,17 +1,51 @@
-import React, { useState } from 'react';
-import { Check, RotateCcw } from 'lucide-react';
-import { Organization } from '../types/memory';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  AlertCircle,
+  Check,
+  LogOut,
+  Monitor,
+  RotateCcw,
+  Shield,
+  Trash2,
+} from 'lucide-react';
+import { Organization, SessionRecord } from '../types/memory';
 
 interface SettingsPageProps {
   activeOrg: Organization;
   canResetDemo?: boolean;
   onResetDemoState: () => void;
+  isAuthEnabled?: boolean;
+  onListSessions?: () => Promise<SessionRecord[]>;
+  onRevokeSession?: (sessionId: string) => Promise<void>;
+  onLogoutAll?: () => Promise<void>;
+}
+
+function summarizeUserAgent(userAgent?: string | null): string {
+  if (!userAgent) return 'Unknown client / API session';
+  const cleaned = userAgent.trim();
+  if (cleaned.length <= 72) return cleaned;
+  return `${cleaned.slice(0, 69)}...`;
+}
+
+function formatSessionTimestamp(iso: string): string {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return iso;
+  return parsed.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }
 
 export function SettingsPage({
   activeOrg,
   canResetDemo = true,
   onResetDemoState,
+  isAuthEnabled = false,
+  onListSessions,
+  onRevokeSession,
+  onLogoutAll,
 }: SettingsPageProps) {
   const [defaultGraphMode, setDefaultGraphMode] = useState<'global' | 'local'>(
     'global'
@@ -19,6 +53,62 @@ export function SettingsPage({
   const [driftAlertsEnabled, setDriftAlertsEnabled] = useState(true);
   const [showEdgeLabelsOnHover, setShowEdgeLabelsOnHover] = useState(true);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+
+  const [sessions, setSessions] = useState<SessionRecord[]>([]);
+  const [sessionsLoading, setSessionsLoading] = useState(false);
+  const [sessionsError, setSessionsError] = useState<string | null>(null);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [loggingOutAll, setLoggingOutAll] = useState(false);
+
+  const loadSessions = useCallback(async () => {
+    if (!isAuthEnabled || !onListSessions) return;
+    setSessionsLoading(true);
+    setSessionsError(null);
+    try {
+      const rows = await onListSessions();
+      setSessions(rows);
+    } catch (err) {
+      setSessionsError(
+        err instanceof Error ? err.message : 'Unable to load active sessions.'
+      );
+    } finally {
+      setSessionsLoading(false);
+    }
+  }, [isAuthEnabled, onListSessions]);
+
+  useEffect(() => {
+    void loadSessions();
+  }, [loadSessions]);
+
+  const handleRevokeSession = async (sessionId: string) => {
+    if (!onRevokeSession) return;
+    setRevokingId(sessionId);
+    setSessionsError(null);
+    try {
+      await onRevokeSession(sessionId);
+      setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+    } catch (err) {
+      setSessionsError(
+        err instanceof Error ? err.message : 'Unable to revoke session.'
+      );
+    } finally {
+      setRevokingId(null);
+    }
+  };
+
+  const handleLogoutAll = async () => {
+    if (!onLogoutAll) return;
+    setLoggingOutAll(true);
+    setSessionsError(null);
+    try {
+      await onLogoutAll();
+    } catch (err) {
+      setSessionsError(
+        err instanceof Error ? err.message : 'Unable to log out all sessions.'
+      );
+      setLoggingOutAll(false);
+    }
+  };
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -182,6 +272,96 @@ export function SettingsPage({
           </div>
         </div>
       </form>
+
+      {isAuthEnabled && (
+        <section className="rounded-xl bg-[#121821] border border-[#273244] p-6 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <Shield className="w-4 h-4 text-[#648DFF]" />
+                <h3 className="text-[15.5px] font-semibold text-[#E7ECF4]">
+                  Active Sessions & Security
+                </h3>
+              </div>
+              <p className="text-[12.5px] text-[#8995A8] mt-1">
+                Review active sessions for your account, revoke individual browser sessions, or sign out everywhere.
+              </p>
+            </div>
+            {onLogoutAll && (
+              <button
+                type="button"
+                disabled={loggingOutAll}
+                onClick={() => void handleLogoutAll()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#E55B64]/12 border border-[#E55B64]/35 hover:bg-[#E55B64]/20 disabled:opacity-60 text-[12.5px] font-medium text-[#F28289] transition-colors whitespace-nowrap"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                {loggingOutAll ? 'Signing out all…' : 'Log Out All Sessions'}
+              </button>
+            )}
+          </div>
+
+          {sessionsError && (
+            <div
+              role="alert"
+              className="rounded-lg bg-[#E55B64]/12 border border-[#E55B64]/35 px-3.5 py-2.5 flex items-center gap-2 text-[12.5px] text-[#F28289]"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{sessionsError}</span>
+            </div>
+          )}
+
+          {sessionsLoading ? (
+            <div className="text-[13px] text-[#8995A8] py-3">
+              Loading active sessions…
+            </div>
+          ) : sessions.length === 0 ? (
+            <div className="text-[13px] text-[#8995A8] py-3">
+              No active sessions reported.
+            </div>
+          ) : (
+            <div className="divide-y divide-[#273244] rounded-lg border border-[#273244] bg-[#0D1117]">
+              {sessions.map((sess) => (
+                <div
+                  key={sess.id}
+                  className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="flex items-start gap-3 min-w-0">
+                    <Monitor className="w-4 h-4 text-[#8995A8] shrink-0 mt-0.5" />
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[13px] font-medium text-[#E7ECF4] break-all">
+                          {summarizeUserAgent(sess.userAgent)}
+                        </span>
+                        {sess.isCurrent && (
+                          <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#4CD6BA]/15 text-[#4CD6BA] border border-[#4CD6BA]/30">
+                            Current Session
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[12px] text-[#8995A8]">
+                        Last active: {formatSessionTimestamp(sess.lastSeenAt)} · Started:{' '}
+                        {formatSessionTimestamp(sess.createdAt)}
+                      </div>
+                    </div>
+                  </div>
+
+                  {!sess.isCurrent && onRevokeSession && (
+                    <button
+                      type="button"
+                      disabled={revokingId === sess.id}
+                      onClick={() => void handleRevokeSession(sess.id)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#171E29] border border-[#273244] hover:border-[#E55B64]/50 text-[12px] font-medium text-[#E7ECF4] hover:text-[#F28289] transition-colors shrink-0 self-start sm:self-center"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      {revokingId === sess.id ? 'Revoking…' : 'Revoke'}
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }

@@ -73,7 +73,8 @@ def db_session(test_db_url: str) -> Generator[Session, None, None]:
     with engine.begin() as conn:
         conn.execute(
             text(
-                "TRUNCATE TABLE insight_evidence, event_entities, relationship_evidence, "
+                "TRUNCATE TABLE login_rate_limits, user_sessions, organization_memberships, "
+                "users, insight_evidence, event_entities, relationship_evidence, "
                 "source_chunks, memory_insights, events, relationships, sources, "
                 "entities, organizations RESTART IDENTITY CASCADE"
             )
@@ -107,6 +108,10 @@ def test_alembic_creates_all_expected_tables(test_db_url: str) -> None:
         "event_entities",
         "memory_insights",
         "insight_evidence",
+        "users",
+        "organization_memberships",
+        "user_sessions",
+        "login_rate_limits",
     }
     assert expected.issubset(tables)
 

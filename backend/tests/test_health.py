@@ -87,7 +87,13 @@ def test_cors_explicit_methods_and_headers() -> None:
 
 def test_production_disables_openapi_and_docs() -> None:
     """APP_ENV=production disables /docs, /redoc, and /openapi.json."""
-    settings = Settings(_env_file=None, app_env="production")
+    settings = Settings(
+        _env_file=None,
+        app_env="production",
+        app_public_origin="https://memory.example.com",
+        login_rate_limit_pepper="test-production-pepper-not-real",
+    )
+    assert settings.session_cookie_secure is True
     client = TestClient(create_application(settings))
 
     assert client.get("/docs").status_code == 404
@@ -106,7 +112,7 @@ def test_resolved_upload_dir_is_anchored_to_repo_root(
 
 
 def test_settings_validation_rejects_invalid_values() -> None:
-    """Invalid CORS wildcard, upload size, or non-PostgreSQL DATABASE_URL raises ValidationError."""
+    """Invalid CORS wildcard, upload size, non-PostgreSQL URL, or insecure production config fails."""
     with pytest.raises(ValidationError):
         Settings(_env_file=None, cors_origins="*")
 
@@ -115,3 +121,18 @@ def test_settings_validation_rejects_invalid_values() -> None:
 
     with pytest.raises(ValidationError):
         Settings(_env_file=None, database_url="sqlite:///local.db")
+
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            app_env="production",
+            app_public_origin="http://memory.example.com",
+            login_rate_limit_pepper="test-production-pepper",
+        )
+
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            app_env="production",
+            app_public_origin="https://memory.example.com",
+        )

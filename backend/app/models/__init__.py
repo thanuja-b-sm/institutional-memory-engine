@@ -7,6 +7,14 @@ from app.models.association import (
     InsightEvidence,
     RelationshipEvidence,
 )
+from app.models.auth import (
+    VALID_MEMBERSHIP_ROLES,
+    LoginRateLimit,
+    MembershipRole,
+    OrganizationMembership,
+    User,
+    UserSession,
+)
 from app.models.base import Base
 from app.models.entity import Entity
 from app.models.event import Event
@@ -26,12 +34,18 @@ __all__ = [
     "InsightEvidence",
     "InsightSeverity",
     "InsightStatus",
+    "LoginRateLimit",
+    "MembershipRole",
     "MemoryInsight",
     "Organization",
+    "OrganizationMembership",
     "Relationship",
     "RelationshipEvidence",
     "ReviewStatus",
     "Source",
     "SourceChunk",
     "SourceStatus",
+    "User",
+    "UserSession",
+    "VALID_MEMBERSHIP_ROLES",
 ]

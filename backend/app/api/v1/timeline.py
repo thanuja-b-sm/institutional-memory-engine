@@ -2,12 +2,14 @@
 
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
+from app.api.deps import get_current_auth, raise_http_for_service_error
 from app.core.database import get_db
 from app.schemas.memory import EventSchema
-from app.services.memory_repository import NotFoundError, list_timeline_events
+from app.services.auth_service import AuthContext
+from app.services.memory_repository import list_timeline_events
 
 router = APIRouter()
 
@@ -29,12 +31,14 @@ def read_timeline(
     end_date_snake: datetime | None = Query(default=None, alias="end_date"),
     organization_id: str | None = Query(default=None, alias="organizationId"),
     organization_id_snake: str | None = Query(default=None, alias="organization_id"),
+    auth: AuthContext = Depends(get_current_auth),
     db: Session = Depends(get_db),
 ) -> list[EventSchema]:
-    """Return timeline events sorted descending by occurredAt."""
+    """Return timeline events scoped to an authorized organization."""
     try:
         return list_timeline_events(
             db,
+            auth=auth,
             organization_id=organization_id or organization_id_snake,
             department=department,
             event_type=event_type or category,
@@ -42,8 +46,5 @@ def read_timeline(
             start_date=start_date or start_date_snake,
             end_date=end_date or end_date_snake,
         )
-    except NotFoundError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=str(exc),
-        ) from exc
+    except Exception as exc:
+        raise_http_for_service_error(exc)

@@ -19,6 +19,13 @@ from app.models import (
     SourceChunk,
 )
 from app.models.base import utc_now
+from app.services.auth_service import (
+    READ_ROLES,
+    WRITE_ROLES,
+    AuthContext,
+    AuthorizationError,
+    authorize_organization_access,
+)
 from app.schemas.memory import (
     AssumptionShiftSchema,
     ConnectedEntityItem,
@@ -41,8 +48,6 @@ from app.schemas.memory import (
     SourceSchema,
 )
 
-DEFAULT_ORGANIZATION_ID = "org-nexora"
-
 ALLOWED_INSIGHT_TRANSITIONS: dict[str, set[str]] = {
     "open": {"open", "monitoring", "reviewed"},
     "monitoring": {"open", "monitoring", "reviewed"},
@@ -56,14 +61,6 @@ class NotFoundError(LookupError):
 
 class InvalidStateTransitionError(ValueError):
     """Raised when an invalid status value or transition is requested."""
-
-
-def resolve_organization_id(organization_id: str | None) -> str:
-    """Resolve optional organization identifier to the default Nexora workspace."""
-    if organization_id is None:
-        return DEFAULT_ORGANIZATION_ID
-    cleaned = organization_id.strip()
-    return cleaned or DEFAULT_ORGANIZATION_ID
 
 
 def _format_iso(dt: datetime) -> str:
@@ -213,30 +210,61 @@ def _serialize_relationships(
     ]
 
 
-def require_organization(db: Session, organization_id: str | None = None) -> Organization:
-    """Fetch organization by ID or raise NotFoundError."""
-    org_id = resolve_organization_id(organization_id)
-    org = db.get(Organization, org_id)
+def require_organization(
+    db: Session,
+    *,
+    auth: AuthContext,
+    organization_id: str | None = None,
+    allowed_roles: frozenset[str] = READ_ROLES,
+) -> Organization:
+    """Verify user membership + role and return the scoped Organization row."""
+    membership = authorize_organization_access(
+        auth,
+        requested_org_id=organization_id,
+        allowed_roles=allowed_roles,
+    )
+    org = db.get(Organization, membership.organization_id)
     if org is None:
-        raise NotFoundError(f"Organization '{org_id}' was not found.")
+        raise AuthorizationError("Access denied for the requested organization.")
     return org
 
 
-def get_organization(db: Session, organization_id: str | None = None) -> OrganizationSchema:
-    """Return a single serialized organization."""
-    org = require_organization(db, organization_id)
+def get_organization(
+    db: Session,
+    *,
+    auth: AuthContext,
+    organization_id: str | None = None,
+) -> OrganizationSchema:
+    """Return a single serialized organization authorized for the user."""
+    org = require_organization(db, auth=auth, organization_id=organization_id)
     return _serialize_organization(org)
 
 
-def list_organizations(db: Session) -> list[OrganizationSchema]:
-    """Return all organizations ordered by creation date."""
-    orgs = db.scalars(select(Organization).order_by(Organization.created_at.asc())).all()
+def list_organizations_for_auth(
+    db: Session,
+    *,
+    auth: AuthContext,
+) -> list[OrganizationSchema]:
+    """Return only organizations where the authenticated user holds active membership."""
+    org_ids = auth.allowed_organization_ids
+    if not org_ids:
+        return []
+    orgs = db.scalars(
+        select(Organization)
+        .where(Organization.id.in_(org_ids))
+        .order_by(Organization.created_at.asc(), Organization.id.asc())
+    ).all()
     return [_serialize_organization(o) for o in orgs]
 
 
-def get_graph(db: Session, organization_id: str | None = None) -> GraphResponse:
-    """Return all entities and directional relationships scoped to an organization."""
-    org = require_organization(db, organization_id)
+def get_graph(
+    db: Session,
+    *,
+    auth: AuthContext,
+    organization_id: str | None = None,
+) -> GraphResponse:
+    """Return all entities and directional relationships scoped to an authorized organization."""
+    org = require_organization(db, auth=auth, organization_id=organization_id)
     entities = list(
         db.scalars(
             select(Entity)
@@ -260,10 +288,12 @@ def get_graph(db: Session, organization_id: str | None = None) -> GraphResponse:
 def get_entity_detail(
     db: Session,
     entity_id: str,
+    *,
+    auth: AuthContext,
     organization_id: str | None = None,
 ) -> EntityDetailResponse:
     """Return focal entity details, connected entities, decisions, and documents."""
-    org = require_organization(db, organization_id)
+    org = require_organization(db, auth=auth, organization_id=organization_id)
     focal = db.scalar(
         select(Entity).where(
             Entity.id == entity_id,
@@ -342,10 +372,12 @@ def get_entity_detail(
 def get_entity_neighborhood(
     db: Session,
     entity_id: str,
+    *,
+    auth: AuthContext,
     organization_id: str | None = None,
 ) -> GraphResponse:
     """Return 1-hop neighborhood around a focal entity, preserving edge directions."""
-    org = require_organization(db, organization_id)
+    org = require_organization(db, auth=auth, organization_id=organization_id)
     focal = db.scalar(
         select(Entity).where(
             Entity.id == entity_id,
@@ -406,13 +438,15 @@ def get_entity_neighborhood(
 
 def list_sources(
     db: Session,
+    *,
+    auth: AuthContext,
     organization_id: str | None = None,
     status: str | None = None,
     department: str | None = None,
     file_type: str | None = None,
 ) -> list[SourceSchema]:
-    """List source documents scoped to an organization with optional filters."""
-    org = require_organization(db, organization_id)
+    """List source documents scoped to an authorized organization with optional filters."""
+    org = require_organization(db, auth=auth, organization_id=organization_id)
     stmt = select(Source).where(Source.organization_id == org.id)
     if status:
         stmt = stmt.where(Source.status == status.strip().lower())
@@ -476,6 +510,8 @@ def list_sources(
 
 def list_timeline_events(
     db: Session,
+    *,
+    auth: AuthContext,
     organization_id: str | None = None,
     department: str | None = None,
     event_type: str | None = None,
@@ -483,8 +519,8 @@ def list_timeline_events(
     start_date: datetime | None = None,
     end_date: datetime | None = None,
 ) -> list[EventSchema]:
-    """List chronological organizational events scoped to an organization."""
-    org = require_organization(db, organization_id)
+    """List chronological organizational events scoped to an authorized organization."""
+    org = require_organization(db, auth=auth, organization_id=organization_id)
     stmt = select(Event).where(Event.organization_id == org.id)
 
     if department and department.lower() != "all":
@@ -623,11 +659,13 @@ def _serialize_insight(
 
 def list_insights(
     db: Session,
+    *,
+    auth: AuthContext,
     organization_id: str | None = None,
     status: str | None = None,
 ) -> list[InsightSchema]:
-    """List memory insights scoped to an organization with optional status filter."""
-    org = require_organization(db, organization_id)
+    """List memory insights scoped to an authorized organization with optional status filter."""
+    org = require_organization(db, auth=auth, organization_id=organization_id)
     stmt = select(MemoryInsight).where(MemoryInsight.organization_id == org.id)
     if status and status.lower() != "all":
         stmt = stmt.where(MemoryInsight.status == status.strip().lower())
@@ -658,10 +696,17 @@ def update_insight_status(
     db: Session,
     insight_id: str,
     payload: InsightStatusUpdateRequest,
+    *,
+    auth: AuthContext,
     organization_id: str | None = None,
 ) -> InsightSchema:
     """Persist a validated review status transition on a MemoryInsight."""
-    org = require_organization(db, organization_id)
+    org = require_organization(
+        db,
+        auth=auth,
+        organization_id=organization_id,
+        allowed_roles=WRITE_ROLES,
+    )
     insight = db.scalar(
         select(MemoryInsight).where(
             and_(
@@ -685,7 +730,7 @@ def update_insight_status(
     insight.status = payload.status
     if payload.status == "reviewed":
         insight.reviewed_at = utc_now()
-        updated_meta["reviewedBy"] = (payload.reviewed_by or "Alex Morgan").strip()
+        updated_meta["reviewedBy"] = auth.user.full_name
     else:
         insight.reviewed_at = None
         updated_meta.pop("reviewedBy", None)
@@ -706,15 +751,17 @@ def update_insight_status(
 
 def get_overview(
     db: Session,
+    *,
+    auth: AuthContext,
     organization_id: str | None = None,
 ) -> OverviewResponse:
     """Return workspace overview dataset and real PostgreSQL-computed counts."""
-    org = get_organization(db, organization_id)
-    orgs = list_organizations(db)
-    graph = get_graph(db, org.id)
-    sources = list_sources(db, org.id)
-    events = list_timeline_events(db, org.id)
-    insights = list_insights(db, org.id)
+    org = get_organization(db, auth=auth, organization_id=organization_id)
+    orgs = list_organizations_for_auth(db, auth=auth)
+    graph = get_graph(db, auth=auth, organization_id=org.id)
+    sources = list_sources(db, auth=auth, organization_id=org.id)
+    events = list_timeline_events(db, auth=auth, organization_id=org.id)
+    insights = list_insights(db, auth=auth, organization_id=org.id)
 
     evidence_supported = sum(
         1 for rel in graph.relationships if rel.evidence_status == "supported"

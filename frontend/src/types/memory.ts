@@ -332,4 +332,49 @@ export interface TimelineFilters {
 export interface UpdateInsightStatusRequest {
   status: InsightStatus;
   reviewedBy?: string;
+  organizationId?: string;
+}
+
+export type MembershipRole = 'owner' | 'admin' | 'member' | 'viewer';
+
+export interface OrganizationMembership {
+  organizationId: string;
+  organizationName: string;
+  organizationSubtitle: string;
+  isDemo: boolean;
+  isEmpty?: boolean | null;
+  region: string;
+  role: MembershipRole;
+}
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  fullName: string;
+  isActive: boolean;
+  memberships: OrganizationMembership[];
+}
+
+export interface AuthSessionPayload {
+  user: AuthUser;
+  csrfToken: string;
+}
+
+export interface SessionRecord {
+  id: string;
+  createdAt: string;
+  lastSeenAt: string;
+  idleExpiresAt: string;
+  absoluteExpiresAt: string;
+  userAgent?: string | null;
+  isCurrent: boolean;
+}
+
+export interface SessionListResponse {
+  sessions: SessionRecord[];
+}
+
+export interface LogoutResponse {
+  status: 'ok';
+  revokedCount: number;
 }

@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -34,6 +34,13 @@ class Settings(BaseSettings):
 
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-3.8-flash"
+
+    login_rate_limit_pepper: SecretStr | None = None
+    session_cookie_name: str = "ime_session"
+    session_idle_hours: int = Field(default=12, ge=1)
+    session_absolute_days: int = Field(default=7, ge=1)
+    login_rate_limit_max_failures: int = Field(default=5, ge=1)
+    login_rate_limit_window_minutes: int = Field(default=15, ge=1)
 
     upload_dir: str = "data/uploads"
     max_upload_size_mb: int = Field(default=25, ge=1, le=500)
@@ -68,10 +75,38 @@ class Settings(BaseSettings):
             )
         return SecretStr(raw)
 
+    @model_validator(mode="after")
+    def _validate_production_security(self) -> "Settings":
+        if self.app_env == "production":
+            if not self.app_public_origin.lower().startswith("https://"):
+                raise ValueError("Production APP_PUBLIC_ORIGIN must use https://.")
+            if self.login_rate_limit_pepper is None:
+                raise ValueError(
+                    "LOGIN_RATE_LIMIT_PEPPER must be configured in production."
+                )
+            pepper = self.login_rate_limit_pepper.get_secret_value().strip()
+            if not pepper or pepper.startswith("CHANGE_ME"):
+                raise ValueError(
+                    "LOGIN_RATE_LIMIT_PEPPER must use a strong secret in production."
+                )
+        return self
+
     @property
     def cors_origins_list(self) -> list[str]:
         """Return normalized CORS origin URLs parsed from comma-separated config."""
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def trusted_origins(self) -> set[str]:
+        """Exact origin allowlist for browser Origin validation on state changes."""
+        origins = {self.app_public_origin.rstrip("/")}
+        origins.update(origin.rstrip("/") for origin in self.cors_origins_list)
+        return origins
+
+    @property
+    def session_cookie_secure(self) -> bool:
+        """Enable Secure cookie attribute in HTTPS production; disabled in local HTTP."""
+        return self.app_env == "production"
 
     @property
     def resolved_upload_dir(self) -> Path:

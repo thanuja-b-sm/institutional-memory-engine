@@ -20,9 +20,9 @@ import {
   UploadSourceInput,
 } from './types/memory';
 import {
-  createMemoryApi,
-} from './services/api/memoryApiFactory';
-import { MockMemoryApi } from './services/api/mockMemoryApi';
+  useAuth,
+} from './context/AuthContext';
+import { LoginPage } from './pages/LoginPage';
 import { Sidebar } from './components/layout/Sidebar';
 import { TopHeader } from './components/layout/TopHeader';
 import { EvidenceModal } from './components/common/EvidenceModal';
@@ -43,7 +43,18 @@ const PLACEHOLDER_ORGANIZATION: Organization = {
 };
 
 export default function App() {
-  const memoryApi = useMemo(() => createMemoryApi(), []);
+  const {
+    status: authStatus,
+    user: currentUser,
+    authError,
+    dataMode,
+    memoryApi,
+    login,
+    logout,
+    logoutAll,
+    listSessions,
+    revokeSession,
+  } = useAuth();
   const { capabilities } = memoryApi;
 
   const [activePage, setActivePage] = useState<NavPage>('overview');
@@ -124,13 +135,12 @@ export default function App() {
   );
 
   useEffect(() => {
-    void loadWorkspace();
-    return () => {
-      if (memoryApi instanceof MockMemoryApi) {
-        memoryApi.dispose();
-      }
-    };
-  }, [loadWorkspace, memoryApi]);
+    if (authStatus !== 'authenticated') {
+      return;
+    }
+    const defaultOrgId = currentUser?.memberships[0]?.organizationId;
+    void loadWorkspace(defaultOrgId);
+  }, [authStatus, currentUser, loadWorkspace]);
 
   // Poll source statuses while any ingested document is pending or processing
   const hasActiveIngestion = useMemo(
@@ -235,7 +245,7 @@ export default function App() {
     try {
       const updated = await memoryApi.updateInsightStatus(insightId, {
         status: nextStatus,
-        reviewedBy: nextStatus === 'reviewed' ? 'Alex Morgan' : undefined,
+        organizationId: activeOrg.id,
       });
       setInsights((prev) =>
         prev.map((ins) => (ins.id === insightId ? updated : ins))
@@ -299,6 +309,31 @@ export default function App() {
     await loadWorkspace(organizations[0]?.id);
   };
 
+  const activeUserRole = useMemo(
+    () =>
+      currentUser?.memberships.find((m) => m.organizationId === activeOrg.id)
+        ?.role ?? currentUser?.memberships[0]?.role,
+    [currentUser, activeOrg.id]
+  );
+
+  if (authStatus === 'loading') {
+    return (
+      <div className="min-h-screen w-screen bg-[#0D1117] text-[#E7ECF4] flex items-center justify-center p-6">
+        <div className="w-full max-w-md rounded-xl bg-[#121821] border border-[#273244] p-7 space-y-3">
+          <div className="text-[14px] font-medium text-[#89ABFF]">
+            Verifying active session…
+          </div>
+          <div className="h-3 w-3/4 rounded bg-[#171E29]" />
+          <div className="h-3 w-1/2 rounded bg-[#171E29]" />
+        </div>
+      </div>
+    );
+  }
+
+  if (authStatus === 'unauthenticated' || !currentUser) {
+    return <LoginPage initialError={authError} onLogin={login} />;
+  }
+
   return (
     <div className="h-screen w-screen overflow-hidden flex bg-[#0D1117] text-[#E7ECF4]">
       <Sidebar
@@ -312,6 +347,12 @@ export default function App() {
         openInsightCount={openInsightCount}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
+        currentUser={currentUser}
+        activeUserRole={activeUserRole}
+        showLogout={dataMode === 'api'}
+        onLogout={() => {
+          void logout();
+        }}
       />
 
       <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden">
@@ -472,6 +513,14 @@ export default function App() {
                   canResetDemo={capabilities.resetDemoState}
                   onResetDemoState={() => {
                     void handleResetDemoState();
+                  }}
+                  isAuthEnabled={dataMode === 'api'}
+                  onListSessions={listSessions}
+                  onRevokeSession={async (sessionId) => {
+                    await revokeSession(sessionId);
+                  }}
+                  onLogoutAll={async () => {
+                    await logoutAll();
                   }}
                 />
               )}

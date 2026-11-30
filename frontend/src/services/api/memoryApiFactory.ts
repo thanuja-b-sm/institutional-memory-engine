@@ -8,6 +8,7 @@ export interface MemoryApiFactoryOptions {
   mode?: string;
   baseUrl?: string;
   fetchFn?: FetchLike;
+  client?: ApiClient;
   mockOptions?: MockMemoryApiOptions;
 }
 
@@ -38,10 +39,12 @@ export function resolveDataMode(explicitMode?: string): DataMode {
 export function createMemoryApi(options: MemoryApiFactoryOptions = {}): MemoryApi {
   const mode = resolveDataMode(options.mode);
   if (mode === 'api') {
-    const client = new ApiClient({
-      baseUrl: options.baseUrl,
-      fetchFn: options.fetchFn,
-    });
+    const client =
+      options.client ??
+      new ApiClient({
+        baseUrl: options.baseUrl,
+        fetchFn: options.fetchFn,
+      });
     return new HttpMemoryApi(client);
   }
 

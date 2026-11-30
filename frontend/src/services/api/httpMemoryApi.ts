@@ -203,6 +203,7 @@ export class HttpMemoryApi implements MemoryApi {
       `/insights/${encodeURIComponent(insightId)}`,
       {
         method: 'PATCH',
+        query: { organizationId: payload.organizationId },
         body: {
           status: payload.status,
           reviewedBy: payload.reviewedBy,

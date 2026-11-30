@@ -141,6 +141,17 @@ Verify migration state against PostgreSQL models:
 backend\.venv\Scripts\alembic.exe -c backend/alembic.ini check
 ```
 
+### 4b. Provisioning Authenticated User Accounts (CLI)
+There is no public signup endpoint. Provision user accounts securely via the backend CLI (passwords are prompted interactively via `getpass`, minimum 12 characters, hashed with Argon2id):
+
+```powershell
+Push-Location backend
+.\.venv\Scripts\python.exe -m app.create_user --email owner@nexora.local --name "Jordan Hayes" --org org-nexora --role owner
+Pop-Location
+```
+
+Supported roles: `owner`, `admin`, `member`, `viewer` (`viewer` is read-only and cannot modify insight statuses). Set `LOGIN_RATE_LIMIT_PEPPER` in your root `.env` (never expose it via `VITE_*`). Note: failed login rate-limiting (5 attempts per 15-minute window) keys buckets by HMAC-SHA256 of normalized lowercase email to avoid storing caller IP addresses behind local proxies; as a deliberate trade-off, repeated invalid guesses targeting a known email temporarily throttle that email for 15 minutes.
+
 ### 5. Running the Backend, Frontend, and Tests
 
 Start the FastAPI development server from the repository root:

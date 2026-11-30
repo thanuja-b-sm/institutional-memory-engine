@@ -97,12 +97,29 @@ Returns basic service metadata and endpoint pointers.
 ### `PATCH /api/v1/insights/{insight_id}`
 - **Path:** `insight_id`
 - **Query:** `organizationId?: string` (alias: `organization_id`)
+- **Headers:** `Origin`, `X-CSRF-Token` (plus HttpOnly `ime_session` cookie)
+- **Authorization:** Requires `owner`, `admin`, or `member` role (`viewer` receives `403 Forbidden`). `reviewedBy` is attributed server-side to the authenticated user's `fullName`.
 - **Request:** `{ status: "open" | "monitoring" | "reviewed", reviewedBy?: string }`
-- **Response (`200 OK`):** Updated `MemoryInsight` persisted in PostgreSQL (`404` if unknown, `422` if invalid status).
+- **Response (`200 OK`):** Updated `MemoryInsight` persisted in PostgreSQL (`404` if unknown in authorized org, `422` if invalid status).
+
+---
+
+## Authentication & Session Endpoints (`/api/v1/auth`)
+
+All `/api/v1/auth/*` responses set `Cache-Control: no-store`. Server sessions are opaque tokens stored hashed (`SHA-256`) in `user_sessions` and delivered only via the host-only `ime_session` cookie (`HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure=True` in production). CSRF tokens are deterministically derived from the session token via HMAC-SHA256 and kept only in React memory (`X-CSRF-Token` header on state-changing requests alongside exact `Origin` validation).
+
+- `POST /api/v1/auth/login` — Validates `Origin`, normalizes email, enforces PostgreSQL HMAC rate limiting (5 failures per 15-minute window using `LOGIN_RATE_LIMIT_PEPPER`), verifies Argon2id password, sets `ime_session` cookie, returns `{ user, csrfToken }`.
+- `GET /api/v1/auth/me` — Requires valid `ime_session` cookie; validates session without rotating `csrfToken` (multi-tab safe), returns `{ user, csrfToken }`.
+- `POST /api/v1/auth/logout` — Requires `Origin` + `X-CSRF-Token`; revokes current session and clears `ime_session` cookie.
+- `GET /api/v1/auth/sessions` — Requires valid session; lists active sessions for the current user (`{ sessions: [...] }` with `isCurrent`, `userAgent`, `lastSeenAt`).
+- `DELETE /api/v1/auth/sessions/{session_id}` — Requires `Origin` + `X-CSRF-Token`; revokes a session owned by the current user (`404` otherwise).
+- `POST /api/v1/auth/logout-all` — Requires `Origin` + `X-CSRF-Token`; revokes all active sessions owned by the current user.
 
 ---
 
 ## Deferred Endpoints (`501 Not Implemented` until Phase 5)
+
+All deferred endpoints still require authenticated session, `Origin`, `X-CSRF-Token`, and `owner`/`admin`/`member` role authorization before returning `501`:
 
 - `POST /api/v1/sources/upload` — Returns `501 Not Implemented` (`Document upload and Gemini extraction are deferred to Phase 5.`).
 - `POST /api/v1/memory/ask` — Returns `501 Not Implemented` (`Ask Memory AI reasoning is deferred to Phase 5 (Gemini integration).`).

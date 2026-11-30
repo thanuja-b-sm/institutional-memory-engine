@@ -20,7 +20,10 @@ export class ApiError extends Error {
 export interface ApiClientConfig {
   baseUrl?: string;
   fetchFn?: FetchLike;
+  onUnauthorized?: () => void;
 }
+
+const MUTATION_METHODS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
 
 function readEnvBaseUrl(): string | undefined {
   const meta = import.meta as ImportMeta & {
@@ -36,7 +39,9 @@ function normalizeBaseUrl(raw?: string): string {
   return trimmed.endsWith('/') ? trimmed.slice(0, -1) : trimmed;
 }
 
-async function parseErrorBody(response: Response): Promise<{ message: string; detail: unknown }> {
+async function parseErrorBody(
+  response: Response
+): Promise<{ message: string; detail: unknown }> {
   const contentType = response.headers.get('content-type') ?? '';
   try {
     if (contentType.includes('application/json')) {
@@ -53,12 +58,16 @@ async function parseErrorBody(response: Response): Promise<{ message: string; de
     }
     const text = (await response.text()).trim();
     return {
-      message: text || response.statusText || `Request failed with status ${response.status}`,
+      message:
+        text ||
+        response.statusText ||
+        `Request failed with status ${response.status}`,
       detail: text || undefined,
     };
   } catch {
     return {
-      message: response.statusText || `Request failed with status ${response.status}`,
+      message:
+        response.statusText || `Request failed with status ${response.status}`,
       detail: undefined,
     };
   }
@@ -67,10 +76,25 @@ async function parseErrorBody(response: Response): Promise<{ message: string; de
 export class ApiClient {
   public readonly baseUrl: string;
   private readonly fetchFn: FetchLike;
+  private csrfToken: string | null = null;
+  private onUnauthorized?: () => void;
 
   constructor(config: ApiClientConfig = {}) {
     this.baseUrl = normalizeBaseUrl(config.baseUrl ?? readEnvBaseUrl());
     this.fetchFn = config.fetchFn ?? ((...args) => fetch(...args));
+    this.onUnauthorized = config.onUnauthorized;
+  }
+
+  public setCsrfToken(token: string | null): void {
+    this.csrfToken = token ? token.trim() : null;
+  }
+
+  public getCsrfToken(): string | null {
+    return this.csrfToken;
+  }
+
+  public setOnUnauthorized(handler?: (() => void) | null): void {
+    this.onUnauthorized = handler ?? undefined;
   }
 
   public buildUrl(
@@ -99,13 +123,24 @@ export class ApiClient {
       query?: Record<string, string | undefined>;
       headers?: Record<string, string>;
       signal?: AbortSignal;
+      skipUnauthorizedHandler?: boolean;
+      omitCsrfToken?: boolean;
     } = {}
   ): Promise<T> {
+    const method = (options.method ?? 'GET').toUpperCase();
     const url = this.buildUrl(path, options.query);
     const headers: Record<string, string> = {
       Accept: 'application/json',
       ...options.headers,
     };
+
+    if (
+      !options.omitCsrfToken &&
+      MUTATION_METHODS.has(method) &&
+      this.csrfToken
+    ) {
+      headers['X-CSRF-Token'] = this.csrfToken;
+    }
 
     let body: string | undefined;
     if (options.body !== undefined) {
@@ -113,12 +148,17 @@ export class ApiClient {
       body = JSON.stringify(options.body);
     }
 
-    return this.execute<T>(url, {
-      method: options.method ?? 'GET',
-      headers,
-      body,
-      signal: options.signal,
-    });
+    return this.execute<T>(
+      url,
+      {
+        method,
+        headers,
+        body,
+        credentials: 'include',
+        signal: options.signal,
+      },
+      { skipUnauthorizedHandler: options.skipUnauthorizedHandler }
+    );
   }
 
   public async uploadFormData<T>(
@@ -127,26 +167,41 @@ export class ApiClient {
     options: {
       query?: Record<string, string | undefined>;
       signal?: AbortSignal;
+      skipUnauthorizedHandler?: boolean;
     } = {}
   ): Promise<T> {
     const url = this.buildUrl(path, options.query);
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+    };
+    if (this.csrfToken) {
+      headers['X-CSRF-Token'] = this.csrfToken;
+    }
     // Do NOT set Content-Type manually so fetch attaches the multipart boundary automatically
-    return this.execute<T>(url, {
-      method: 'POST',
-      headers: {
-        Accept: 'application/json',
+    return this.execute<T>(
+      url,
+      {
+        method: 'POST',
+        headers,
+        body: formData,
+        credentials: 'include',
+        signal: options.signal,
       },
-      body: formData,
-      signal: options.signal,
-    });
+      { skipUnauthorizedHandler: options.skipUnauthorizedHandler }
+    );
   }
 
-  private async execute<T>(url: string, init: RequestInit): Promise<T> {
+  private async execute<T>(
+    url: string,
+    init: RequestInit,
+    options: { skipUnauthorizedHandler?: boolean } = {}
+  ): Promise<T> {
     let response: Response;
     try {
       response = await this.fetchFn(url, init);
     } catch (err) {
-      const reason = err instanceof Error ? err.message : 'Unknown network failure';
+      const reason =
+        err instanceof Error ? err.message : 'Unknown network failure';
       throw new ApiError(`Network error while contacting ${url}: ${reason}`, {
         status: 0,
         detail: err,
@@ -155,6 +210,10 @@ export class ApiClient {
     }
 
     if (!response.ok) {
+      if (response.status === 401 && !options.skipUnauthorizedHandler) {
+        this.csrfToken = null;
+        this.onUnauthorized?.();
+      }
       const { message, detail } = await parseErrorBody(response);
       throw new ApiError(`HTTP ${response.status}: ${message}`, {
         status: response.status,

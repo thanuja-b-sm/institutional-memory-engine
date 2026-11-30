@@ -9,9 +9,15 @@ import {
   Settings,
   ChevronsUpDown,
   Check,
+  LogOut,
   X,
 } from 'lucide-react';
-import { NavPage, Organization } from '../../types/memory';
+import {
+  AuthUser,
+  MembershipRole,
+  NavPage,
+  Organization,
+} from '../../types/memory';
 
 interface SidebarProps {
   activePage: NavPage;
@@ -22,6 +28,10 @@ interface SidebarProps {
   openInsightCount: number;
   mobileOpen: boolean;
   onCloseMobile: () => void;
+  currentUser?: AuthUser | null;
+  activeUserRole?: MembershipRole;
+  showLogout?: boolean;
+  onLogout?: () => void;
 }
 
 const NAV_ITEMS: Array<{
@@ -38,6 +48,29 @@ const NAV_ITEMS: Array<{
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
+function formatInitials(fullName?: string): string {
+  if (!fullName) return 'U';
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'U';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function formatRoleLabel(role?: MembershipRole): string {
+  switch (role) {
+    case 'owner':
+      return 'Owner';
+    case 'admin':
+      return 'Admin';
+    case 'member':
+      return 'Member';
+    case 'viewer':
+      return 'Viewer';
+    default:
+      return 'Workspace Member';
+  }
+}
+
 export function Sidebar({
   activePage,
   onNavigate,
@@ -47,6 +80,10 @@ export function Sidebar({
   openInsightCount,
   mobileOpen,
   onCloseMobile,
+  currentUser,
+  activeUserRole,
+  showLogout = false,
+  onLogout,
 }: SidebarProps) {
   const [orgMenuOpen, setOrgMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -209,21 +246,34 @@ export function Sidebar({
 
       {/* Compact User Profile */}
       <div className="px-3 py-3 border-t border-[#273244] shrink-0">
-        <div className="flex items-center gap-2.5 px-2 py-1.5">
-          <div
-            aria-hidden="true"
-            className="w-8 h-8 rounded-full bg-[#171E29] border border-[#273244] flex items-center justify-center text-[11.5px] font-semibold text-[#89ABFF] shrink-0"
-          >
-            AM
-          </div>
-          <div className="min-w-0">
-            <div className="text-[13px] font-medium text-[#E7ECF4] truncate">
-              Alex Morgan
+        <div className="flex items-center justify-between gap-2 px-2 py-1.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div
+              aria-hidden="true"
+              className="w-8 h-8 rounded-full bg-[#171E29] border border-[#273244] flex items-center justify-center text-[11.5px] font-semibold text-[#89ABFF] shrink-0"
+            >
+              {formatInitials(currentUser?.fullName)}
             </div>
-            <div className="text-[11.5px] text-[#8995A8] truncate">
-              Operations Manager
+            <div className="min-w-0">
+              <div className="text-[13px] font-medium text-[#E7ECF4] truncate">
+                {currentUser?.fullName ?? 'Authenticated User'}
+              </div>
+              <div className="text-[11.5px] text-[#8995A8] truncate">
+                {formatRoleLabel(activeUserRole)}
+              </div>
             </div>
           </div>
+          {showLogout && onLogout && (
+            <button
+              type="button"
+              onClick={onLogout}
+              aria-label="Sign out"
+              title="Sign out"
+              className="p-1.5 rounded-md text-[#8995A8] hover:text-[#E7ECF4] hover:bg-[#171E29] transition-colors shrink-0"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </div>
     </div>

@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import REPO_ROOT, Settings, get_settings
 from app.core.database import get_db
+from app.core.security import hash_password
 from app.main import create_application
 from app.models import (
     Entity,
@@ -19,11 +20,16 @@ from app.models import (
     EventEntity,
     MemoryInsight,
     Organization,
+    OrganizationMembership,
     Relationship,
     Source,
+    User,
 )
 from app.models.base import utc_now
 from app.seed import seed_nexora
+
+TEST_ORIGIN = "http://127.0.0.1:5173"
+TEST_PEPPER = "test-only-login-rate-limit-pepper"
 
 
 def _resolve_test_db_url() -> str:
@@ -55,12 +61,15 @@ def test_db_url() -> str:
 
 
 @pytest.fixture
-def seeded_client(test_db_url: str) -> Generator[tuple[TestClient, sessionmaker[Session]], None, None]:
+def seeded_client(
+    test_db_url: str,
+) -> Generator[tuple[TestClient, sessionmaker[Session], dict[str, str]], None, None]:
     engine = create_engine(test_db_url, pool_pre_ping=True, future=True)
     with engine.begin() as conn:
         conn.execute(
             text(
-                "TRUNCATE TABLE insight_evidence, event_entities, relationship_evidence, "
+                "TRUNCATE TABLE login_rate_limits, user_sessions, organization_memberships, "
+                "users, insight_evidence, event_entities, relationship_evidence, "
                 "source_chunks, memory_insights, events, relationships, sources, "
                 "entities, organizations RESTART IDENTITY CASCADE"
             )
@@ -75,29 +84,63 @@ def seeded_client(test_db_url: str) -> Generator[tuple[TestClient, sessionmaker[
     with session_factory() as session:
         with session.begin():
             seed_nexora(session)
+            session.add(
+                User(
+                    id="usr-owner-nexora",
+                    email="owner@nexora.local",
+                    full_name="Jordan Hayes",
+                    password_hash=hash_password("correct-horse-battery-staple"),
+                    is_active=True,
+                )
+            )
+            session.flush()
+            session.add(
+                OrganizationMembership(
+                    id="mem-owner-nexora",
+                    user_id="usr-owner-nexora",
+                    organization_id="org-nexora",
+                    role="owner",
+                )
+            )
 
-    app = create_application(Settings(_env_file=None))
+    test_settings = Settings(
+        _env_file=None,
+        database_url=test_db_url,
+        login_rate_limit_pepper=TEST_PEPPER,
+    )
+    app = create_application(test_settings)
 
     def override_get_db() -> Generator[Session, None, None]:
         with session_factory() as session:
             yield session
 
     app.dependency_overrides[get_db] = override_get_db
-    app.dependency_overrides[get_settings] = lambda: Settings(
-        _env_file=None,
-        database_url=test_db_url,
-    )
+    app.dependency_overrides[get_settings] = lambda: test_settings
 
     with TestClient(app) as client:
-        yield client, session_factory
+        login_res = client.post(
+            "/api/v1/auth/login",
+            json={
+                "email": "owner@nexora.local",
+                "password": "correct-horse-battery-staple",
+            },
+            headers={"Origin": TEST_ORIGIN},
+        )
+        assert login_res.status_code == 200
+        csrf_token = login_res.json()["csrfToken"]
+        mutation_headers = {
+            "Origin": TEST_ORIGIN,
+            "X-CSRF-Token": csrf_token,
+        }
+        yield client, session_factory, mutation_headers
 
     engine.dispose()
 
 
 def test_organization_and_overview_endpoints(
-    seeded_client: tuple[TestClient, sessionmaker[Session]],
+    seeded_client: tuple[TestClient, sessionmaker[Session], dict[str, str]],
 ) -> None:
-    client, _ = seeded_client
+    client, _, _ = seeded_client
 
     org_res = client.get("/api/v1/organization")
     assert org_res.status_code == 200
@@ -106,8 +149,9 @@ def test_organization_and_overview_endpoints(
     assert org["name"] == "Nexora Trading & Distribution"
     assert org["isDemo"] is True
 
+    # Unknown or unauthorized org IDs return uniform 403 Forbidden (no existence leak)
     missing_org = client.get("/api/v1/organization?organizationId=org-unknown")
-    assert missing_org.status_code == 404
+    assert missing_org.status_code == 403
 
     ov_res = client.get("/api/v1/overview")
     assert ov_res.status_code == 200
@@ -131,9 +175,9 @@ def test_organization_and_overview_endpoints(
 
 
 def test_graph_entity_detail_neighborhood_and_evidence_serialization(
-    seeded_client: tuple[TestClient, sessionmaker[Session]],
+    seeded_client: tuple[TestClient, sessionmaker[Session], dict[str, str]],
 ) -> None:
-    client, _ = seeded_client
+    client, _, _ = seeded_client
 
     graph_res = client.get("/api/v1/graph")
     assert graph_res.status_code == 200
@@ -195,9 +239,9 @@ def test_graph_entity_detail_neighborhood_and_evidence_serialization(
 
 
 def test_sources_listing_and_filters(
-    seeded_client: tuple[TestClient, sessionmaker[Session]],
+    seeded_client: tuple[TestClient, sessionmaker[Session], dict[str, str]],
 ) -> None:
-    client, _ = seeded_client
+    client, _, _ = seeded_client
 
     all_res = client.get("/api/v1/sources")
     assert all_res.status_code == 200
@@ -225,9 +269,9 @@ def test_sources_listing_and_filters(
 
 
 def test_timeline_ordering_and_filtering(
-    seeded_client: tuple[TestClient, sessionmaker[Session]],
+    seeded_client: tuple[TestClient, sessionmaker[Session], dict[str, str]],
 ) -> None:
-    client, _ = seeded_client
+    client, _, _ = seeded_client
 
     res = client.get("/api/v1/timeline")
     assert res.status_code == 200
@@ -257,9 +301,9 @@ def test_timeline_ordering_and_filtering(
 
 
 def test_insights_listing_and_persistent_status_update(
-    seeded_client: tuple[TestClient, sessionmaker[Session]],
+    seeded_client: tuple[TestClient, sessionmaker[Session], dict[str, str]],
 ) -> None:
-    client, _ = seeded_client
+    client, _, mutation_headers = seeded_client
 
     res = client.get("/api/v1/insights")
     assert res.status_code == 200
@@ -270,15 +314,16 @@ def test_insights_listing_and_persistent_status_update(
     assert open_res.status_code == 200
     assert len(open_res.json()) == 2
 
-    # Update INS-001 to reviewed and verify persistence
+    # Update INS-001 to reviewed and verify server-attributed reviewedBy persistence
     patch_res = client.patch(
         "/api/v1/insights/INS-001",
-        json={"status": "reviewed", "reviewedBy": "Alex Morgan"},
+        json={"status": "reviewed", "reviewedBy": "Spoofed Name"},
+        headers=mutation_headers,
     )
     assert patch_res.status_code == 200
     updated = patch_res.json()
     assert updated["status"] == "reviewed"
-    assert updated["reviewedBy"] == "Alex Morgan"
+    assert updated["reviewedBy"] == "Jordan Hayes"
     assert updated["reviewedAt"] is not None
 
     # Confirm persisted in PostgreSQL on subsequent GET
@@ -287,20 +332,28 @@ def test_insights_listing_and_persistent_status_update(
     assert [i["id"] for i in verify_res.json()] == ["INS-001"]
 
     # Invalid status rejected with 422
-    bad_res = client.patch("/api/v1/insights/INS-001", json={"status": "invalid"})
+    bad_res = client.patch(
+        "/api/v1/insights/INS-001",
+        json={"status": "invalid"},
+        headers=mutation_headers,
+    )
     assert bad_res.status_code == 422
 
     # Unknown insight -> 404
     assert (
-        client.patch("/api/v1/insights/INS-999", json={"status": "reviewed"}).status_code
+        client.patch(
+            "/api/v1/insights/INS-999",
+            json={"status": "reviewed"},
+            headers=mutation_headers,
+        ).status_code
         == 404
     )
 
 
 def test_organization_isolation_and_deferred_endpoints(
-    seeded_client: tuple[TestClient, sessionmaker[Session]],
+    seeded_client: tuple[TestClient, sessionmaker[Session], dict[str, str]],
 ) -> None:
-    client, session_factory = seeded_client
+    client, session_factory, mutation_headers = seeded_client
 
     # Seed a separate organization into the test DB to verify strict isolation
     now = utc_now()
@@ -381,7 +434,7 @@ def test_organization_isolation_and_deferred_endpoints(
                 )
             )
 
-    # org-nexora never sees org-other data
+    # org-nexora never sees org-other data, and cannot query org-other without membership
     nexora_graph = client.get("/api/v1/graph?organizationId=org-nexora").json()
     assert all(e["id"] != "OTH-1" for e in nexora_graph["entities"])
     assert client.get("/api/v1/graph/OTH-1?organizationId=org-nexora").status_code == 404
@@ -389,16 +442,36 @@ def test_organization_isolation_and_deferred_endpoints(
         client.patch(
             "/api/v1/insights/OTH-INS-1?organizationId=org-nexora",
             json={"status": "reviewed"},
+            headers=mutation_headers,
         ).status_code
         == 404
     )
+    assert client.get("/api/v1/graph?organizationId=org-other").status_code == 403
 
-    # org-other sees only its own data
+    # Grant membership on org-other; now explicit organizationId is required and scoped cleanly
+    with session_factory() as session:
+        with session.begin():
+            session.add(
+                OrganizationMembership(
+                    id="mem-owner-other",
+                    user_id="usr-owner-nexora",
+                    organization_id="org-other",
+                    role="owner",
+                )
+            )
+
     other_graph = client.get("/api/v1/graph?organizationId=org-other").json()
     assert [e["id"] for e in other_graph["entities"]] == ["OTH-1"]
 
-    # Deferred Phase 5 endpoints return explicit 501 Not Implemented
-    ask_res = client.post("/api/v1/memory/ask", json={"question": "Why is Order #1042 delayed?"})
+    # Deferred Phase 5 endpoints return explicit 501 Not Implemented once authorized
+    ask_res = client.post(
+        "/api/v1/memory/ask?organizationId=org-nexora",
+        json={"question": "Why is Order #1042 delayed?"},
+        headers=mutation_headers,
+    )
     assert ask_res.status_code == 501
-    upload_res = client.post("/api/v1/sources/upload")
+    upload_res = client.post(
+        "/api/v1/sources/upload?organizationId=org-nexora",
+        headers=mutation_headers,
+    )
     assert upload_res.status_code == 501
