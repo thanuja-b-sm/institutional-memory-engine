@@ -51,7 +51,9 @@ export function SettingsPage({
           <div className="p-3.5 rounded-lg bg-[#171E29] border border-[#273244]">
             <div className="text-[11.5px] text-[#8995A8]">Data Mode</div>
             <div className="font-medium text-[#E7ECF4] mt-1">
-              Local Demonstration Dataset (Synthetic)
+              {activeOrg.isDemo
+                ? 'Local Demonstration Dataset (Synthetic)'
+                : 'Connected FastAPI Backend (/api/v1)'}
             </div>
           </div>
           <div className="p-3.5 rounded-lg bg-[#171E29] border border-[#273244]">
@@ -61,9 +63,9 @@ export function SettingsPage({
             </div>
           </div>
           <div className="p-3.5 rounded-lg bg-[#171E29] border border-[#273244]">
-            <div className="text-[11.5px] text-[#8995A8]">Service Adapter</div>
+            <div className="text-[11.5px] text-[#8995A8]">Workspace Context</div>
             <div className="font-mono text-[12px] text-[#89ABFF] mt-1">
-              mockMemoryService (Local demonstration)
+              {activeOrg.subtitle}
             </div>
           </div>
         </div>

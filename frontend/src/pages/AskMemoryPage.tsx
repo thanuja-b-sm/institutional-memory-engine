@@ -8,6 +8,8 @@ import {
   MessageSquareText,
 } from 'lucide-react';
 import {
+  AskMemoryRequest,
+  AskMemoryResponse,
   ChatConversation,
   Entity,
   EvidenceReference,
@@ -15,7 +17,6 @@ import {
   Organization,
   Relationship,
 } from '../types/memory';
-import { generateAskMemoryResponse } from '../services/mockMemoryService';
 import { getEntityPalette } from '../utils/semantics';
 import { KnowledgeGraphCanvas } from '../components/graph/KnowledgeGraphCanvas';
 
@@ -29,6 +30,7 @@ interface AskMemoryPageProps {
   onClearPendingQuestion: () => void;
   onSelectConversation: (id: string) => void;
   onUpdateConversations: (updater: (prev: ChatConversation[]) => ChatConversation[]) => void;
+  onAskMemory: (request: AskMemoryRequest) => Promise<AskMemoryResponse>;
   onInspectEntityInGraph: (entityId: string) => void;
   onOpenEvidence: (ref: EvidenceReference) => void;
   onNavigate: (page: NavPage) => void;
@@ -51,6 +53,7 @@ export function AskMemoryPage({
   onClearPendingQuestion,
   onSelectConversation,
   onUpdateConversations,
+  onAskMemory,
   onInspectEntityInGraph,
   onOpenEvidence,
   onNavigate,
@@ -59,7 +62,7 @@ export function AskMemoryPage({
   const [isResponding, setIsResponding] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const threadEndRef = useRef<HTMLDivElement>(null);
-  const timeoutsRef = useRef<number[]>([]);
+  const mountedRef = useRef(true);
 
   const activeConversation =
     conversations.find((c) => c.id === activeConversationId) ?? conversations[0];
@@ -68,16 +71,14 @@ export function AskMemoryPage({
   const entityMap = new Map(entities.map((e) => [e.id, e]));
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
-      for (const timerId of timeoutsRef.current) {
-        window.clearTimeout(timerId);
-      }
-      timeoutsRef.current = [];
+      mountedRef.current = false;
     };
   }, []);
 
   const submitQuestion = useCallback(
-    (rawQuestion: string) => {
+    async (rawQuestion: string) => {
       if (activeOrg.isEmpty || entities.length === 0) return;
 
       const trimmed = rawQuestion.trim();
@@ -96,44 +97,77 @@ export function AskMemoryPage({
         content: trimmed,
       };
 
-      onUpdateConversations((prev) =>
-        prev.map((c) =>
-          c.id === activeConvId
-            ? {
-                ...c,
-                title: c.messages.length === 0 ? trimmed : c.title,
-                updatedAt: 'Just now',
-                messages: [...c.messages, userMsg],
-              }
-            : c
-        )
-      );
-
-      const timerId = window.setTimeout(() => {
-        timeoutsRef.current = timeoutsRef.current.filter((id) => id !== timerId);
-        const assistantMsg = generateAskMemoryResponse(trimmed);
+      const targetConvId = activeConvId ?? `conv-${Date.now()}`;
+      if (!activeConvId) {
+        const newConv: ChatConversation = {
+          id: targetConvId,
+          title: trimmed,
+          updatedAt: 'Just now',
+          messages: [userMsg],
+        };
+        onUpdateConversations((prev) => [newConv, ...prev]);
+        onSelectConversation(targetConvId);
+      } else {
         onUpdateConversations((prev) =>
           prev.map((c) =>
-            c.id === activeConvId
+            c.id === targetConvId
               ? {
                   ...c,
+                  title: c.messages.length === 0 ? trimmed : c.title,
                   updatedAt: 'Just now',
-                  messages: [...c.messages, assistantMsg],
+                  messages: [...c.messages, userMsg],
                 }
               : c
           )
         );
-        setIsResponding(false);
-      }, 320);
+      }
 
-      timeoutsRef.current.push(timerId);
+      try {
+        const response = await onAskMemory({
+          question: trimmed,
+          conversationId: targetConvId,
+          organizationId: activeOrg.id,
+        });
+        if (!mountedRef.current) return;
+
+        onUpdateConversations((prev) =>
+          prev.map((c) =>
+            c.id === targetConvId
+              ? {
+                  ...c,
+                  updatedAt: 'Just now',
+                  messages: [...c.messages, response.message],
+                }
+              : c
+          )
+        );
+      } catch (err) {
+        if (!mountedRef.current) return;
+        setValidationError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to resolve organizational memory inquiry.'
+        );
+      } finally {
+        if (mountedRef.current) {
+          setIsResponding(false);
+        }
+      }
     },
-    [activeConvId, activeOrg.isEmpty, entities.length, onUpdateConversations]
+    [
+      activeConvId,
+      activeOrg.id,
+      activeOrg.isEmpty,
+      entities.length,
+      onAskMemory,
+      onSelectConversation,
+      onUpdateConversations,
+    ]
   );
 
   useEffect(() => {
     if (pendingQuestion && !activeOrg.isEmpty && entities.length > 0) {
-      submitQuestion(pendingQuestion);
+      void submitQuestion(pendingQuestion);
       onClearPendingQuestion();
     }
   }, [
@@ -205,9 +239,12 @@ export function AskMemoryPage({
     ]
   );
 
-  const subgraphEntities = entities.filter((e) => previewNodeIds.has(e.id));
+  const matchedSubgraph = entities.filter((e) => previewNodeIds.has(e.id));
+  const subgraphEntities =
+    matchedSubgraph.length > 0 ? matchedSubgraph : entities.slice(0, 7);
+  const activeSubgraphIds = new Set(subgraphEntities.map((e) => e.id));
   const subgraphRelationships = relationships.filter(
-    (r) => previewNodeIds.has(r.sourceId) && previewNodeIds.has(r.targetId)
+    (r) => activeSubgraphIds.has(r.sourceId) && activeSubgraphIds.has(r.targetId)
   );
 
   return (
@@ -254,7 +291,7 @@ export function AskMemoryPage({
         </div>
 
         <div className="p-4 border-t border-[#273244] text-[11.5px] text-[#8995A8] leading-relaxed">
-          Deterministic retrieval preview over Nexora Trading & Distribution demonstration memory.
+          Organizational memory inquiry grounded in indexed records and graph relationships.
         </div>
       </aside>
 

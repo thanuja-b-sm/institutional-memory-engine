@@ -246,3 +246,64 @@ export interface AppNotification {
   targetEntityId?: string;
   semantic: SemanticGroup;
 }
+
+export type DataMode = 'mock' | 'api';
+
+export interface GraphData {
+  entities: Entity[];
+  relationships: Relationship[];
+}
+
+export interface EntityDetailData {
+  entity: Entity;
+  connectedEntities: Array<{
+    entity: Entity;
+    relationship: Relationship;
+    direction: 'outgoing' | 'incoming';
+  }>;
+  relatedDecisions: Entity[];
+  supportingDocuments: Entity[];
+}
+
+export interface OverviewData {
+  organization: Organization;
+  organizations: Organization[];
+  entities: Entity[];
+  relationships: Relationship[];
+  sources: Source[];
+  events: OrganizationalEvent[];
+  insights: MemoryInsight[];
+  conversations: ChatConversation[];
+  notifications: AppNotification[];
+}
+
+export interface UploadSourceInput {
+  file?: File;
+  filename: string;
+  fileSizeBytes: number;
+  department: Department;
+  organizationId?: string;
+}
+
+export interface AskMemoryRequest {
+  question: string;
+  conversationId?: string;
+  organizationId?: string;
+}
+
+export interface AskMemoryResponse {
+  message: ChatMessage;
+  conversationId?: string;
+}
+
+export interface TimelineFilters {
+  category?: EventCategory | 'all';
+  department?: Department | 'all';
+  searchQuery?: string;
+  organizationId?: string;
+}
+
+export interface UpdateInsightStatusRequest {
+  status: InsightStatus;
+  reviewedBy?: string;
+}

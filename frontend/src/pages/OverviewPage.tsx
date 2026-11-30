@@ -93,9 +93,12 @@ export function OverviewPage({
   const recentDecisions = entities.filter((e) => e.type === 'decision');
   const recentEvents = events.slice(0, 4);
 
-  const previewEntities = entities.filter((e) => CORE_PREVIEW_IDS.has(e.id));
+  const matchedPreview = entities.filter((e) => CORE_PREVIEW_IDS.has(e.id));
+  const previewEntities =
+    matchedPreview.length > 0 ? matchedPreview : entities.slice(0, 10);
+  const previewIds = new Set(previewEntities.map((e) => e.id));
   const previewRelationships = relationships.filter(
-    (r) => CORE_PREVIEW_IDS.has(r.sourceId) && CORE_PREVIEW_IDS.has(r.targetId)
+    (r) => previewIds.has(r.sourceId) && previewIds.has(r.targetId)
   );
 
   return (

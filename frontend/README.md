@@ -33,8 +33,17 @@ Vite runs strictly on port `5173` (`--strictPort`) and proxies `/api` requests t
 - `npm run typecheck` — Run TypeScript type checking (`tsc --noEmit`)
 - `npm test` — Run unit tests (`tsx --test src/services/memoryService.test.ts`)
 
-## Backend Connection & Security Rules
+## Backend Connection & Environment Configuration
+
+Public frontend environment variables (optional; safe defaults apply automatically):
+
+- `VITE_DATA_MODE` — `mock` (default) or `api`
+  - `mock`: Uses `MockMemoryApi` backed by the synthetic Nexora Trading & Distribution dataset.
+  - `api`: Uses `HttpMemoryApi` against the FastAPI backend (does not fall back silently to mock mode on errors).
+- `VITE_API_BASE_URL` — Base URL prefix for FastAPI requests (default: `/api/v1`).
+
+Security rules:
 
 - The frontend communicates **exclusively** with the Python FastAPI backend using relative `/api/v1` URLs.
-- **Never** add `GEMINI_API_KEY`, `VITE_GEMINI_API_KEY`, `@google/genai`, or browser-side Gemini API calls to this frontend.
-- All Gemini credentials and environment configuration live strictly in the repository root `.env` (see root `.env.example`).
+- **Never** add `GEMINI_API_KEY`, `VITE_GEMINI_API_KEY`, `@google/genai`, database credentials, or browser-side Gemini API calls to this frontend.
+- All Gemini credentials and backend environment configuration live strictly in the repository root `.env` (see root `.env.example`).

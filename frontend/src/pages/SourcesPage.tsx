@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -13,10 +13,11 @@ import {
 } from 'lucide-react';
 import {
   Department,
+  Organization,
   Source,
   SourceStatus,
+  UploadSourceInput,
 } from '../types/memory';
-import { buildMockUploadedSource } from '../services/mockMemoryService';
 import {
   ALL_DEPARTMENTS,
   ENTITY_TYPE_LABELS,
@@ -28,13 +29,10 @@ const MAX_FILE_SIZE_MB = 25;
 const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
 
 interface SourcesPageProps {
+  activeOrg: Organization;
   sources: Source[];
-  onAddSource: (source: Source) => void;
-  onUpdateSourceStatus: (
-    sourceId: string,
-    status: SourceStatus,
-    summary?: string
-  ) => void;
+  onUploadSource: (input: UploadSourceInput) => Promise<Source>;
+  onRetrySource: (sourceId: string) => Promise<Source>;
   onInspectEntityInGraph: (entityId: string) => void;
 }
 
@@ -80,9 +78,10 @@ function StatusDisplay({ status }: { status: SourceStatus }) {
 }
 
 export function SourcesPage({
+  activeOrg,
   sources,
-  onAddSource,
-  onUpdateSourceStatus,
+  onUploadSource,
+  onRetrySource,
   onInspectEntityInGraph,
 }: SourcesPageProps) {
   const [statusFilter, setStatusFilter] = useState<SourceStatus | 'all'>('all');
@@ -91,26 +90,9 @@ export function SourcesPage({
   );
   const [uploadDept, setUploadDept] = useState<Department>('Procurement');
   const [isDragging, setIsDragging] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const timeoutsRef = useRef<number[]>([]);
-
-  useEffect(() => {
-    return () => {
-      for (const timerId of timeoutsRef.current) {
-        window.clearTimeout(timerId);
-      }
-      timeoutsRef.current = [];
-    };
-  }, []);
-
-  const scheduleTimeout = (callback: () => void, delayMs: number) => {
-    const timerId = window.setTimeout(() => {
-      timeoutsRef.current = timeoutsRef.current.filter((id) => id !== timerId);
-      callback();
-    }, delayMs);
-    timeoutsRef.current.push(timerId);
-  };
 
   const visibleSources = useMemo(() => {
     if (statusFilter === 'all') return sources;
@@ -120,8 +102,8 @@ export function SourcesPage({
   const selectedSource =
     sources.find((s) => s.id === selectedSourceId) ?? visibleSources[0] ?? null;
 
-  const triggerSimulatedIngestion = (filename: string, sizeBytes: number) => {
-    const ext = filename.split('.').pop()?.toLowerCase() ?? '';
+  const submitUpload = async (input: UploadSourceInput) => {
+    const ext = input.filename.split('.').pop()?.toLowerCase() ?? '';
     if (!['pdf', 'docx', 'txt', 'csv'].includes(ext)) {
       setUploadError(
         `Unsupported file format ".${ext || 'unknown'}". Supported formats: PDF, DOCX, TXT, and CSV.`
@@ -129,58 +111,52 @@ export function SourcesPage({
       return;
     }
 
-    if (sizeBytes > MAX_FILE_SIZE_BYTES) {
+    if (input.fileSizeBytes > MAX_FILE_SIZE_BYTES) {
       setUploadError(
-        `File "${filename}" exceeds the ${MAX_FILE_SIZE_MB} MB upload limit.`
+        `File "${input.filename}" exceeds the ${MAX_FILE_SIZE_MB} MB upload limit.`
       );
       return;
     }
 
     setUploadError(null);
-    const sizeKb = Math.max(12, sizeBytes / 1024);
-    const newSource = buildMockUploadedSource(filename, sizeKb, uploadDept);
-    onAddSource(newSource);
-    setSelectedSourceId(newSource.id);
-    setStatusFilter('all');
-
-    scheduleTimeout(() => {
-      onUpdateSourceStatus(
-        newSource.id,
-        'processing',
-        'Simulated demonstration ingestion: previewing sample entities & graph edges'
+    setIsUploading(true);
+    try {
+      const created = await onUploadSource({
+        ...input,
+        organizationId: activeOrg.id,
+      });
+      setSelectedSourceId(created.id);
+      setStatusFilter('all');
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'Unable to submit document upload.'
       );
-    }, 650);
-
-    scheduleTimeout(() => {
-      onUpdateSourceStatus(
-        newSource.id,
-        'completed',
-        `Simulated preview: ${newSource.extractedEntities.length} sample entities · ${newSource.proposedRelationships.length} proposed relationships`
-      );
-    }, 1750);
+    } finally {
+      setIsUploading(false);
+    }
   };
 
   const handleFileList = (files: FileList | null) => {
     if (!files || files.length === 0) return;
     const file = files[0];
-    triggerSimulatedIngestion(file.name, file.size);
+    void submitUpload({
+      file,
+      filename: file.name,
+      fileSizeBytes: file.size,
+      department: uploadDept,
+      organizationId: activeOrg.id,
+    });
   };
 
-  const handleRunPendingOrRetry = (source: Source) => {
-    onUpdateSourceStatus(
-      source.id,
-      'processing',
-      'Running simulated demonstration ingestion…'
-    );
-    scheduleTimeout(() => {
-      onUpdateSourceStatus(
-        source.id,
-        'completed',
-        source.extractedEntities.length > 0
-          ? `Simulated preview: ${source.extractedEntities.length} entities linked`
-          : 'Simulated preview completed — ready for future backend extraction'
+  const handleRunPendingOrRetry = async (source: Source) => {
+    setUploadError(null);
+    try {
+      await onRetrySource(source.id);
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'Unable to reprocess source document.'
       );
-    }, 1100);
+    }
   };
 
   return (
@@ -191,7 +167,7 @@ export function SourcesPage({
             Knowledge Sources & Ingestion
           </h2>
           <p className="text-[13.5px] text-[#8995A8] mt-1">
-            Simulated demonstration ingestion — previews sample extracted entities and proposed relationships without uploading or parsing file contents.
+            Queue organizational documents for entity extraction and relationship mapping. In demonstration mode, sample extractions are simulated without parsing file contents.
           </p>
         </div>
         <div className="flex items-center gap-3 text-[12px] text-[#8995A8] font-mono tabular-nums">
@@ -235,13 +211,13 @@ export function SourcesPage({
             </div>
             <div>
               <h3 className="text-[15px] font-semibold text-[#E7ECF4]">
-                Drop organizational records here for simulated ingestion preview
+                Drop organizational records here to queue ingestion
               </h3>
               <p className="text-[13px] text-[#8995A8] mt-1">
                 Supported formats: <span className="font-mono text-[#D3DCE8]">PDF</span> ·{' '}
                 <span className="font-mono text-[#D3DCE8]">DOCX</span> ·{' '}
                 <span className="font-mono text-[#D3DCE8]">TXT</span> ·{' '}
-                <span className="font-mono text-[#D3DCE8]">CSV</span> (max {MAX_FILE_SIZE_MB} MB · simulated demo only)
+                <span className="font-mono text-[#D3DCE8]">CSV</span> (max {MAX_FILE_SIZE_MB} MB)
               </p>
             </div>
           </div>
@@ -276,21 +252,30 @@ export function SourcesPage({
 
             <button
               type="button"
+              disabled={isUploading}
               onClick={() => fileInputRef.current?.click()}
-              className="px-3.5 py-2 rounded-lg bg-[#171E29] border border-[#273244] hover:border-[#648DFF] text-[12.5px] font-medium text-[#E7ECF4] transition-colors whitespace-nowrap"
+              className="px-3.5 py-2 rounded-lg bg-[#171E29] border border-[#273244] hover:border-[#648DFF] disabled:opacity-50 text-[12.5px] font-medium text-[#E7ECF4] transition-colors whitespace-nowrap"
             >
-              Choose File
+              {isUploading ? 'Uploading…' : 'Choose File'}
             </button>
 
-            <button
-              type="button"
-              onClick={() =>
-                triggerSimulatedIngestion('SupplierB_Backup_Quote_1042.pdf', 286 * 1024)
-              }
-              className="px-4 py-2 rounded-lg bg-[#648DFF] hover:bg-[#547DF0] text-[12.5px] font-medium text-white transition-colors whitespace-nowrap"
-            >
-              Simulate Sample Upload
-            </button>
+            {activeOrg.isDemo && (
+              <button
+                type="button"
+                disabled={isUploading}
+                onClick={() =>
+                  void submitUpload({
+                    filename: 'SupplierB_Backup_Quote_1042.pdf',
+                    fileSizeBytes: 286 * 1024,
+                    department: uploadDept,
+                    organizationId: activeOrg.id,
+                  })
+                }
+                className="px-4 py-2 rounded-lg bg-[#648DFF] hover:bg-[#547DF0] disabled:opacity-50 text-[12.5px] font-medium text-white transition-colors whitespace-nowrap"
+              >
+                Simulate Sample Upload
+              </button>
+            )}
           </div>
         </div>
 
@@ -375,7 +360,9 @@ export function SourcesPage({
                       {(src.status === 'failed' || src.status === 'pending') && (
                         <button
                           type="button"
-                          onClick={() => handleRunPendingOrRetry(src)}
+                          onClick={() => {
+                            void handleRunPendingOrRetry(src);
+                          }}
                           aria-label={
                             src.status === 'failed'
                               ? `Retry extraction for ${src.title}`

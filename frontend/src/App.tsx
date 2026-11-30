@@ -1,24 +1,27 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  RefreshCw,
+} from 'lucide-react';
 import {
   AppNotification,
+  AskMemoryRequest,
+  AskMemoryResponse,
   ChatConversation,
+  Entity,
   EvidenceReference,
   MemoryInsight,
   NavPage,
   Organization,
+  OrganizationalEvent,
+  Relationship,
   Source,
-  SourceStatus,
+  UploadSourceInput,
 } from './types/memory';
 import {
-  INITIAL_CHAT_CONVERSATIONS,
-  INITIAL_NOTIFICATIONS,
-  NEXORA_ENTITIES,
-  NEXORA_INSIGHTS,
-  NEXORA_RELATIONSHIPS,
-  NEXORA_SOURCES,
-  NEXORA_TIMELINE_EVENTS,
-  ORGANIZATIONS,
-} from './data/nexoraData';
+  createMemoryApi,
+} from './services/api/memoryApiFactory';
+import { MockMemoryApi } from './services/api/mockMemoryApi';
 import { Sidebar } from './components/layout/Sidebar';
 import { TopHeader } from './components/layout/TopHeader';
 import { EvidenceModal } from './components/common/EvidenceModal';
@@ -30,46 +33,142 @@ import { InsightsPage } from './pages/InsightsPage';
 import { SourcesPage } from './pages/SourcesPage';
 import { SettingsPage } from './pages/SettingsPage';
 
+const PLACEHOLDER_ORGANIZATION: Organization = {
+  id: 'loading',
+  name: 'Institutional Memory Workspace',
+  subtitle: 'Connecting to data provider',
+  isDemo: false,
+  region: 'Loading',
+};
+
 export default function App() {
+  const memoryApi = useMemo(() => createMemoryApi(), []);
+
   const [activePage, setActivePage] = useState<NavPage>('overview');
-  const [activeOrg, setActiveOrg] = useState<Organization>(ORGANIZATIONS[0]);
+  const [organizations, setOrganizations] = useState<Organization[]>([]);
+  const [activeOrg, setActiveOrg] = useState<Organization>(PLACEHOLDER_ORGANIZATION);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const [selectedEntityId, setSelectedEntityId] = useState<string | null>('D-014');
+  const [entities, setEntities] = useState<Entity[]>([]);
+  const [relationships, setRelationships] = useState<Relationship[]>([]);
+  const [sources, setSources] = useState<Source[]>([]);
+  const [events, setEvents] = useState<OrganizationalEvent[]>([]);
+  const [insights, setInsights] = useState<MemoryInsight[]>([]);
+  const [conversations, setConversations] = useState<ChatConversation[]>([]);
+  const [activeConversationId, setActiveConversationId] = useState<string>('');
+  const [pendingAskQuestion, setPendingAskQuestion] = useState<string | null>(null);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+
+  const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
 
-  const [sources, setSources] = useState<Source[]>(NEXORA_SOURCES);
-  const [insights, setInsights] = useState<MemoryInsight[]>(NEXORA_INSIGHTS);
-  const [conversations, setConversations] = useState<ChatConversation[]>(
-    INITIAL_CHAT_CONVERSATIONS
-  );
-  const [activeConversationId, setActiveConversationId] = useState<string>(
-    INITIAL_CHAT_CONVERSATIONS[0].id
-  );
-  const [pendingAskQuestion, setPendingAskQuestion] = useState<string | null>(null);
-  const [notifications, setNotifications] = useState<AppNotification[]>(
-    INITIAL_NOTIFICATIONS
-  );
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const [modalEvidence, setModalEvidence] = useState<{
     ref: EvidenceReference | null;
     source?: Source | null;
   }>({ ref: null, source: null });
 
-  const orgEntities = activeOrg.isEmpty ? [] : NEXORA_ENTITIES;
-  const orgRelationships = activeOrg.isEmpty ? [] : NEXORA_RELATIONSHIPS;
-  const orgSources = activeOrg.isEmpty ? [] : sources;
-  const orgEvents = activeOrg.isEmpty ? [] : NEXORA_TIMELINE_EVENTS;
-  const orgInsights = activeOrg.isEmpty ? [] : insights;
+  const loadWorkspace = useCallback(
+    async (organizationId?: string, preserveSelection = false) => {
+      setIsLoading(true);
+      setLoadError(null);
+      setActionError(null);
+
+      try {
+        const overview = await memoryApi.getOverview(organizationId);
+        setOrganizations(overview.organizations);
+        setActiveOrg(overview.organization);
+        setEntities(overview.entities);
+        setRelationships(overview.relationships);
+        setSources(overview.sources);
+        setEvents(overview.events);
+        setInsights(overview.insights);
+        setConversations(overview.conversations);
+        setNotifications(overview.notifications);
+        setActiveConversationId((prev) =>
+          overview.conversations.some((c) => c.id === prev)
+            ? prev
+            : overview.conversations[0]?.id ?? ''
+        );
+
+        if (!preserveSelection) {
+          if (overview.organization.isEmpty || overview.entities.length === 0) {
+            setSelectedEntityId(null);
+          } else {
+            const defaultEntity =
+              overview.entities.find((e) => e.id === 'D-014')?.id ??
+              overview.entities[0]?.id ??
+              null;
+            setSelectedEntityId(defaultEntity);
+          }
+          setSelectedEdgeId(null);
+        }
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Unable to load organizational memory workspace.';
+        setLoadError(message);
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [memoryApi]
+  );
+
+  useEffect(() => {
+    void loadWorkspace();
+    return () => {
+      if (memoryApi instanceof MockMemoryApi) {
+        memoryApi.dispose();
+      }
+    };
+  }, [loadWorkspace, memoryApi]);
+
+  // Poll source statuses while any ingested document is pending or processing
+  const hasActiveIngestion = useMemo(
+    () => sources.some((s) => s.status === 'pending' || s.status === 'processing'),
+    [sources]
+  );
+
+  useEffect(() => {
+    if (!hasActiveIngestion || activeOrg.id === 'loading') return;
+
+    let cancelled = false;
+    const intervalId = window.setInterval(() => {
+      void memoryApi
+        .getSources(activeOrg.id)
+        .then((latestSources) => {
+          if (!cancelled) {
+            setSources(latestSources);
+          }
+        })
+        .catch((err) => {
+          if (!cancelled) {
+            setActionError(
+              err instanceof Error ? err.message : 'Failed to refresh source status.'
+            );
+          }
+        });
+    }, 750);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+    };
+  }, [hasActiveIngestion, activeOrg.id, memoryApi]);
 
   const openInsightCount = useMemo(
-    () => orgInsights.filter((i) => i.status === 'open').length,
-    [orgInsights]
+    () => insights.filter((i) => i.status === 'open').length,
+    [insights]
   );
 
   const selectedEntity = useMemo(
-    () => orgEntities.find((e) => e.id === selectedEntityId) ?? null,
-    [orgEntities, selectedEntityId]
+    () => entities.find((e) => e.id === selectedEntityId) ?? null,
+    [entities, selectedEntityId]
   );
 
   const breadcrumbDetail = useMemo(() => {
@@ -83,9 +182,19 @@ export default function App() {
     return null;
   }, [activePage, selectedEntity, conversations, activeConversationId]);
 
+  const handleSelectOrg = async (org: Organization) => {
+    if (org.id === activeOrg.id) return;
+    await loadWorkspace(org.id);
+  };
+
   const handleInspectEntityInGraph = (entityId: string) => {
-    if (activeOrg.isEmpty) {
-      setActiveOrg(ORGANIZATIONS[0]);
+    if (activeOrg.isEmpty && organizations[0] && !organizations[0].isEmpty) {
+      void loadWorkspace(organizations[0].id, true).then(() => {
+        setSelectedEntityId(entityId);
+        setSelectedEdgeId(null);
+        setActivePage('graph');
+      });
+      return;
     }
     setSelectedEntityId(entityId);
     setSelectedEdgeId(null);
@@ -100,56 +209,72 @@ export default function App() {
 
   const handleOpenAskWithQuestion = (question: string) => {
     setActivePage('ask');
-    setActiveConversationId(conversations[0]?.id ?? 'conv-1042');
-    const firstMsg = conversations[0]?.messages[0]?.content;
-    if (firstMsg?.toLowerCase() !== question.toLowerCase()) {
-      setPendingAskQuestion(question);
+    const targetConv = conversations[0];
+    if (targetConv) {
+      setActiveConversationId(targetConv.id);
+      const firstMsg = targetConv.messages[0]?.content;
+      if (firstMsg?.toLowerCase() !== question.toLowerCase()) {
+        setPendingAskQuestion(question);
+      }
+      return;
+    }
+    setPendingAskQuestion(question);
+  };
+
+  const handleToggleInsightReviewed = async (insightId: string) => {
+    const target = insights.find((ins) => ins.id === insightId);
+    if (!target) return;
+
+    const nextStatus = target.status === 'reviewed' ? 'open' : 'reviewed';
+    setActionError(null);
+
+    try {
+      const updated = await memoryApi.updateInsightStatus(insightId, {
+        status: nextStatus,
+        reviewedBy: nextStatus === 'reviewed' ? 'Alex Morgan' : undefined,
+      });
+      setInsights((prev) =>
+        prev.map((ins) => (ins.id === insightId ? updated : ins))
+      );
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Unable to update insight status.'
+      );
     }
   };
 
-  const handleToggleInsightReviewed = (insightId: string) => {
-    setInsights((prev) =>
-      prev.map((ins) => {
-        if (ins.id !== insightId) return ins;
-        if (ins.status === 'reviewed') {
-          return {
-            ...ins,
-            status: 'open',
-            reviewedBy: undefined,
-            reviewedAt: undefined,
-          };
-        }
-        return {
-          ...ins,
-          status: 'reviewed',
-          reviewedBy: 'Alex Morgan',
-          reviewedAt: 'Just now',
-        };
-      })
-    );
+  const handleUploadSource = async (input: UploadSourceInput): Promise<Source> => {
+    setActionError(null);
+    const created = await memoryApi.uploadSource({
+      ...input,
+      organizationId: input.organizationId ?? activeOrg.id,
+    });
+    setSources((prev) => [created, ...prev]);
+    return created;
   };
 
-  const handleAddSource = (newSource: Source) => {
-    setSources((prev) => [newSource, ...prev]);
-  };
-
-  const handleUpdateSourceStatus = (
-    sourceId: string,
-    status: SourceStatus,
-    summary?: string
-  ) => {
+  const handleRetrySource = async (sourceId: string): Promise<Source> => {
+    setActionError(null);
+    if (!memoryApi.reprocessSource) {
+      throw new Error(
+        'Source reprocessing endpoint is not configured in HTTP API mode.'
+      );
+    }
+    const updated = await memoryApi.reprocessSource(sourceId);
     setSources((prev) =>
-      prev.map((s) =>
-        s.id === sourceId
-          ? {
-              ...s,
-              status,
-              extractionSummary: summary ?? s.extractionSummary,
-              errorMessage: status === 'completed' ? undefined : s.errorMessage,
-            }
-          : s
-      )
+      prev.map((s) => (s.id === sourceId ? updated : s))
     );
+    return updated;
+  };
+
+  const handleAskMemory = async (
+    request: AskMemoryRequest
+  ): Promise<AskMemoryResponse> => {
+    setActionError(null);
+    return memoryApi.askMemory({
+      ...request,
+      organizationId: request.organizationId ?? activeOrg.id,
+    });
   };
 
   const handleSelectNotification = (notif: AppNotification) => {
@@ -163,15 +288,11 @@ export default function App() {
     }
   };
 
-  const handleResetDemoState = () => {
-    setActiveOrg(ORGANIZATIONS[0]);
-    setSources(NEXORA_SOURCES);
-    setInsights(NEXORA_INSIGHTS);
-    setConversations(INITIAL_CHAT_CONVERSATIONS);
-    setActiveConversationId(INITIAL_CHAT_CONVERSATIONS[0].id);
-    setNotifications(INITIAL_NOTIFICATIONS);
-    setSelectedEntityId('D-014');
-    setSelectedEdgeId(null);
+  const handleResetDemoState = async () => {
+    if (memoryApi.resetDemoState) {
+      await memoryApi.resetDemoState();
+    }
+    await loadWorkspace(organizations[0]?.id);
   };
 
   return (
@@ -179,16 +300,10 @@ export default function App() {
       <Sidebar
         activePage={activePage}
         onNavigate={setActivePage}
-        organizations={ORGANIZATIONS}
+        organizations={organizations.length > 0 ? organizations : [activeOrg]}
         activeOrg={activeOrg}
         onSelectOrg={(org) => {
-          setActiveOrg(org);
-          if (org.isEmpty) {
-            setSelectedEntityId(null);
-            setSelectedEdgeId(null);
-          } else {
-            setSelectedEntityId('D-014');
-          }
+          void handleSelectOrg(org);
         }}
         openInsightCount={openInsightCount}
         mobileOpen={mobileMenuOpen}
@@ -200,7 +315,7 @@ export default function App() {
           activePage={activePage}
           breadcrumbDetail={breadcrumbDetail}
           activeOrg={activeOrg}
-          entities={orgEntities}
+          entities={entities}
           notifications={notifications}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
           onSelectEntityFromSearch={handleInspectEntityInGraph}
@@ -210,84 +325,148 @@ export default function App() {
           }
         />
 
+        {actionError && (
+          <div
+            role="alert"
+            className="px-4 lg:px-6 py-2.5 bg-[#E55B64]/12 border-b border-[#E55B64]/35 flex items-center justify-between gap-3 text-[12.5px] text-[#F28289] shrink-0"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span className="truncate">{actionError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActionError(null)}
+              className="text-[12px] text-[#E7ECF4] hover:underline shrink-0"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
         <main className="flex-1 min-h-0 overflow-y-auto bg-[#0D1117]">
-          {activePage === 'overview' && (
-            <OverviewPage
-              activeOrg={activeOrg}
-              entities={orgEntities}
-              relationships={orgRelationships}
-              sources={orgSources}
-              events={orgEvents}
-              insights={orgInsights}
-              onNavigate={setActivePage}
-              onInspectEntityInGraph={handleInspectEntityInGraph}
-              onOpenAskWithQuestion={handleOpenAskWithQuestion}
-            />
-          )}
+          {isLoading ? (
+            <div className="p-6 lg:p-8 max-w-4xl mx-auto">
+              <div className="rounded-xl bg-[#121821] border border-[#273244] p-8 space-y-4">
+                <div className="text-[13px] font-medium text-[#89ABFF]">
+                  Loading organizational memory workspace…
+                </div>
+                <div className="h-4 w-2/3 rounded bg-[#171E29]" />
+                <div className="h-4 w-1/2 rounded bg-[#171E29]" />
+              </div>
+            </div>
+          ) : loadError ? (
+            <div className="p-6 lg:p-8 max-w-2xl mx-auto">
+              <div
+                role="alert"
+                className="rounded-xl bg-[#121821] border border-[#E55B64]/40 p-8 space-y-4"
+              >
+                <div className="flex items-center gap-2.5 text-[#F28289]">
+                  <AlertTriangle className="w-5 h-5 shrink-0" />
+                  <h2 className="text-[17px] font-semibold text-[#E7ECF4]">
+                    Unable to load workspace data
+                  </h2>
+                </div>
+                <p className="text-[13.5px] text-[#B9C4D6] leading-relaxed">
+                  {loadError}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void loadWorkspace(activeOrg.id === 'loading' ? undefined : activeOrg.id)}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#648DFF] hover:bg-[#547DF0] text-[13px] font-medium text-white transition-colors"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  Retry Connection
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              {activePage === 'overview' && (
+                <OverviewPage
+                  activeOrg={activeOrg}
+                  entities={entities}
+                  relationships={relationships}
+                  sources={sources}
+                  events={events}
+                  insights={insights}
+                  onNavigate={setActivePage}
+                  onInspectEntityInGraph={handleInspectEntityInGraph}
+                  onOpenAskWithQuestion={handleOpenAskWithQuestion}
+                />
+              )}
 
-          {activePage === 'graph' && (
-            <KnowledgeGraphPage
-              entities={orgEntities}
-              relationships={orgRelationships}
-              selectedEntityId={selectedEntityId}
-              selectedEdgeId={selectedEdgeId}
-              onSelectEntity={setSelectedEntityId}
-              onSelectEdge={setSelectedEdgeId}
-              onOpenEvidence={(ref) => handleOpenEvidence(ref)}
-            />
-          )}
+              {activePage === 'graph' && (
+                <KnowledgeGraphPage
+                  entities={entities}
+                  relationships={relationships}
+                  selectedEntityId={selectedEntityId}
+                  selectedEdgeId={selectedEdgeId}
+                  onSelectEntity={setSelectedEntityId}
+                  onSelectEdge={setSelectedEdgeId}
+                  onOpenEvidence={(ref) => handleOpenEvidence(ref)}
+                />
+              )}
 
-          {activePage === 'ask' && (
-            <AskMemoryPage
-              activeOrg={activeOrg}
-              entities={orgEntities}
-              relationships={orgRelationships}
-              conversations={conversations}
-              activeConversationId={activeConversationId}
-              pendingQuestion={pendingAskQuestion}
-              onClearPendingQuestion={() => setPendingAskQuestion(null)}
-              onSelectConversation={setActiveConversationId}
-              onUpdateConversations={setConversations}
-              onInspectEntityInGraph={handleInspectEntityInGraph}
-              onOpenEvidence={(ref) => handleOpenEvidence(ref)}
-              onNavigate={setActivePage}
-            />
-          )}
+              {activePage === 'ask' && (
+                <AskMemoryPage
+                  activeOrg={activeOrg}
+                  entities={entities}
+                  relationships={relationships}
+                  conversations={conversations}
+                  activeConversationId={activeConversationId}
+                  pendingQuestion={pendingAskQuestion}
+                  onClearPendingQuestion={() => setPendingAskQuestion(null)}
+                  onSelectConversation={setActiveConversationId}
+                  onUpdateConversations={setConversations}
+                  onAskMemory={handleAskMemory}
+                  onInspectEntityInGraph={handleInspectEntityInGraph}
+                  onOpenEvidence={(ref) => handleOpenEvidence(ref)}
+                  onNavigate={setActivePage}
+                />
+              )}
 
-          {activePage === 'timeline' && (
-            <TimelinePage
-              events={orgEvents}
-              entities={orgEntities}
-              sources={orgSources}
-              onInspectEntityInGraph={handleInspectEntityInGraph}
-              onOpenEvidence={handleOpenEvidence}
-            />
-          )}
+              {activePage === 'timeline' && (
+                <TimelinePage
+                  events={events}
+                  entities={entities}
+                  sources={sources}
+                  onInspectEntityInGraph={handleInspectEntityInGraph}
+                  onOpenEvidence={handleOpenEvidence}
+                />
+              )}
 
-          {activePage === 'insights' && (
-            <InsightsPage
-              insights={orgInsights}
-              sources={orgSources}
-              onToggleReviewed={handleToggleInsightReviewed}
-              onInspectEntityInGraph={handleInspectEntityInGraph}
-              onOpenEvidence={handleOpenEvidence}
-            />
-          )}
+              {activePage === 'insights' && (
+                <InsightsPage
+                  insights={insights}
+                  sources={sources}
+                  onToggleReviewed={(id) => {
+                    void handleToggleInsightReviewed(id);
+                  }}
+                  onInspectEntityInGraph={handleInspectEntityInGraph}
+                  onOpenEvidence={handleOpenEvidence}
+                />
+              )}
 
-          {activePage === 'sources' && (
-            <SourcesPage
-              sources={orgSources}
-              onAddSource={handleAddSource}
-              onUpdateSourceStatus={handleUpdateSourceStatus}
-              onInspectEntityInGraph={handleInspectEntityInGraph}
-            />
-          )}
+              {activePage === 'sources' && (
+                <SourcesPage
+                  activeOrg={activeOrg}
+                  sources={sources}
+                  onUploadSource={handleUploadSource}
+                  onRetrySource={handleRetrySource}
+                  onInspectEntityInGraph={handleInspectEntityInGraph}
+                />
+              )}
 
-          {activePage === 'settings' && (
-            <SettingsPage
-              activeOrg={activeOrg}
-              onResetDemoState={handleResetDemoState}
-            />
+              {activePage === 'settings' && (
+                <SettingsPage
+                  activeOrg={activeOrg}
+                  onResetDemoState={() => {
+                    void handleResetDemoState();
+                  }}
+                />
+              )}
+            </>
           )}
         </main>
       </div>
