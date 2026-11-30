@@ -65,6 +65,15 @@ export function KnowledgeGraphPage({
     [entities, relationships, filters]
   );
 
+  // Exclude filtered-out peers from the inspector while preserving inspection of the currently selected entity
+  const inspectorEntities = useMemo(() => {
+    if (!selectedEntityId || filtered.entities.some((e) => e.id === selectedEntityId)) {
+      return filtered.entities;
+    }
+    const selected = entities.find((e) => e.id === selectedEntityId);
+    return selected ? [selected, ...filtered.entities] : filtered.entities;
+  }, [entities, filtered.entities, selectedEntityId]);
+
   const activeFilterCount =
     filters.entityTypes.length +
     filters.departments.length +
@@ -343,7 +352,7 @@ export function KnowledgeGraphPage({
             Relationship Type
           </div>
           <div className="space-y-1">
-            {ALL_RELATIONSHIP_TYPES.slice(0, 8).map((rel) => {
+            {ALL_RELATIONSHIP_TYPES.map((rel) => {
               const active = filters.relationshipTypes.includes(rel);
               return (
                 <button
@@ -451,8 +460,8 @@ export function KnowledgeGraphPage({
       {/* Right Inspector Panel (Desktop Docked) */}
       <div className="hidden md:block w-[336px] shrink-0 h-full">
         <EntityInspector
-          entities={entities}
-          relationships={relationships}
+          entities={inspectorEntities}
+          relationships={filtered.relationships}
           selectedEntityId={selectedEntityId}
           selectedEdgeId={selectedEdgeId}
           isLocalMode={filters.mode === 'local'}
@@ -470,8 +479,8 @@ export function KnowledgeGraphPage({
       {(selectedEntityId || selectedEdgeId) && (
         <div className="md:hidden fixed inset-x-0 bottom-0 z-30 h-[55vh] border-t border-[#273244] shadow-2xl">
           <EntityInspector
-            entities={entities}
-            relationships={relationships}
+            entities={inspectorEntities}
+            relationships={filtered.relationships}
             selectedEntityId={selectedEntityId}
             selectedEdgeId={selectedEdgeId}
             isLocalMode={filters.mode === 'local'}

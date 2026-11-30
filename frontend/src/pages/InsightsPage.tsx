@@ -23,6 +23,12 @@ interface InsightsPageProps {
   onOpenEvidence: (ref: EvidenceReference, source?: Source) => void;
 }
 
+function extractPageNumber(pageRef?: string): number | undefined {
+  if (!pageRef) return undefined;
+  const match = pageRef.match(/\bpage\s+(\d+)\b/i);
+  return match ? Number(match[1]) : undefined;
+}
+
 export function InsightsPage({
   insights,
   sources,
@@ -262,10 +268,13 @@ export function InsightsPage({
                         onOpenEvidence(
                           {
                             id: `ev-${insight.id}`,
-                            sourceId: primaryEvidenceSource?.id ?? 'SRC-002',
+                            sourceId:
+                              primaryEvidenceSource?.id ??
+                              insight.supportingSourceIds[0] ??
+                              '',
                             documentCode: insight.newEvidence.sourceCode,
                             documentTitle: insight.newEvidence.sourceTitle,
-                            pageNumber: insight.id === 'INS-001' ? 6 : 2,
+                            pageNumber: extractPageNumber(insight.newEvidence.pageRef),
                             section: insight.newEvidence.pageRef,
                             excerpt:
                               primaryEvidenceSource?.rawExcerpt ??

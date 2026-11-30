@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -16,13 +16,16 @@ import {
   Source,
   SourceStatus,
 } from '../types/memory';
-import { buildMockUploadedSource } from '../services/memoryService';
+import { buildMockUploadedSource } from '../services/mockMemoryService';
 import {
   ALL_DEPARTMENTS,
   ENTITY_TYPE_LABELS,
   getEntityPalette,
   RELATIONSHIP_TYPE_LABELS,
 } from '../utils/semantics';
+
+const MAX_FILE_SIZE_MB = 25;
+const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
 
 interface SourcesPageProps {
   sources: Source[];
@@ -90,6 +93,24 @@ export function SourcesPage({
   const [isDragging, setIsDragging] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const timeoutsRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    return () => {
+      for (const timerId of timeoutsRef.current) {
+        window.clearTimeout(timerId);
+      }
+      timeoutsRef.current = [];
+    };
+  }, []);
+
+  const scheduleTimeout = (callback: () => void, delayMs: number) => {
+    const timerId = window.setTimeout(() => {
+      timeoutsRef.current = timeoutsRef.current.filter((id) => id !== timerId);
+      callback();
+    }, delayMs);
+    timeoutsRef.current.push(timerId);
+  };
 
   const visibleSources = useMemo(() => {
     if (statusFilter === 'all') return sources;
@@ -99,7 +120,7 @@ export function SourcesPage({
   const selectedSource =
     sources.find((s) => s.id === selectedSourceId) ?? visibleSources[0] ?? null;
 
-  const triggerSimulatedIngestion = (filename: string, sizeKb: number) => {
+  const triggerSimulatedIngestion = (filename: string, sizeBytes: number) => {
     const ext = filename.split('.').pop()?.toLowerCase() ?? '';
     if (!['pdf', 'docx', 'txt', 'csv'].includes(ext)) {
       setUploadError(
@@ -108,25 +129,33 @@ export function SourcesPage({
       return;
     }
 
+    if (sizeBytes > MAX_FILE_SIZE_BYTES) {
+      setUploadError(
+        `File "${filename}" exceeds the ${MAX_FILE_SIZE_MB} MB upload limit.`
+      );
+      return;
+    }
+
     setUploadError(null);
+    const sizeKb = Math.max(12, sizeBytes / 1024);
     const newSource = buildMockUploadedSource(filename, sizeKb, uploadDept);
     onAddSource(newSource);
     setSelectedSourceId(newSource.id);
     setStatusFilter('all');
 
-    window.setTimeout(() => {
+    scheduleTimeout(() => {
       onUpdateSourceStatus(
         newSource.id,
         'processing',
-        'Simulated preview: extracting entities & proposed graph edges'
+        'Simulated demonstration ingestion: previewing sample entities & graph edges'
       );
     }, 650);
 
-    window.setTimeout(() => {
+    scheduleTimeout(() => {
       onUpdateSourceStatus(
         newSource.id,
         'completed',
-        `${newSource.extractedEntities.length} entities previewed · ${newSource.proposedRelationships.length} proposed relationships`
+        `Simulated preview: ${newSource.extractedEntities.length} sample entities · ${newSource.proposedRelationships.length} proposed relationships`
       );
     }, 1750);
   };
@@ -134,22 +163,22 @@ export function SourcesPage({
   const handleFileList = (files: FileList | null) => {
     if (!files || files.length === 0) return;
     const file = files[0];
-    triggerSimulatedIngestion(file.name, Math.max(12, file.size / 1024));
+    triggerSimulatedIngestion(file.name, file.size);
   };
 
   const handleRunPendingOrRetry = (source: Source) => {
     onUpdateSourceStatus(
       source.id,
       'processing',
-      'Running simulated extraction pass…'
+      'Running simulated demonstration ingestion…'
     );
-    window.setTimeout(() => {
+    scheduleTimeout(() => {
       onUpdateSourceStatus(
         source.id,
         'completed',
         source.extractedEntities.length > 0
-          ? `${source.extractedEntities.length} entities linked · extraction completed`
-          : 'Document text recovered · ready for entity mapping'
+          ? `Simulated preview: ${source.extractedEntities.length} entities linked`
+          : 'Simulated preview completed — ready for future backend extraction'
       );
     }, 1100);
   };
@@ -162,7 +191,7 @@ export function SourcesPage({
             Knowledge Sources & Ingestion
           </h2>
           <p className="text-[13.5px] text-[#8995A8] mt-1">
-            Ingest organizational documents to preview extracted entities and proposed graph relationships. Local demonstration ingestion is active.
+            Simulated demonstration ingestion — previews sample extracted entities and proposed relationships without uploading or parsing file contents.
           </p>
         </div>
         <div className="flex items-center gap-3 text-[12px] text-[#8995A8] font-mono tabular-nums">
@@ -206,13 +235,13 @@ export function SourcesPage({
             </div>
             <div>
               <h3 className="text-[15px] font-semibold text-[#E7ECF4]">
-                Drop organizational records here to queue extraction
+                Drop organizational records here for simulated ingestion preview
               </h3>
               <p className="text-[13px] text-[#8995A8] mt-1">
                 Supported formats: <span className="font-mono text-[#D3DCE8]">PDF</span> ·{' '}
                 <span className="font-mono text-[#D3DCE8]">DOCX</span> ·{' '}
                 <span className="font-mono text-[#D3DCE8]">TXT</span> ·{' '}
-                <span className="font-mono text-[#D3DCE8]">CSV</span>
+                <span className="font-mono text-[#D3DCE8]">CSV</span> (max {MAX_FILE_SIZE_MB} MB · simulated demo only)
               </p>
             </div>
           </div>
@@ -256,7 +285,7 @@ export function SourcesPage({
             <button
               type="button"
               onClick={() =>
-                triggerSimulatedIngestion('SupplierB_Backup_Quote_1042.pdf', 286)
+                triggerSimulatedIngestion('SupplierB_Backup_Quote_1042.pdf', 286 * 1024)
               }
               className="px-4 py-2 rounded-lg bg-[#648DFF] hover:bg-[#547DF0] text-[12.5px] font-medium text-white transition-colors whitespace-nowrap"
             >

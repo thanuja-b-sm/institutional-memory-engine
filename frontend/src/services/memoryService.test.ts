@@ -6,14 +6,16 @@ import {
   NEXORA_TIMELINE_EVENTS,
 } from '../data/nexoraData';
 import {
-  buildMockUploadedSource,
   filterGraphData,
   filterTimelineEvents,
-  generateAskMemoryResponse,
   getEntityContext,
   getLocalNeighborhood,
   searchEntities,
 } from './memoryService';
+import {
+  buildMockUploadedSource,
+  generateAskMemoryResponse,
+} from './mockMemoryService';
 
 test('Nexora dataset contains 25-35 internally consistent nodes and valid relationships', () => {
   assert.ok(NEXORA_ENTITIES.length >= 25 && NEXORA_ENTITIES.length <= 35);

@@ -86,6 +86,10 @@ export function OverviewPage({
   const completedSources = sources.filter((s) => s.status === 'completed').length;
   const openInsights = insights.filter((i) => i.status === 'open');
   const primaryInsight = insights[0];
+  const primaryDecision = primaryInsight
+    ? entities.find((e) => e.id === primaryInsight.relatedDecisionId)
+    : undefined;
+  const departmentCount = new Set(entities.map((e) => e.department)).size;
   const recentDecisions = entities.filter((e) => e.type === 'decision');
   const recentEvents = events.slice(0, 4);
 
@@ -141,7 +145,7 @@ export function OverviewPage({
             {entities.length}
           </div>
           <div className="text-[12px] text-[#8995A8] mt-1">
-            Across 6 departments
+            Across {departmentCount} {departmentCount === 1 ? 'department' : 'departments'}
           </div>
         </div>
         <div className="rounded-xl bg-[#121821] border border-[#273244] p-4">
@@ -150,7 +154,7 @@ export function OverviewPage({
             {verifiedRelCount}
           </div>
           <div className="text-[12px] text-[#4CD6BA] mt-1">
-            Evidence-anchored edges
+            Curated demonstration links
           </div>
         </div>
         <div className="rounded-xl bg-[#121821] border border-[#273244] p-4">
@@ -268,7 +272,7 @@ export function OverviewPage({
                 onClick={() => onInspectEntityInGraph(primaryInsight.relatedDecisionId)}
                 className="text-[12.5px] font-medium text-[#B3A1F8] hover:text-[#C8BCFA] transition-colors whitespace-nowrap"
               >
-                Inspect Decision D-014
+                Inspect {primaryDecision ? primaryDecision.name : primaryInsight.relatedDecisionId}
               </button>
               <button
                 type="button"

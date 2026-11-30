@@ -12,7 +12,9 @@ import {
   Department,
   Entity,
   EventCategory,
+  EvidenceReference,
   OrganizationalEvent,
+  Source,
 } from '../types/memory';
 import { filterTimelineEvents } from '../services/memoryService';
 import { ALL_DEPARTMENTS, getEntityPalette } from '../utils/semantics';
@@ -20,7 +22,9 @@ import { ALL_DEPARTMENTS, getEntityPalette } from '../utils/semantics';
 interface TimelinePageProps {
   events: OrganizationalEvent[];
   entities: Entity[];
+  sources: Source[];
   onInspectEntityInGraph: (entityId: string) => void;
+  onOpenEvidence: (ref: EvidenceReference, explicitSource?: Source) => void;
 }
 
 const CATEGORY_OPTIONS: Array<{ id: EventCategory | 'all'; label: string }> = [
@@ -52,7 +56,9 @@ function getCategoryStyle(category: EventCategory): {
 export function TimelinePage({
   events,
   entities,
+  sources,
   onInspectEntityInGraph,
+  onOpenEvidence,
 }: TimelinePageProps) {
   const [category, setCategory] = useState<EventCategory | 'all'>('all');
   const [department, setDepartment] = useState<Department | 'all'>('all');
@@ -63,8 +69,16 @@ export function TimelinePage({
     [entities]
   );
 
+  const sourceByCode = useMemo(
+    () => new Map(sources.map((s) => [s.code, s])),
+    [sources]
+  );
+
   const visibleEvents = useMemo(
-    () => filterTimelineEvents(events, category, department, searchQuery),
+    () =>
+      [...filterTimelineEvents(events, category, department, searchQuery)].sort(
+        (a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp)
+      ),
     [events, category, department, searchQuery]
   );
 
@@ -281,15 +295,46 @@ export function TimelinePage({
                   </button>
                 </div>
 
-                {evt.evidenceCode && (
-                  <div className="mt-3 pt-3 border-t border-[#273244]/70 flex items-center gap-1.5 text-[11.5px] text-[#8995A8]">
-                    <FileText className="w-3.5 h-3.5 text-[#4CD6BA]" />
-                    <span>Primary source record:</span>
-                    <span className="font-mono text-[#4CD6BA]">
-                      {evt.evidenceCode}
-                    </span>
-                  </div>
-                )}
+                {evt.evidenceCode && (() => {
+                  const matchedSource = sourceByCode.get(evt.evidenceCode);
+                  if (!matchedSource) {
+                    return (
+                      <div className="mt-3 pt-3 border-t border-[#273244]/70 flex items-center gap-1.5 text-[11.5px] text-[#8995A8]">
+                        <FileText className="w-3.5 h-3.5 text-[#4CD6BA]" />
+                        <span>Primary source record:</span>
+                        <span className="font-mono text-[#4CD6BA]">
+                          {evt.evidenceCode}
+                        </span>
+                      </div>
+                    );
+                  }
+                  return (
+                    <div className="mt-3 pt-3 border-t border-[#273244]/70 flex items-center gap-1.5 text-[11.5px] text-[#8995A8]">
+                      <FileText className="w-3.5 h-3.5 text-[#4CD6BA]" />
+                      <span>Primary source record:</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenEvidence(
+                            {
+                              id: `ev-${evt.id}`,
+                              sourceId: matchedSource.id,
+                              documentCode: matchedSource.code,
+                              documentTitle: matchedSource.title,
+                              excerpt: matchedSource.rawExcerpt,
+                              capturedAt: matchedSource.uploadedAt,
+                            },
+                            matchedSource
+                          )
+                        }
+                        className="font-mono text-[#4CD6BA] hover:underline inline-flex items-center gap-1"
+                      >
+                        <span>{evt.evidenceCode}</span>
+                        <ArrowUpRight className="w-3 h-3" />
+                      </button>
+                    </div>
+                  );
+                })()}
               </article>
             );
           })}

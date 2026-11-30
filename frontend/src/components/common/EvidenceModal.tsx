@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { FileText, X, ArrowUpRight } from 'lucide-react';
 import { EvidenceReference, Source } from '../../types/memory';
 
@@ -15,6 +15,17 @@ export function EvidenceModal({
   onClose,
   onNavigateToEntity,
 }: EvidenceModalProps) {
+  useEffect(() => {
+    if (!evidence && !source) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [evidence, source, onClose]);
+
   if (!evidence && !source) return null;
 
   const title = evidence?.documentTitle ?? source?.title ?? 'Source Evidence';

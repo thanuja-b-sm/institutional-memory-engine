@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowUpRight,
   FileText,
@@ -11,13 +11,16 @@ import {
   ChatConversation,
   Entity,
   EvidenceReference,
+  NavPage,
+  Organization,
   Relationship,
 } from '../types/memory';
-import { generateAskMemoryResponse } from '../services/memoryService';
+import { generateAskMemoryResponse } from '../services/mockMemoryService';
 import { getEntityPalette } from '../utils/semantics';
 import { KnowledgeGraphCanvas } from '../components/graph/KnowledgeGraphCanvas';
 
 interface AskMemoryPageProps {
+  activeOrg: Organization;
   entities: Entity[];
   relationships: Relationship[];
   conversations: ChatConversation[];
@@ -28,6 +31,7 @@ interface AskMemoryPageProps {
   onUpdateConversations: (updater: (prev: ChatConversation[]) => ChatConversation[]) => void;
   onInspectEntityInGraph: (entityId: string) => void;
   onOpenEvidence: (ref: EvidenceReference) => void;
+  onNavigate: (page: NavPage) => void;
 }
 
 const EXAMPLE_QUESTIONS = [
@@ -38,6 +42,7 @@ const EXAMPLE_QUESTIONS = [
 ];
 
 export function AskMemoryPage({
+  activeOrg,
   entities,
   relationships,
   conversations,
@@ -48,76 +53,127 @@ export function AskMemoryPage({
   onUpdateConversations,
   onInspectEntityInGraph,
   onOpenEvidence,
+  onNavigate,
 }: AskMemoryPageProps) {
   const [inputValue, setInputValue] = useState('');
   const [isResponding, setIsResponding] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const threadEndRef = useRef<HTMLDivElement>(null);
+  const timeoutsRef = useRef<number[]>([]);
 
   const activeConversation =
     conversations.find((c) => c.id === activeConversationId) ?? conversations[0];
+  const activeConvId = activeConversation?.id;
 
   const entityMap = new Map(entities.map((e) => [e.id, e]));
 
-  const submitQuestion = (rawQuestion: string) => {
-    const trimmed = rawQuestion.trim();
-    if (!trimmed) {
-      setValidationError('Enter a question about organizational records, decisions, or assumptions.');
-      return;
-    }
-    setValidationError(null);
-    setInputValue('');
-    setIsResponding(true);
-
-    const userMsg = {
-      id: `msg-u-${Date.now()}`,
-      role: 'user' as const,
-      timestamp: 'Just now',
-      content: trimmed,
+  useEffect(() => {
+    return () => {
+      for (const timerId of timeoutsRef.current) {
+        window.clearTimeout(timerId);
+      }
+      timeoutsRef.current = [];
     };
+  }, []);
 
-    const targetConvId = activeConversation?.id;
+  const submitQuestion = useCallback(
+    (rawQuestion: string) => {
+      if (activeOrg.isEmpty || entities.length === 0) return;
 
-    onUpdateConversations((prev) =>
-      prev.map((c) =>
-        c.id === targetConvId
-          ? {
-              ...c,
-              title: c.messages.length === 0 ? trimmed : c.title,
-              updatedAt: 'Just now',
-              messages: [...c.messages, userMsg],
-            }
-          : c
-      )
-    );
+      const trimmed = rawQuestion.trim();
+      if (!trimmed) {
+        setValidationError('Enter a question about organizational records, decisions, or assumptions.');
+        return;
+      }
+      setValidationError(null);
+      setInputValue('');
+      setIsResponding(true);
 
-    window.setTimeout(() => {
-      const assistantMsg = generateAskMemoryResponse(trimmed);
+      const userMsg = {
+        id: `msg-u-${Date.now()}`,
+        role: 'user' as const,
+        timestamp: 'Just now',
+        content: trimmed,
+      };
+
       onUpdateConversations((prev) =>
         prev.map((c) =>
-          c.id === targetConvId
+          c.id === activeConvId
             ? {
                 ...c,
+                title: c.messages.length === 0 ? trimmed : c.title,
                 updatedAt: 'Just now',
-                messages: [...c.messages, assistantMsg],
+                messages: [...c.messages, userMsg],
               }
             : c
         )
       );
-      setIsResponding(false);
-    }, 320);
-  };
+
+      const timerId = window.setTimeout(() => {
+        timeoutsRef.current = timeoutsRef.current.filter((id) => id !== timerId);
+        const assistantMsg = generateAskMemoryResponse(trimmed);
+        onUpdateConversations((prev) =>
+          prev.map((c) =>
+            c.id === activeConvId
+              ? {
+                  ...c,
+                  updatedAt: 'Just now',
+                  messages: [...c.messages, assistantMsg],
+                }
+              : c
+          )
+        );
+        setIsResponding(false);
+      }, 320);
+
+      timeoutsRef.current.push(timerId);
+    },
+    [activeConvId, activeOrg.isEmpty, entities.length, onUpdateConversations]
+  );
 
   useEffect(() => {
-    if (pendingQuestion) {
+    if (pendingQuestion && !activeOrg.isEmpty && entities.length > 0) {
       submitQuestion(pendingQuestion);
       onClearPendingQuestion();
     }
-  }, [pendingQuestion]);
+  }, [
+    pendingQuestion,
+    activeOrg.isEmpty,
+    entities.length,
+    submitQuestion,
+    onClearPendingQuestion,
+  ]);
 
   useEffect(() => {
     threadEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [activeConversation?.messages.length, isResponding]);
+
+  if (activeOrg.isEmpty || entities.length === 0) {
+    return (
+      <div className="p-6 lg:p-8 max-w-4xl mx-auto">
+        <div className="rounded-xl bg-[#121821] border border-[#273244] p-10 text-center">
+          <div className="w-12 h-12 rounded-xl bg-[#171E29] border border-[#273244] flex items-center justify-center mx-auto text-[#9A83F5]">
+            <MessageSquareText className="w-6 h-6" />
+          </div>
+          <h2 className="text-[20px] font-semibold text-[#E7ECF4] mt-4">
+            {activeOrg.name} has no indexed memory to query
+          </h2>
+          <p className="text-[14px] text-[#8995A8] mt-2 max-w-md mx-auto leading-relaxed">
+            Ask Memory queries require indexed organizational entities and source records. Ingest documents in Sources or switch to a populated workspace.
+          </p>
+          <div className="mt-6 flex items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => onNavigate('sources')}
+              className="px-4 py-2 rounded-lg bg-[#648DFF] hover:bg-[#547DF0] text-[13px] font-medium text-white transition-colors whitespace-nowrap"
+            >
+              Go to Sources
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const handleNewConversation = () => {
     const newId = `conv-${Date.now()}`;

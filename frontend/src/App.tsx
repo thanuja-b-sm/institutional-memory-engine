@@ -239,6 +239,7 @@ export default function App() {
 
           {activePage === 'ask' && (
             <AskMemoryPage
+              activeOrg={activeOrg}
               entities={orgEntities}
               relationships={orgRelationships}
               conversations={conversations}
@@ -249,6 +250,7 @@ export default function App() {
               onUpdateConversations={setConversations}
               onInspectEntityInGraph={handleInspectEntityInGraph}
               onOpenEvidence={(ref) => handleOpenEvidence(ref)}
+              onNavigate={setActivePage}
             />
           )}
 
@@ -256,7 +258,9 @@ export default function App() {
             <TimelinePage
               events={orgEvents}
               entities={orgEntities}
+              sources={orgSources}
               onInspectEntityInGraph={handleInspectEntityInGraph}
+              onOpenEvidence={handleOpenEvidence}
             />
           )}
 

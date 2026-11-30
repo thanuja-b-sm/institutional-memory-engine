@@ -20,7 +20,9 @@ export function SettingsPage({
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    setSavedNotice('Workspace preferences saved locally for this session.');
+    setSavedNotice(
+      'Preview preferences updated in temporary view state (not persisted across navigation or reload).'
+    );
     window.setTimeout(() => setSavedNotice(null), 2800);
   };
 
@@ -61,7 +63,7 @@ export function SettingsPage({
           <div className="p-3.5 rounded-lg bg-[#171E29] border border-[#273244]">
             <div className="text-[11.5px] text-[#8995A8]">Service Adapter</div>
             <div className="font-mono text-[12px] text-[#89ABFF] mt-1">
-              mockMemoryService (FastAPI-ready)
+              mockMemoryService (Local demonstration)
             </div>
           </div>
         </div>
@@ -71,9 +73,14 @@ export function SettingsPage({
         onSubmit={handleSave}
         className="rounded-xl bg-[#121821] border border-[#273244] p-6 space-y-6"
       >
-        <h3 className="text-[15.5px] font-semibold text-[#E7ECF4]">
-          Graph & Intelligence Preferences
-        </h3>
+        <div>
+          <h3 className="text-[15.5px] font-semibold text-[#E7ECF4]">
+            Graph & Intelligence Preferences
+          </h3>
+          <p className="text-[12px] text-[#8995A8] mt-1">
+            Temporary view-state controls for demonstration preview; preference changes are not persisted.
+          </p>
+        </div>
 
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#273244]">
