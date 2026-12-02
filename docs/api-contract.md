@@ -1,8 +1,11 @@
 # API Contract
 
-- **Base URL (Local Development):** `http://localhost:8000/api/v1`
-- **Interactive Swagger UI:** `http://localhost:8000/docs`
-- **Frontend Proxy Path:** Vite dev server (`http://localhost:5173`) proxies `/api` requests to `http://127.0.0.1:8000`.
+- **Base URL (Local Development):** `http://127.0.0.1:8000/api/v1` (relative `/api/v1` from the frontend)
+- **Interactive Swagger UI:** `http://127.0.0.1:8000/docs` (disabled alongside `/redoc` and `/openapi.json` when `APP_ENV=production`)
+- **Frontend Proxy Path:** Vite dev server (`http://127.0.0.1:5173`) proxies `/api` requests to `http://127.0.0.1:8000`.
+- **JSON & Query Parameter Convention:** All `/api/v1` Pydantic response models inherit `CamelModel` (`backend/app/schemas/base.py`), using `alias_generator=to_camel` and `populate_by_name=True` to match frontend TypeScript interfaces in `frontend/src/types/memory.ts`. *(Legacy `/api/v1/health` preserves `api_prefix` for backward compatibility.)* Query parameters standardize on camelCase names (for example `organizationId`, `fileType`, `eventType`, `startDate`, `endDate`), while backend endpoints also accept snake_case aliases (`organization_id`, `file_type`, `start_date`, `end_date`) for compatibility.
+- **Timestamp Serialization:** Timestamp fields such as `Source.uploadedAt` and `OrganizationalEvent.timestamp` are serialized as UTC ISO-8601 strings (for example `2026-11-30T09:15:00Z`).
+- **Unsupported Actions:** Operations deferred to Phase 5 return HTTP `501 Not Implemented` (`POST /api/v1/sources/upload`, `POST /api/v1/memory/ask`), and frontend `MemoryApi.capabilities` hides unsupported controls (`reprocessSource`, `askMemory`, `uploadSource`).
 
 ---
 
@@ -24,29 +27,99 @@ Verifies FastAPI application liveness without requiring a PostgreSQL connection 
 }
 ```
 
-### `GET /`
+### `GET /api/v1/health/ready`
 
-Returns basic service metadata and endpoint pointers.
+Verifies live PostgreSQL database connectivity (`SELECT 1`) without exposing credentials.
 
 **Response (`200 OK`):**
 
 ```json
 {
-  "service": "Institutional Memory Engine API",
-  "version": "0.1.0",
-  "api_prefix": "/api/v1",
-  "health": "/api/v1/health",
-  "docs": "/docs"
+  "status": "ready",
+  "database": "connected",
+  "detail": null
 }
 ```
 
+**Response (`503 Service Unavailable`):**
+
+```json
+{
+  "status": "not_ready",
+  "database": "unavailable",
+  "detail": "PostgreSQL connection failed (OperationalError)."
+}
+```
+
+### `GET /`
+
+Returns basic service metadata and endpoint pointers.
+
 ---
 
-## Future Endpoint Namespaces (Planned)
+## Implemented Business Endpoints (`/api/v1`, camelCase JSON)
 
-Future feature phases will extend `/api/v1` for:
-- `/api/v1/ingest` — Document and system event ingestion
-- `/api/v1/graph` — Organizational knowledge graph retrieval (Cytoscape-compatible payloads)
-- `/api/v1/ask` — Grounded "Ask Your Organization" assistant
-- `/api/v1/timeline` — Organizational decision and event timeline
-- `/api/v1/drift` — Memory drift detection alerts
+### `GET /api/v1/organization`
+- **Query:** `organizationId?: string` (alias: `organization_id`, defaults to the authenticated user's primary organization such as `org-space-shuttle-case-study`)
+- **Response (`200 OK`):** `Organization` (`{ id, name, subtitle, disclaimer?, isEmpty?, region }`), `404` if missing.
+
+### `GET /api/v1/overview`
+- **Query:** `organizationId?: string` (alias: `organization_id`, defaults to the authenticated user's primary organization)
+- **Response (`200 OK`):** `OverviewData` (`{ organization, organizations, entities, relationships, sources, events, insights, conversations, notifications, stats, recentDecisions, recentEvents }`) where `stats` includes `totalEntities`, `totalRelationships`, `evidenceSupportedRelationships` (actual `evidence_status == "supported"` count), `totalSources`, `totalEvents`, `openInsights`.
+
+### `GET /api/v1/graph`
+- **Query:** `organizationId?: string` (alias: `organization_id`)
+- **Response (`200 OK`):** `GraphData` (`{ entities: Entity[], relationships: Relationship[] }`)
+  - `Relationship` preserves `sourceId`, `targetId`, `sourceEntityId`, `targetEntityId`, `verified`, `reviewStatus` (`proposed | verified | rejected`), `evidenceStatus` (`supported | missing | unavailable`), nullable `confidence` (`number | null`), `metadata`, and `evidenceRef` (only when available).
+
+### `GET /api/v1/graph/{entity_id}`
+- **Path:** `entity_id`
+- **Query:** `organizationId?: string` (alias: `organization_id`)
+- **Response (`200 OK`):** `EntityDetailData` (`{ entity, connectedEntities: [{ entity, relationship, direction }], relatedDecisions, supportingDocuments }`), `404` if unknown.
+
+### `GET /api/v1/graph/{entity_id}/neighborhood`
+- **Path:** `entity_id`
+- **Query:** `organizationId?: string` (alias: `organization_id`)
+- **Response (`200 OK`):** `GraphData` (`{ entities: Entity[], relationships: Relationship[] }`), 1-hop neighborhood preserving edge direction, `404` if unknown.
+
+### `GET /api/v1/sources`
+- **Query:** `organizationId?: string` (alias: `organization_id`), `status?: SourceStatus`, `department?: string`, `fileType?: string` (alias: `file_type`)
+- **Response (`200 OK`):** `Source[]` (`uploadedAt` serialized as UTC ISO-8601).
+
+### `GET /api/v1/timeline`
+- **Query:** `organizationId?: string` (alias: `organization_id`), `department?: string`, `eventType?: string` (alias: `category`), `search?: string` (alias: `q`), `startDate?: datetime` (alias: `start_date`), `endDate?: datetime` (alias: `end_date`)
+- **Response (`200 OK`):** `OrganizationalEvent[]` ordered descending by `occurredAt` (`timestamp` in UTC ISO-8601).
+
+### `GET /api/v1/insights`
+- **Query:** `organizationId?: string` (alias: `organization_id`), `status?: InsightStatus`
+- **Response (`200 OK`):** `MemoryInsight[]` including nullable `confidence` (`number | null`) and `evidence` (`{ sourceId, evidenceRole, pageNumber?, excerpt? }[]`) provenance records.
+
+### `PATCH /api/v1/insights/{insight_id}`
+- **Path:** `insight_id`
+- **Query:** `organizationId?: string` (alias: `organization_id`)
+- **Headers:** `Origin`, `X-CSRF-Token` (plus HttpOnly `ime_session` cookie)
+- **Authorization:** Requires `owner`, `admin`, or `member` role (`viewer` receives `403 Forbidden`). `reviewedBy` is attributed server-side to the authenticated user's `fullName`.
+- **Request:** `{ status: "open" | "monitoring" | "reviewed", reviewedBy?: string }`
+- **Response (`200 OK`):** Updated `MemoryInsight` persisted in PostgreSQL (`404` if unknown in authorized org, `422` if invalid status).
+
+---
+
+## Authentication & Session Endpoints (`/api/v1/auth`)
+
+All `/api/v1/auth/*` responses set `Cache-Control: no-store`. Server sessions are opaque tokens stored hashed (`SHA-256`) in `user_sessions` and delivered only via the host-only `ime_session` cookie (`HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure=True` in production). CSRF tokens are deterministically derived from the session token via HMAC-SHA256 and kept only in React memory (`X-CSRF-Token` header on state-changing requests alongside exact `Origin` validation).
+
+- `POST /api/v1/auth/login` — Validates `Origin`, normalizes email, enforces PostgreSQL HMAC rate limiting (5 failures per 15-minute window using `LOGIN_RATE_LIMIT_PEPPER`), verifies Argon2id password, sets `ime_session` cookie, returns `{ user, csrfToken }`.
+- `GET /api/v1/auth/me` — Requires valid `ime_session` cookie; validates session without rotating `csrfToken` (multi-tab safe), returns `{ user, csrfToken }`.
+- `POST /api/v1/auth/logout` — Requires `Origin` + `X-CSRF-Token`; revokes current session and clears `ime_session` cookie.
+- `GET /api/v1/auth/sessions` — Requires valid session; lists active sessions for the current user (`{ sessions: [...] }` with `isCurrent`, `userAgent`, `lastSeenAt`).
+- `DELETE /api/v1/auth/sessions/{session_id}` — Requires `Origin` + `X-CSRF-Token`; revokes a session owned by the current user (`404` otherwise).
+- `POST /api/v1/auth/logout-all` — Requires `Origin` + `X-CSRF-Token`; revokes all active sessions owned by the current user.
+
+---
+
+## Deferred Endpoints (`501 Not Implemented` until Phase 5)
+
+All deferred endpoints still require authenticated session, `Origin`, `X-CSRF-Token`, and `owner`/`admin`/`member` role authorization before returning `501`:
+
+- `POST /api/v1/sources/upload` — Returns `501 Not Implemented` (`Document upload and Gemini extraction are deferred to Phase 5.`).
+- `POST /api/v1/memory/ask` — Returns `501 Not Implemented` (`Ask Memory AI reasoning is deferred to Phase 5 (Gemini integration).`).

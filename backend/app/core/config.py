@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -26,20 +26,26 @@ class Settings(BaseSettings):
     api_v1_prefix: str = "/api/v1"
 
     app_env: Literal["development", "staging", "production", "test"] = "development"
-    app_host: str = "127.0.0.1"
-    app_port: int = Field(default=8000, ge=1, le=65535)
-
-    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    cors_origins: str = "http://127.0.0.1:5173,http://localhost:5173"
+    app_public_origin: str = "http://127.0.0.1:5173"
 
     database_url: SecretStr | None = None
+    test_database_url: SecretStr | None = None
 
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-3.8-flash"
 
+    login_rate_limit_pepper: SecretStr | None = None
+    session_cookie_name: str = "ime_session"
+    session_idle_hours: int = Field(default=12, ge=1)
+    session_absolute_days: int = Field(default=7, ge=1)
+    login_rate_limit_max_failures: int = Field(default=5, ge=1)
+    login_rate_limit_window_minutes: int = Field(default=15, ge=1)
+
     upload_dir: str = "data/uploads"
     max_upload_size_mb: int = Field(default=25, ge=1, le=500)
 
-    @field_validator("gemini_model", "upload_dir")
+    @field_validator("gemini_model", "upload_dir", "app_public_origin")
     @classmethod
     def _validate_non_empty(cls, value: str) -> str:
         cleaned = value.strip()
@@ -47,7 +53,15 @@ class Settings(BaseSettings):
             raise ValueError("Configuration value must not be empty.")
         return cleaned
 
-    @field_validator("database_url")
+    @field_validator("cors_origins")
+    @classmethod
+    def _validate_cors_origins(cls, value: str) -> str:
+        origins = [origin.strip() for origin in value.split(",") if origin.strip()]
+        if "*" in origins:
+            raise ValueError("Wildcard '*' is not allowed in CORS_ORIGINS.")
+        return ",".join(origins)
+
+    @field_validator("database_url", "test_database_url")
     @classmethod
     def _validate_database_url(cls, value: SecretStr | None) -> SecretStr | None:
         if value is None:
@@ -61,11 +75,47 @@ class Settings(BaseSettings):
             )
         return SecretStr(raw)
 
+    @model_validator(mode="after")
+    def _validate_production_security(self) -> "Settings":
+        if self.app_env == "production":
+            if not self.app_public_origin.lower().startswith("https://"):
+                raise ValueError("Production APP_PUBLIC_ORIGIN must use https://.")
+            if self.login_rate_limit_pepper is None:
+                raise ValueError(
+                    "LOGIN_RATE_LIMIT_PEPPER must be configured in production."
+                )
+            pepper = self.login_rate_limit_pepper.get_secret_value().strip()
+            if not pepper or pepper.startswith("CHANGE_ME"):
+                raise ValueError(
+                    "LOGIN_RATE_LIMIT_PEPPER must use a strong secret in production."
+                )
+        return self
+
     @property
     def cors_origins_list(self) -> list[str]:
         """Return normalized CORS origin URLs parsed from comma-separated config."""
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
+    @property
+    def trusted_origins(self) -> set[str]:
+        """Exact origin allowlist for browser Origin validation on state changes."""
+        origins = {self.app_public_origin.rstrip("/")}
+        origins.update(origin.rstrip("/") for origin in self.cors_origins_list)
+        return origins
+
+    @property
+    def session_cookie_secure(self) -> bool:
+        """Enable Secure cookie attribute in HTTPS production; disabled in local HTTP."""
+        return self.app_env == "production"
+
+    @property
+    def resolved_upload_dir(self) -> Path:
+        """Resolve upload directory relative to REPO_ROOT rather than CWD."""
+        candidate = Path(self.upload_dir)
+        if candidate.is_absolute():
+            return candidate
+        return (REPO_ROOT / candidate).resolve()
+        
 
 @lru_cache
 def get_settings() -> Settings:

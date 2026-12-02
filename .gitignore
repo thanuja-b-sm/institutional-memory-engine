@@ -44,6 +44,9 @@ logs/
 data/uploads/*
 !data/uploads/.gitkeep
 
+# Retrieved raw public source documents (downloaded locally via fetch_sources.py)
+data/raw_sources/
+
 # IDE and OS files
 .vscode/
 .idea/
