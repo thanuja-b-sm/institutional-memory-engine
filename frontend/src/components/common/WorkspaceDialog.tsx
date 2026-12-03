@@ -1,11 +1,13 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 
-export function WorkspaceDialog({ title, children, onClose, busy = false }: {
+export function WorkspaceDialog({ title, children, onClose, busy = false, wide = false, dismissOnBackdrop = false }: {
   title: string;
   children: ReactNode;
   onClose: () => void;
   busy?: boolean;
+  wide?: boolean;
+  dismissOnBackdrop?: boolean;
 }) {
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -24,7 +26,12 @@ export function WorkspaceDialog({ title, children, onClose, busy = false }: {
   return (
     <dialog ref={dialog} aria-labelledby={titleId}
       onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}
-      className="m-auto max-h-[88dvh] w-[calc(100%-2rem)] max-w-xl overflow-auto rounded-2xl border border-border-subtle bg-surface p-5 text-text-main shadow-xl shadow-black/35 backdrop:bg-black/65 sm:p-7"
+      onClick={(event) => {
+        if (busy || !dismissOnBackdrop || event.target !== event.currentTarget) return;
+        const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) onClose();
+      }}
+      className={`m-auto max-h-[88dvh] w-[calc(100%-2rem)] overflow-auto rounded-2xl border border-border-subtle bg-surface p-5 text-text-main shadow-xl shadow-black/35 backdrop:bg-black/65 sm:p-7 ${wide ? 'max-w-2xl' : 'max-w-xl'}`}
     >
       <div className="flex items-start justify-between gap-3">
         <h2 className="section-title" id={titleId}>{title}</h2>

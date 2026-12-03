@@ -14,6 +14,7 @@ import { RecordConnections } from '../../pages/ConnectionsPage';
 import { SettingsPage } from '../../pages/SettingsPage';
 import { SourcesPage } from '../../pages/SourcesPage';
 import { TimelinePage } from '../../pages/TimelinePage';
+import { loginHref, readWorkspaceRoute, workspaceHref, type WorkspaceRoute } from '../../utils/workspaceRoute';
 import { AuthController } from './authController';
 import { ApiError, FetchLike } from './apiClient';
 import { HttpMemoryApi } from './httpMemoryApi';
@@ -380,7 +381,6 @@ test('Empty workspace states render cleanly across all views without fabricated 
         getSource: async () => { throw new Error('No sources'); },
         getSourceDownloadUrl: () => '',
       },
-      onInspectEntityInGraph: () => {},
     })
   );
   assert.match(sourcesHtml, /There are no documents in this workspace yet/);
@@ -506,7 +506,7 @@ test('Case preserves evidence links and documents keep technical details in a di
   assert.match(overviewHtml, /Needs review/);
   assert.doesNotMatch(overviewHtml, /Mark as reviewed/);
   assert.match(caseHtml, /What the later review found/);
-  assert.match(caseHtml, /view=overview&amp;workspace=/);
+  assert.match(caseHtml, /href="\/workspaces\/org-space-shuttle-case-study">Back to overview/);
   assert.doesNotMatch(caseHtml, /Mark as reviewed/);
 
   const sourcesHtml = renderToStaticMarkup(
@@ -519,7 +519,6 @@ test('Case preserves evidence links and documents keep technical details in a di
         getSource: async () => sampleSource,
         getSourceDownloadUrl: () => '',
       },
-      onInspectEntityInGraph: () => {},
     })
   );
   assert.match(sourcesHtml, /CAIBreportv1\.pdf/);
@@ -561,4 +560,26 @@ test('Vite dev config resolves root envDir and always instantiates HttpMemoryApi
     await server.close();
     fs.rmSync(tempEnvDir, { recursive: true, force: true });
   }
+});
+
+test('workspace links round-trip through direct navigation and sign-in', () => {
+  const workspace = 'org-library';
+  const routes: [WorkspaceRoute, string][] = [
+    [{ page: 'overview', workspace }, '/workspaces/org-library'],
+    [{ page: 'overview', workspace, finding: 'policy/2026' }, '/workspaces/org-library/findings/policy%2F2026'],
+    [{ page: 'documents', workspace, document: 'policy.pdf' }, '/workspaces/org-library/documents/policy.pdf'],
+    [{ page: 'compare', workspace, document: 'policy.pdf' }, '/workspaces/org-library/search?document=policy.pdf'],
+    [{ page: 'connections', workspace, record: 'renewal policy' }, '/workspaces/org-library/graph/renewal%20policy'],
+    [{ page: 'timeline', workspace }, '/workspaces/org-library/timeline'],
+    [{ page: 'account', workspace }, '/workspaces/org-library/account'],
+  ];
+  for (const [route, href] of routes) {
+    assert.equal(workspaceHref(route), href);
+    assert.equal(workspaceHref(readWorkspaceRoute(href)), href);
+    assert.equal(workspaceHref(readWorkspaceRoute(loginHref(route))), href);
+  }
+  const oldLink = '/#view=case&workspace=org-library&finding=policy%2F2026';
+  assert.equal(workspaceHref(readWorkspaceRoute(oldLink)), routes[1][1]);
+  assert.equal(workspaceHref(readWorkspaceRoute('/login?next=https%3A%2F%2Fexample.com')), '/');
+  assert.equal(workspaceHref(readWorkspaceRoute('/workspaces/%')), '/');
 });

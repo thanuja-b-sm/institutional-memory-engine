@@ -1,3 +1,4 @@
+import { RouteLink } from '../components/common/RouteLink';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { FindingEditor } from '../components/common/FindingEditor';
 import { EvidenceList, stageLabels } from '../components/common/EvidenceList';
@@ -79,7 +80,7 @@ export function ComparePage({ workspace, finding, documentId, sources, api, onOp
       </PageHeading>
       {available.length === 0 ? (
         <p className="section-space text-copy">
-          Add a document before searching. <a href={workspaceHref({ page: 'documents', workspace })} className="quiet-link">Open documents</a>
+          Add a document before searching. <RouteLink href={workspaceHref({ page: 'documents', workspace })} className="quiet-link">Open documents</RouteLink>
         </p>
       ) : (
         <div className="section-space space-y-8">

@@ -10,22 +10,21 @@ export interface WorkspaceRoute {
   document?: string;
 }
 
-const pages: ReadonlySet<string> = new Set<WorkspacePage>([
-  'overview', 'compare', 'timeline', 'documents', 'connections', 'account',
-]);
+const segments: Record<WorkspacePage, string> = {
+  overview: '',
+  compare: 'search',
+  timeline: 'timeline',
+  documents: 'documents',
+  connections: 'graph',
+  account: 'account',
+};
+const pages = Object.keys(segments) as WorkspacePage[];
 
-function subscribe(listener: () => void) {
-  window.addEventListener('hashchange', listener);
-  return () => window.removeEventListener('hashchange', listener);
-}
-
-export function useWorkspaceRoute(): WorkspaceRoute {
-  const hash = useSyncExternalStore(subscribe, () => window.location.hash, () => '');
+function readLegacyRoute(hash: string): WorkspaceRoute {
   const params = new URLSearchParams(hash.slice(1));
-  const view = params.get('view');
-  const page = view === 'case' ? 'overview' : view;
+  const page = pages.find((item) => item === params.get('view')) ?? 'overview';
   return {
-    page: page && pages.has(page) ? page as WorkspacePage : 'overview',
+    page,
     workspace: params.get('workspace') || undefined,
     finding: params.get('finding') || undefined,
     record: params.get('record') || undefined,
@@ -33,11 +32,75 @@ export function useWorkspaceRoute(): WorkspaceRoute {
   };
 }
 
+export function readWorkspaceRoute(href: string): WorkspaceRoute {
+  const url = new URL(href, 'https://workspace.local');
+  if (url.pathname === '/' || url.pathname === '/index.html') return readLegacyRoute(url.hash);
+  if (url.pathname === '/login') {
+    const next = url.searchParams.get('next');
+    return next?.startsWith('/workspaces/') ? readWorkspaceRoute(next) : { page: 'overview' };
+  }
+  const match = /^\/workspaces\/([^/]+)(?:\/([^/]+))?(?:\/([^/]+))?\/?$/.exec(url.pathname);
+  if (!match) return { page: 'overview' };
+  let workspace: string;
+  let detail: string | undefined;
+  try {
+    workspace = decodeURIComponent(match[1]);
+    detail = match[3] && decodeURIComponent(match[3]);
+  } catch {
+    return { page: 'overview' };
+  }
+  const section = match[2] ?? '';
+  if (section === 'findings') return { page: 'overview', workspace, finding: detail };
+  const page = pages.find((item) => segments[item] === section) ?? 'overview';
+  if (page === 'documents') return { page, workspace, document: detail };
+  if (page === 'connections') return { page, workspace, record: detail };
+  if (page === 'compare') {
+    return {
+      page, workspace,
+      finding: url.searchParams.get('finding') || undefined,
+      document: url.searchParams.get('document') || undefined,
+    };
+  }
+  return { page, workspace };
+}
+
 export function workspaceHref({ page, workspace, finding, record, document }: WorkspaceRoute): string {
-  const params = new URLSearchParams({ view: page });
-  if (workspace) params.set('workspace', workspace);
-  if (finding) params.set('finding', finding);
-  if (record) params.set('record', record);
-  if (document) params.set('document', document);
-  return `#${params}`;
+  if (!workspace) return '/';
+  const root = `/workspaces/${encodeURIComponent(workspace)}`;
+  if (page === 'overview') return finding ? `${root}/findings/${encodeURIComponent(finding)}` : root;
+  const path = `${root}/${segments[page]}`;
+  if (page === 'documents' && document) return `${path}/${encodeURIComponent(document)}`;
+  if (page === 'connections' && record) return `${path}/${encodeURIComponent(record)}`;
+  if (page === 'compare') {
+    const query = new URLSearchParams();
+    if (document) query.set('document', document);
+    else if (finding) query.set('finding', finding);
+    if (query.size) return `${path}?${query}`;
+  }
+  return path;
+}
+
+export function loginHref(route: WorkspaceRoute): string {
+  return route.workspace ? `/login?${new URLSearchParams({ next: workspaceHref(route) })}` : '/login';
+}
+
+function currentHref() {
+  return window.location.pathname + window.location.search + window.location.hash;
+}
+
+function subscribe(listener: () => void) {
+  const events = ['popstate', 'hashchange', 'workspace-navigation'];
+  events.forEach((event) => window.addEventListener(event, listener));
+  return () => events.forEach((event) => window.removeEventListener(event, listener));
+}
+
+export function useWorkspaceLocation() {
+  return useSyncExternalStore(subscribe, currentHref, () => '/');
+}
+
+export function navigate(href: string, replace = false) {
+  if (href === currentHref()) return;
+  if (replace) window.history.replaceState(null, '', href);
+  else window.history.pushState(null, '', href);
+  window.dispatchEvent(new Event('workspace-navigation'));
 }

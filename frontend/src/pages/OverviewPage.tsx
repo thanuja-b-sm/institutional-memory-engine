@@ -1,3 +1,4 @@
+import { RouteLink } from '../components/common/RouteLink';
 import { useState } from 'react';
 import { FindingEditor } from '../components/common/FindingEditor';
 import { ArrowRight } from 'lucide-react';
@@ -42,7 +43,7 @@ function FindingsList({ findings, workspace, selectedId }: {
         <ul className="record-list mt-4">
           {findings.map((item) => (
             <li key={item.id}>
-              <a
+              <RouteLink
                 href={workspaceHref({ page: 'overview', workspace, finding: item.id })}
                 aria-current={item.id === selectedId ? 'true' : undefined}
                 className="record-button justify-between"
@@ -54,7 +55,7 @@ function FindingsList({ findings, workspace, selectedId }: {
                   </span>
                 </span>
                 <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-link" />
-              </a>
+              </RouteLink>
             </li>
           ))}
         </ul>
@@ -93,7 +94,7 @@ export function OverviewPage({
     return (
       <div className="page">
         <PageHeading title="Finding unavailable">This finding could not be found in the current workspace.</PageHeading>
-        <a href={workspaceHref({ page: 'overview', workspace })} className="quiet-link mt-5">Back to overview</a>
+        <RouteLink href={workspaceHref({ page: 'overview', workspace })} className="quiet-link mt-5">Back to overview</RouteLink>
       </div>
     );
   }
@@ -115,10 +116,10 @@ export function OverviewPage({
                 : canReview ? 'Start by uploading a policy, procedure, report, or other team document.' : 'There are no documents in this workspace yet.'}
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-3">
-              {canSearch && <a className="action action-primary" href={workspaceHref({ page: 'compare', workspace })}>Search documents</a>}
-              <a className={`action ${canSearch ? '' : 'action-primary'}`} href={workspaceHref({ page: 'documents', workspace })}>
+              {canSearch && <RouteLink className="action action-primary" href={workspaceHref({ page: 'compare', workspace })}>Search documents</RouteLink>}
+              <RouteLink className={`action ${canSearch ? '' : 'action-primary'}`} href={workspaceHref({ page: 'documents', workspace })}>
                 {hasDocuments || !canReview ? 'Open documents' : 'Add a document'}
-              </a>
+              </RouteLink>
             </div>
           </section>
           <FindingsList findings={visibleFindings} workspace={workspace} />
@@ -162,7 +163,7 @@ export function OverviewPage({
 
   return (
     <div className="page">
-      <a href={workspaceHref({ page: 'overview', workspace })} className="quiet-link mb-4">Back to overview</a>
+      <RouteLink href={workspaceHref({ page: 'overview', workspace })} className="quiet-link mb-4">Back to overview</RouteLink>
       <PageHeading title={finding.title}>{finding.summary}</PageHeading>
       <div className="workspace-columns workspace-detail section-space">
         <article className="min-w-0" aria-labelledby="finding-evidence">
@@ -176,9 +177,9 @@ export function OverviewPage({
           )}
           <div className="mt-5 flex flex-wrap items-center gap-3">
             {evidence.length > 0 && (
-              <a className="action action-primary" href={workspaceHref({ page: 'compare', workspace, finding: finding.id })}>
+              <RouteLink className="action action-primary" href={workspaceHref({ page: 'compare', workspace, finding: finding.id })}>
                 Search these documents
-              </a>
+              </RouteLink>
             )}
             {canReview && !finding.archivedAt && (
               <button type="button" onClick={() => onReview(finding.id)} disabled={reviewing} className="action">

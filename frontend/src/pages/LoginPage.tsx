@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { PageHeading } from '../components/common/PageHeading';
+import { BrandMark } from '../components/common/BrandMark';
 
 interface LoginPageProps {
   initialError?: string | null;
@@ -30,30 +30,34 @@ export function LoginPage({ initialError = null, onLogin }: LoginPageProps) {
   }
 
   return (
-    <>
-      <header className="border-b border-border-subtle">
-        <div className="workspace-frame py-4 font-display text-[15px] font-semibold">Institutional Memory</div>
-      </header>
-      <main className="page">
-        <PageHeading title="Sign in">Contact your workspace administrator if you need an account.</PageHeading>
-        <form className="section-space max-w-sm space-y-4" onSubmit={submit}>
+    <main className="grid min-h-dvh place-items-center px-5 py-10">
+      <section aria-labelledby="sign-in-title" className="workspace-panel w-full max-w-[27rem] p-6 sm:p-9">
+        <div className="flex items-center gap-3">
+          <BrandMark />
+          <span className="font-display text-sm font-semibold">Institutional Memory</span>
+        </div>
+        <h1 id="sign-in-title" className="mt-8 text-3xl font-semibold tracking-[-0.03em]">Sign in</h1>
+        <form className="mt-6 grid gap-4" onSubmit={submit} aria-busy={submitting}>
           <label className="grid gap-2 text-sm font-semibold">
             Email address
-            <input className="field font-normal" name="email" type="email" autoComplete="email"
+            <input className="field min-h-11 font-normal" name="email" type="email" autoComplete="username"
+              inputMode="email" autoCapitalize="none" spellCheck={false}
               required value={email} onChange={(event) => setEmail(event.target.value)} />
           </label>
           <label className="grid gap-2 text-sm font-semibold">
             Password
-            <input className="field font-normal" name="password" type="password" autoComplete="current-password"
+            <input className="field min-h-11 font-normal" name="password" type="password" autoComplete="current-password"
               required value={password} onChange={(event) => setPassword(event.target.value)} />
           </label>
           {error && <p className="text-sm text-feedback" role="alert">{error}</p>}
-          <button type="submit" className="action action-primary" disabled={submitting}>
-            Sign in
+          <button type="submit" className="action action-primary mt-2 min-h-11 w-full" disabled={submitting}>
+            {submitting ? 'Signing in…' : 'Sign in'}
           </button>
-          {submitting && <p role="status" className="text-sm text-copy">Signing you in…</p>}
         </form>
-      </main>
-    </>
+        <p className="mt-6 border-t border-border-subtle pt-4 text-sm leading-relaxed text-copy">
+          Need an account? Contact your workspace administrator.
+        </p>
+      </section>
+    </main>
   );
 }

@@ -1,3 +1,4 @@
+import { RouteLink } from '../components/common/RouteLink';
 import { useCallback, useRef, useState } from 'react';
 import { ArrowRight, FileText, Upload } from 'lucide-react';
 import { WorkspaceDialog } from '../components/common/WorkspaceDialog';
@@ -5,29 +6,31 @@ import { PageHeading } from '../components/common/PageHeading';
 import type { DocumentUpdate, Organization, Source, UploadSourceInput } from '../types/memory';
 import type { MemoryApi } from '../services/api/MemoryApi';
 import { useRequest } from '../services/useRequest';
-import { workspaceHref } from '../utils/workspaceRoute';
+import { navigate, workspaceHref } from '../utils/workspaceRoute';
 
 interface SourcesPageProps {
   activeOrg: Organization;
   isUploadAvailable: boolean;
   sourceApi: Pick<MemoryApi, 'getSource' | 'getSourceDownloadUrl'>;
   sources: Source[];
+  selectedId?: string;
   onUploadSource: (input: UploadSourceInput) => Promise<Source>;
-  onInspectEntityInGraph: (entityId: string) => void;
   onChangeDocument?: (id: string, changes: DocumentUpdate) => Promise<void>;
 }
 
 export function SourcesPage({
-  activeOrg, isUploadAvailable, sourceApi, sources, onUploadSource, onInspectEntityInGraph, onChangeDocument,
+  activeOrg, isUploadAvailable, sourceApi, sources, selectedId, onUploadSource, onChangeDocument,
 }: SourcesPageProps) {
-  const [showArchived, setShowArchived] = useState(false);
-  const [selectedId, setSelectedId] = useState('');
+  const [archiveList, setArchiveList] = useState(false);
   const [department, setDepartment] = useState('');
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const input = useRef<HTMLInputElement>(null);
+  const requested = sources.find(({ id }) => id === selectedId);
+  const showArchived = requested ? Boolean(requested.archivedAt) : archiveList;
   const visible = sources.filter(({ archivedAt }) => Boolean(archivedAt) === showArchived);
-  const selection = visible.find(({ id }) => id === selectedId) ?? visible[0];
+  const selection = selectedId ? requested : visible[0];
+  const documentHref = (document?: string) => workspaceHref({ page: 'documents', workspace: activeOrg.id, document });
 
   const upload = async (files: FileList | null) => {
     if (!isUploadAvailable || uploading || !files?.length) return;
@@ -39,8 +42,7 @@ export function SourcesPage({
     setUploading(true);
     try {
       const source = await onUploadSource({ file: files[0], department: department.trim() });
-      setShowArchived(Boolean(source.archivedAt));
-      setSelectedId(source.id);
+      navigate(documentHref(source.id));
     } catch (error) {
       const message = error instanceof Error ? error.message : '';
       setUploadError(message.match(/^HTTP (400|413|415|422): (.+)$/)?.[2] ?? 'Couldn’t upload the document. Try again.');
@@ -52,7 +54,10 @@ export function SourcesPage({
   return (
     <div className="page">
       <PageHeading title="Documents" actions={sources.some(({ archivedAt }) => archivedAt) && (
-        <button className="action" type="button" onClick={() => setShowArchived((value) => !value)}>
+        <button className="action" type="button" onClick={() => {
+          setArchiveList(!showArchived);
+          navigate(documentHref());
+        }}>
           {showArchived ? 'Show active documents' : 'Show archived documents'}
         </button>
       )}>Read the source records or add a document of your own.</PageHeading>
@@ -97,38 +102,39 @@ export function SourcesPage({
           <ul aria-label="Workspace documents" className="record-list">
             {visible.map((source) => (
               <li key={source.id}>
-                <button
+                <RouteLink
                   aria-current={selection.id === source.id ? 'true' : undefined}
-                  onClick={() => setSelectedId(source.id)}
-                  type="button"
+                  href={documentHref(source.id)}
                   className="record-button items-start"
                 >
                   <FileText aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-link" />
                   <span className="min-w-0 break-words">{source.title}</span>
-                </button>
+                </RouteLink>
               </li>
             ))}
           </ul>
           <DocumentDetail key={selection.id} source={selection} workspace={activeOrg.id}
-            sourceApi={sourceApi} onInspectEntityInGraph={onInspectEntityInGraph}
+            sourceApi={sourceApi}
             onChangeDocument={onChangeDocument && (async (id, changes) => {
               await onChangeDocument(id, changes);
-              if (changes.archived === false) setShowArchived(false);
+              if (changes.archived) {
+                setArchiveList(false);
+                navigate(documentHref(), true);
+              }
             })}
           />
         </div>
       ) : (
-        <p className="mt-5 text-copy">{showArchived ? 'There are no archived documents.' : 'There are no documents in this workspace yet.'}</p>
+        <p className="mt-5 text-copy">{selectedId ? 'This document is unavailable.' : showArchived ? 'There are no archived documents.' : 'There are no documents in this workspace yet.'}</p>
       )}
     </div>
   );
 }
 
-function DocumentDetail({ source, workspace, sourceApi, onInspectEntityInGraph, onChangeDocument }: {
+function DocumentDetail({ source, workspace, sourceApi, onChangeDocument }: {
   source: Source;
   workspace: string;
   sourceApi: SourcesPageProps['sourceApi'];
-  onInspectEntityInGraph: SourcesPageProps['onInspectEntityInGraph'];
   onChangeDocument?: SourcesPageProps['onChangeDocument'];
 }) {
   const load = useCallback(
@@ -139,7 +145,8 @@ function DocumentDetail({ source, workspace, sourceApi, onInspectEntityInGraph, 
   const [editing, setEditing] = useState(false);
   const document = data ? { ...data, title: source.title, department: source.department, archivedAt: source.archivedAt } : source;
   const chunks = document.chunks ?? [];
-  const linkedRecords = document.extractedEntities.filter(({ matchedEntityId }) => matchedEntityId);
+  const linkedRecords = document.extractedEntities.flatMap((record) =>
+    record.matchedEntityId ? [{ ...record, entityId: record.matchedEntityId }] : []);
 
   return (
     <article className="min-w-0" aria-labelledby="document-title">
@@ -153,7 +160,7 @@ function DocumentDetail({ source, workspace, sourceApi, onInspectEntityInGraph, 
         </button>}
         {document.archivedAt && <span className="text-text-muted">Archived</span>}
         {document.status === 'completed' && !document.archivedAt && (
-          <a href={workspaceHref({ page: 'compare', workspace, document: document.id })} className="quiet-link">Search this document</a>
+          <RouteLink href={workspaceHref({ page: 'compare', workspace, document: document.id })} className="quiet-link">Search this document</RouteLink>
         )}
         {document.hasOriginal && (
           <a href={sourceApi.getSourceDownloadUrl(document.id, workspace)} className="quiet-link">Download original</a>
@@ -203,11 +210,11 @@ function DocumentDetail({ source, workspace, sourceApi, onInspectEntityInGraph, 
           <ul className="mt-3 space-y-2">
             {linkedRecords.map((record) => (
               <li key={record.code}>
-                <button type="button" onClick={() => { if (record.matchedEntityId) onInspectEntityInGraph(record.matchedEntityId); }}
+                <RouteLink href={workspaceHref({ page: 'connections', workspace, record: record.entityId })}
                   className="inline-flex items-center gap-2 text-left text-link hover:underline"
                 >
                   {record.name}<ArrowRight aria-hidden="true" className="size-4 shrink-0" />
-                </button>
+                </RouteLink>
               </li>
             ))}
           </ul>

@@ -1,3 +1,4 @@
+import { RouteLink } from '../components/common/RouteLink';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { PageHeading, PageState } from '../components/common/PageHeading';
@@ -6,7 +7,7 @@ import { getEntityContext, searchEntities } from '../services/memoryService';
 import { useRequest } from '../services/useRequest';
 import type { MemoryApi } from '../services/api/MemoryApi';
 import type { EvidenceReference, GraphData } from '../types/memory';
-import { workspaceHref } from '../utils/workspaceRoute';
+import { navigate, workspaceHref } from '../utils/workspaceRoute';
 
 const Map = lazy(() => import('../components/graph/KnowledgeGraphCanvas').then(({ KnowledgeGraphCanvas }) => ({
   default: KnowledgeGraphCanvas,
@@ -71,7 +72,7 @@ export function RecordConnections({
   const link = (id: string) => workspaceHref({ page: 'connections', workspace: organizationId, record: id });
   const moveToRecord = (id: string) => {
     setEdgeId(null);
-    window.location.hash = link(id);
+    navigate(link(id));
   };
   const edge = graph.relationships.find(({ id }) => id === edgeId);
   const sources = context?.entity.evidenceRefs.map((reference) => ({ reference })) ?? [];
@@ -128,7 +129,7 @@ export function RecordConnections({
               <ul className="record-list mt-4 max-h-80 overflow-y-auto" aria-label="Records">
                 {records.map(({ id, name }) => (
                   <li key={id}>
-                    <a href={link(id)} className="record-button" aria-current={id === activeId ? 'true' : undefined}>{name}</a>
+                    <RouteLink href={link(id)} className="record-button" aria-current={id === activeId ? 'true' : undefined}>{name}</RouteLink>
                   </li>
                 ))}
               </ul>
@@ -151,13 +152,13 @@ export function RecordConnections({
                 <ul className="record-list mt-3">
                   {context.connectedEntities.map(({ entity, relationship }) => (
                     <li key={relationship.id}>
-                      <a href={link(entity.id)} className="record-button justify-between">
+                      <RouteLink href={link(entity.id)} className="record-button justify-between">
                         <span>
                           <span className="font-semibold">{entity.name}</span>
                           {relationship.description && <span className="mt-1 block text-copy">{relationship.description}</span>}
                         </span>
                         <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-link" />
-                      </a>
+                      </RouteLink>
                     </li>
                   ))}
                 </ul>

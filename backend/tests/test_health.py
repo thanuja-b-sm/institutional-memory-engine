@@ -64,7 +64,7 @@ def test_cors_explicit_methods_and_headers() -> None:
         "/api/v1/insights/INS-001",
         headers={
             "Origin": "http://localhost:5173",
-            "Access-Control-Request-Method": "PATCH",
+            "Access-Control-Request-Method": "PUT",
             "Access-Control-Request-Headers": "Content-Type, X-CSRF-Token",
         },
     )
@@ -74,7 +74,7 @@ def test_cors_explicit_methods_and_headers() -> None:
     allowed_methods = {
         m.strip() for m in preflight.headers.get("access-control-allow-methods", "").split(",")
     }
-    assert allowed_methods == {"GET", "POST", "PATCH", "DELETE", "OPTIONS"}
+    assert allowed_methods == {"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
     allowed_headers = {
         h.strip().lower()
         for h in preflight.headers.get("access-control-allow-headers", "").split(",")

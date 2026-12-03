@@ -1,3 +1,4 @@
+import { RouteLink } from './components/common/RouteLink';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AuthUser, DocumentUpdate, EvidenceReference, FindingWrite, MemoryInsight, UploadSourceInput } from './types/memory';
 import { useAuth } from './context/AuthContext';
@@ -11,15 +12,20 @@ import { SettingsPage } from './pages/SettingsPage';
 import { SourcesPage } from './pages/SourcesPage';
 import { TimelinePage } from './pages/TimelinePage';
 import ConnectionsPage from './pages/ConnectionsPage';
-import { useWorkspaceRoute, workspaceHref, type WorkspaceRoute } from './utils/workspaceRoute';
+import { loginHref, navigate, readWorkspaceRoute, useWorkspaceLocation, workspaceHref, type WorkspaceRoute } from './utils/workspaceRoute';
 import { useRequest } from './services/useRequest';
 import type { MemoryApi } from './services/api/MemoryApi';
-
-
-
 export default function App() {
   const auth = useAuth();
-  const route = useWorkspaceRoute();
+  const href = useWorkspaceLocation();
+  const route = readWorkspaceRoute(href);
+  const organizationId = route.workspace ?? auth.user?.memberships[0]?.organizationId;
+  const canonical = auth.status === 'unauthenticated'
+    ? loginHref(route)
+    : auth.status === 'authenticated' && organizationId ? workspaceHref({ ...route, workspace: organizationId }) : href;
+  useEffect(() => {
+    if (href !== canonical) navigate(canonical, true);
+  }, [canonical, href]);
   if (auth.configError || auth.status === 'connection_error') {
     return <PageState error retry={auth.configError ? undefined : () => void auth.refreshSession()}>
       Couldn’t connect to the app.
@@ -30,11 +36,10 @@ export default function App() {
     return <LoginPage initialError={auth.authError} onLogin={auth.login} />;
   }
 
-  const organizationId = route.workspace ?? auth.user.memberships[0]?.organizationId;
   if (!organizationId || !auth.user.memberships.some((item) => item.organizationId === organizationId)) {
     return <PageState error>
       You don’t have access to this workspace.
-      <a href={workspaceHref({ page: 'overview' })} className="mt-3 block text-link underline">Return to my workspace</a>
+      <RouteLink href={workspaceHref({ page: 'overview' })} className="mt-3 block text-link underline">Return to my workspace</RouteLink>
     </PageState>;
   }
 
@@ -57,7 +62,7 @@ function Workspace({ organizationId, route, auth, user }: {
   useEffect(() => {
     main.current?.scrollTo(0, 0);
     setEvidence(undefined);
-  }, [route.page, route.finding, route.record, route.document]);
+  }, [route.page, route.finding]);
 
   if (failed) return <PageState error retry={retry}>Couldn’t load the workspace.</PageState>;
   if (!data) return <PageState>Loading the workspace…</PageState>;
@@ -68,11 +73,8 @@ function Workspace({ organizationId, route, auth, user }: {
   const createWorkspace = async (name: string) => {
     const workspace = await memoryApi.createWorkspace(name);
     if (await auth.refreshSession()) {
-      window.location.hash = workspaceHref({ page: 'overview', workspace: workspace.id });
+      navigate(workspaceHref({ page: 'overview', workspace: workspace.id }));
     }
-  };
-  const openConnections = (record: string) => {
-    window.location.hash = workspaceHref({ page: 'connections', workspace: organizationId, record });
   };
 
   const onUpload = async (input: UploadSourceInput) => {
@@ -100,7 +102,7 @@ function Workspace({ organizationId, route, auth, user }: {
   const saveFinding = async (input: FindingWrite, id?: string) => {
     const finding = await memoryApi.writeFinding(organizationId, input, id);
     updateFinding(finding);
-    window.location.hash = workspaceHref({ page: 'overview', workspace: organizationId, finding: finding.id });
+    navigate(workspaceHref({ page: 'overview', workspace: organizationId, finding: finding.id }));
   };
 
   const changeFindingArchive = async (id: string, archived: boolean) => {
@@ -143,7 +145,7 @@ function Workspace({ organizationId, route, auth, user }: {
         )}
         {route.page === 'documents' && (
           <SourcesPage activeOrg={organization} isUploadAvailable={canEdit} sourceApi={memoryApi}
-            sources={sources} onUploadSource={onUpload} onInspectEntityInGraph={openConnections}
+            sources={sources} selectedId={route.document} onUploadSource={onUpload}
             onChangeDocument={canEdit ? changeDocument : undefined}
           />
         )}

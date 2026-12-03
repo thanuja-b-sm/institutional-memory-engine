@@ -1,3 +1,4 @@
+import { RouteLink } from '../components/common/RouteLink';
 import { ArrowUpRight } from 'lucide-react';
 import { PageHeading } from '../components/common/PageHeading';
 import type { EvidenceReference, OrganizationalEvent, Source } from '../types/memory';
@@ -49,12 +50,12 @@ export function TimelinePage({ workspace, events, sources, onOpenEvidence }: Tim
                       </button>
                     )}
                     {event.primaryEntityId && (
-                      <a
+                      <RouteLink
                         href={workspaceHref({ page: 'connections', workspace, record: event.primaryEntityId })}
                         className="quiet-link"
                       >
                         Related records
-                      </a>
+                      </RouteLink>
                     )}
                   </div>
                 </div>
