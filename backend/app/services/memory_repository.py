@@ -1,5 +1,6 @@
 """Organization-scoped PostgreSQL repository and serialization helpers."""
 
+from collections.abc import Sequence
 from datetime import datetime, timezone
 from typing import Any
 
@@ -508,7 +509,8 @@ def list_sources(
     if not sources:
         return []
 
-    source_ids = [s.id for s in sources]
+    # Keep the curated passages used by existing case views. Read user uploads on demand.
+    source_ids = [source.id for source in sources if not source.metadata_.get("hasOriginal")]
     chunk_rows = db.scalars(
         select(SourceChunk)
         .where(SourceChunk.source_id.in_(source_ids))
@@ -519,63 +521,97 @@ def list_sources(
     for chunk in chunk_rows:
         chunks_by_source.setdefault(chunk.source_id, []).append(chunk)
 
-    results: list[SourceSchema] = []
-    for src in sources:
-        meta = src.metadata_ or {}
-        extracted = [
-            ExtractedEntityPreviewSchema.model_validate(item)
-            for item in meta.get("extractedEntities", [])
-            if isinstance(item, dict)
-        ]
-        proposed = [
-            ProposedRelationshipPreviewSchema.model_validate(item)
-            for item in meta.get("proposedRelationships", [])
-            if isinstance(item, dict)
-        ]
-        src_chunks = chunks_by_source.get(src.id, [])
-        raw_excerpt = "\n\n".join(c.content for c in src_chunks)
-        results.append(
-            SourceSchema(
-                id=src.id,
-                code=str(meta.get("code") or src.id),
-                filename=src.original_filename or src.name,
-                title=src.name,
-                file_type=src.file_type,
-                file_size_kb=max(0, round((src.file_size_bytes or 0) / 1024)),
-                department=src.department or "Public Record",
-                uploaded_by=str(meta.get("uploadedBy") or "Public Record Ingestion"),
-                uploaded_at=_format_iso(src.uploaded_at),
-                status=src.status,  # type: ignore[arg-type]
-                extraction_summary=str(meta.get("extractionSummary") or ""),
-                source_url=src.source_url,
-                publisher=src.publisher,
-                publication_date=src.publication_date,
-                citation_text=src.citation_text,
-                checksum_sha256=src.checksum_sha256,
-                retrieved_at=(
-                    _format_iso(src.retrieved_at)
-                    if src.retrieved_at is not None
-                    else None
-                ),
-                page_count=meta.get("pageCount"),
-                error_message=src.error_message,
-                extracted_entities=extracted,
-                proposed_relationships=proposed,
-                chunks=[
-                    SourceChunkSchema(
-                        id=chunk.id,
-                        chunk_index=chunk.chunk_index,
-                        page_number=chunk.page_number,
-                        chapter_section=chunk.chapter_section,
-                        heading=chunk.heading,
-                        content=chunk.content,
-                    )
-                    for chunk in src_chunks
-                ],
-                raw_excerpt=raw_excerpt,
+    return [_serialize_source(src, chunks_by_source.get(src.id, [])) for src in sources]
+
+
+def get_source_record(
+    db: Session,
+    *,
+    auth: AuthContext,
+    source_id: str,
+    organization_id: str | None,
+) -> Source:
+    org = require_organization(db, auth=auth, organization_id=organization_id)
+    source = db.scalar(
+        select(Source).where(Source.id == source_id, Source.organization_id == org.id)
+    )
+    if source is None:
+        raise NotFoundError("Source not found in this workspace.")
+    return source
+
+
+def get_source(
+    db: Session,
+    *,
+    auth: AuthContext,
+    source_id: str,
+    organization_id: str | None,
+    include_chunks: bool = True,
+) -> SourceSchema:
+    source = get_source_record(db, auth=auth, source_id=source_id, organization_id=organization_id)
+    chunks: Sequence[SourceChunk] = []
+    if include_chunks:
+        chunks = db.scalars(
+            select(SourceChunk)
+            .where(SourceChunk.source_id == source.id)
+            .order_by(SourceChunk.chunk_index.asc())
+        ).all()
+    return _serialize_source(source, chunks)
+
+
+def _serialize_source(src: Source, src_chunks: Sequence[SourceChunk]) -> SourceSchema:
+    meta = src.metadata_ or {}
+    extracted = [
+        ExtractedEntityPreviewSchema.model_validate(item)
+        for item in meta.get("extractedEntities", [])
+        if isinstance(item, dict)
+    ]
+    proposed = [
+        ProposedRelationshipPreviewSchema.model_validate(item)
+        for item in meta.get("proposedRelationships", [])
+        if isinstance(item, dict)
+    ]
+    has_original = meta.get("hasOriginal", False)
+    return SourceSchema(
+        id=src.id,
+        code=str(meta.get("code") or src.id),
+        filename=src.original_filename or src.name,
+        title=src.name,
+        file_type=src.file_type,
+        file_size_kb=max(0, round((src.file_size_bytes or 0) / 1024)),
+        department=src.department or "Unassigned",
+        uploaded_by=str(meta.get("uploadedBy") or "Unknown"),
+        uploaded_at=_format_iso(src.uploaded_at),
+        status=src.status,  # type: ignore[arg-type]
+        extraction_summary=str(meta.get("extractionSummary") or ""),
+        source_url=src.source_url,
+        publisher=src.publisher,
+        publication_date=src.publication_date,
+        citation_text=src.citation_text,
+        checksum_sha256=src.checksum_sha256,
+        retrieved_at=(
+            _format_iso(src.retrieved_at)
+            if src.retrieved_at is not None
+            else None
+        ),
+        page_count=meta.get("pageCount"),
+        error_message=src.error_message,
+        has_original=has_original,
+        extracted_entities=extracted,
+        proposed_relationships=proposed,
+        chunks=[
+            SourceChunkSchema(
+                id=chunk.id,
+                chunk_index=chunk.chunk_index,
+                page_number=chunk.page_number,
+                chapter_section=chunk.chapter_section,
+                heading=chunk.heading,
+                content=chunk.content,
             )
-        )
-    return results
+            for chunk in src_chunks
+        ],
+        raw_excerpt="" if has_original else "\n\n".join(chunk.content for chunk in src_chunks),
+    )
 
 
 def list_timeline_events(

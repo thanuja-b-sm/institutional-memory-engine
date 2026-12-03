@@ -16,7 +16,6 @@ import {
 export interface MemoryApiCapabilities {
   askMemory: boolean;
   uploadSource: boolean;
-  reprocessSource: boolean;
 }
 
 /**
@@ -30,8 +29,9 @@ export interface MemoryApi {
   getEntity(entityId: string, organizationId?: string): Promise<EntityDetailData>;
   getEntityNeighborhood(entityId: string, organizationId?: string): Promise<GraphData>;
   getSources(organizationId?: string): Promise<Source[]>;
+  getSource(sourceId: string, organizationId: string, signal: AbortSignal): Promise<Source>;
+  getSourceDownloadUrl(sourceId: string, organizationId: string): string;
   uploadSource(input: UploadSourceInput): Promise<Source>;
-  reprocessSource?(sourceId: string): Promise<Source>;
   askMemory(request: AskMemoryRequest): Promise<AskMemoryResponse>;
   getTimeline(filters?: TimelineFilters): Promise<OrganizationalEvent[]>;
   getInsights(organizationId?: string): Promise<MemoryInsight[]>;

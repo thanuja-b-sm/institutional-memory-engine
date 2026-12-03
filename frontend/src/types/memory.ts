@@ -150,6 +150,7 @@ export interface Source {
   retrievedAt?: string | null;
   pageCount?: number | null;
   errorMessage?: string | null;
+  hasOriginal?: boolean;
   extractedEntities: ExtractedEntityPreview[];
   proposedRelationships: ProposedRelationshipPreview[];
   chunks?: SourceChunk[];
@@ -355,10 +356,8 @@ export interface OverviewData {
 }
 
 export interface UploadSourceInput {
-  file?: File;
-  filename: string;
-  fileSizeBytes: number;
-  department: Department;
+  file: File;
+  department?: Department;
   organizationId?: string;
 }
 

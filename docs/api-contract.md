@@ -5,7 +5,7 @@
 - **Frontend Proxy Path:** Vite dev server (`http://127.0.0.1:5173`) proxies `/api` requests to `http://127.0.0.1:8000`.
 - **JSON & Query Parameter Convention:** All `/api/v1` Pydantic response models inherit `CamelModel` (`backend/app/schemas/base.py`), using `alias_generator=to_camel` and `populate_by_name=True` to match frontend TypeScript interfaces in `frontend/src/types/memory.ts`. *(Legacy `/api/v1/health` preserves `api_prefix` for backward compatibility.)* Query parameters standardize on camelCase names (for example `organizationId`, `fileType`, `eventType`, `startDate`, `endDate`), while backend endpoints also accept snake_case aliases (`organization_id`, `file_type`, `start_date`, `end_date`) for compatibility.
 - **Timestamp Serialization:** Timestamp fields such as `Source.uploadedAt` and `OrganizationalEvent.timestamp` are serialized as UTC ISO-8601 strings (for example `2026-11-30T09:15:00Z`).
-- **Unsupported Actions:** Operations deferred to Phase 5 return HTTP `501 Not Implemented` (`POST /api/v1/sources/upload`, `POST /api/v1/memory/ask`), and frontend `MemoryApi.capabilities` hides unsupported controls (`reprocessSource`, `askMemory`, `uploadSource`).
+- **Unavailable feature:** `POST /api/v1/memory/ask` returns HTTP `501`.
 
 ---
 
@@ -84,7 +84,23 @@ Returns basic service metadata and endpoint pointers.
 
 ### `GET /api/v1/sources`
 - **Query:** `organizationId?: string` (alias: `organization_id`), `status?: SourceStatus`, `department?: string`, `fileType?: string` (alias: `file_type`)
-- **Response (`200 OK`):** `Source[]` (`uploadedAt` serialized as UTC ISO-8601).
+- **Response (`200 OK`):** `Source[]` (`uploadedAt` serialized as UTC ISO-8601). Use the source detail endpoint for passages from user uploads.
+
+### `POST /api/v1/sources/upload`
+
+- **Multipart fields:** `file` (required), `department` (optional), and `organizationId` (optional with one membership, otherwise required). `organizationId` may also be a query parameter.
+- **Authorization:** Session, allowed Origin, CSRF token, and an owner, admin, or member role in the workspace.
+- **Supported content:** PDF with selectable text, UTF-8 TXT, and UTF-8 CSV. Default file limit is 25 MB, set by `MAX_UPLOAD_SIZE_MB`. PDF input is limited to 200 pages. All uploads have a 500,000 extracted character limit.
+- **Response (`201 Created`):** Source metadata with `hasOriginal: true`. The original and extracted text are committed before the response. A retry with identical bytes in the same workspace returns the same record and its original metadata.
+- **Errors:** `413` oversized file, `415` unsupported format, `422` missing file or unreadable text. Rejected uploads produce no source record.
+
+### `GET /api/v1/sources/{source_id}`
+
+Returns one authorized source with its text chunks ordered by chunk index. PDF page numbers for uploads are one-based positions in the PDF file. Accepts `organizationId`.
+
+### `GET /api/v1/sources/{source_id}/original`
+
+Returns the original uploaded bytes as an attachment. Accepts `organizationId`. Curated sources use their external source links.
 
 ### `GET /api/v1/timeline`
 - **Query:** `organizationId?: string` (alias: `organization_id`), `department?: string`, `eventType?: string` (alias: `category`), `search?: string` (alias: `q`), `startDate?: datetime` (alias: `start_date`), `endDate?: datetime` (alias: `end_date`)
@@ -117,9 +133,6 @@ All `/api/v1/auth/*` responses set `Cache-Control: no-store`. Server sessions ar
 
 ---
 
-## Deferred Endpoints (`501 Not Implemented` until Phase 5)
+## Unavailable feature
 
-All deferred endpoints still require authenticated session, `Origin`, `X-CSRF-Token`, and `owner`/`admin`/`member` role authorization before returning `501`:
-
-- `POST /api/v1/sources/upload` — Returns `501 Not Implemented` (`Document upload and Gemini extraction are deferred to Phase 5.`).
-- `POST /api/v1/memory/ask` — Returns `501 Not Implemented` (`Ask Memory AI reasoning is deferred to Phase 5 (Gemini integration).`).
+`POST /api/v1/memory/ask` checks session, CSRF, Origin, and workspace membership before returning `501`. The frontend does not expose it in navigation until a provider is implemented.

@@ -3,7 +3,6 @@ import {
   ArrowUpRight,
   AlertTriangle,
   Network,
-  MessageSquareText,
   FileText,
   Clock,
 } from 'lucide-react';
@@ -30,7 +29,6 @@ interface OverviewPageProps {
   insights: MemoryInsight[];
   onNavigate: (page: NavPage) => void;
   onInspectEntityInGraph: (entityId: string) => void;
-  onOpenAskWithQuestion: (question: string) => void;
 }
 
 export function OverviewPage({
@@ -43,7 +41,6 @@ export function OverviewPage({
   insights,
   onNavigate,
   onInspectEntityInGraph,
-  onOpenAskWithQuestion,
 }: OverviewPageProps) {
   if (activeOrg.isEmpty || entities.length === 0) {
     return (
@@ -64,7 +61,7 @@ export function OverviewPage({
             {activeOrg.name} has no indexed memory records yet
           </h2>
           <p className="text-[14px] text-[#8995A8] mt-2 max-w-md mx-auto leading-relaxed">
-            PostgreSQL currently contains zero knowledge entities for this workspace. Run the source ingestion pipeline or inspect Sources once documents are loaded.
+            This workspace has no decision records yet. Open Sources to view or add a document.
           </p>
           <div className="mt-6 flex items-center justify-center gap-3">
             <button
@@ -82,9 +79,7 @@ export function OverviewPage({
 
   const evidenceSupportedCount =
     stats?.evidenceSupportedRelationships ??
-    relationships.filter(
-      (r) => r.evidenceStatus === 'supported' || Boolean(r.evidenceRef)
-    ).length;
+    relationships.filter((relationship) => relationship.evidenceStatus === 'supported').length;
   const completedSources = sources.filter((s) => s.status === 'completed').length;
   const openInsights = insights.filter((i) => i.status === 'open');
   const primaryInsight = insights[0];
@@ -118,10 +113,10 @@ export function OverviewPage({
       <section className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-[#273244]">
         <div className="space-y-1.5">
           <div className="text-[12.5px] text-[#8995A8]">
-            {activeOrg.name} · PostgreSQL Knowledge Graph
+            {activeOrg.name}
           </div>
           <h2 className="text-[24px] lg:text-[28px] font-semibold tracking-tight text-[#E7ECF4]">
-            Institutional Memory Workspace
+            Review past decisions
           </h2>
           <p className="text-[14px] text-[#8995A8] max-w-2xl leading-relaxed">
             {activeOrg.subtitle}
@@ -129,18 +124,6 @@ export function OverviewPage({
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0">
-          <button
-            type="button"
-            onClick={() =>
-              primaryInsight
-                ? onOpenAskWithQuestion(primaryInsight.title)
-                : onNavigate('ask')
-            }
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#171E29] border border-[#273244] hover:border-[#36455E] text-[13px] font-medium text-[#E7ECF4] transition-colors whitespace-nowrap"
-          >
-            <MessageSquareText className="w-4 h-4 text-[#9A83F5]" />
-            Ask Memory
-          </button>
           <button
             type="button"
             onClick={() => onNavigate('graph')}
@@ -305,13 +288,13 @@ export function OverviewPage({
         )}
       </section>
 
-      {/* Secondary Row: Recent Decisions + Recent Organizational Events & Activity Feed */}
+      {/* Secondary Row: Recorded decisions and recommendations + Recent Organizational Events & Activity Feed */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Recent Important Decisions */}
         <div className="lg:col-span-5 rounded-xl bg-[#121821] border border-[#273244] overflow-hidden">
           <div className="px-5 py-3.5 border-b border-[#273244] flex items-center justify-between">
             <h3 className="text-[14.5px] font-semibold text-[#E7ECF4]">
-              Recent Decisions
+              Recorded decisions and recommendations
             </h3>
             <button
               type="button"

@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app.core.config import REPO_ROOT, Settings, get_settings
+from app.core.config import Settings, get_settings
 from app.main import create_application
 
 
@@ -99,16 +99,6 @@ def test_production_disables_openapi_and_docs() -> None:
     assert client.get("/docs").status_code == 404
     assert client.get("/redoc").status_code == 404
     assert client.get("/openapi.json").status_code == 404
-
-
-def test_resolved_upload_dir_is_anchored_to_repo_root(
-    monkeypatch: pytest.MonkeyPatch, tmp_path
-) -> None:
-    """Relative upload_dir always resolves against REPO_ROOT regardless of CWD."""
-    monkeypatch.chdir(tmp_path)
-    settings = Settings(_env_file=None, upload_dir="data/uploads")
-
-    assert settings.resolved_upload_dir == (REPO_ROOT / "data/uploads").resolve()
 
 
 def test_settings_validation_rejects_invalid_values() -> None:

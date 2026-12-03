@@ -29,8 +29,6 @@ interface AskMemoryPageProps {
   relationships: Relationship[];
   conversations: ChatConversation[];
   activeConversationId: string;
-  pendingQuestion: string | null;
-  onClearPendingQuestion: () => void;
   onSelectConversation: (id: string) => void;
   onUpdateConversations: (updater: (prev: ChatConversation[]) => ChatConversation[]) => void;
   onAskMemory: (request: AskMemoryRequest) => Promise<AskMemoryResponse>;
@@ -46,8 +44,6 @@ export function AskMemoryPage({
   relationships,
   conversations,
   activeConversationId,
-  pendingQuestion,
-  onClearPendingQuestion,
   onSelectConversation,
   onUpdateConversations,
   onAskMemory,
@@ -179,22 +175,6 @@ export function AskMemoryPage({
       onUpdateConversations,
     ]
   );
-
-  useEffect(() => {
-    if (pendingQuestion && !activeOrg.isEmpty && entities.length > 0 && isAskAvailable) {
-      void submitQuestion(pendingQuestion);
-      onClearPendingQuestion();
-    } else if (pendingQuestion && !isAskAvailable) {
-      onClearPendingQuestion();
-    }
-  }, [
-    pendingQuestion,
-    activeOrg.isEmpty,
-    entities.length,
-    isAskAvailable,
-    submitQuestion,
-    onClearPendingQuestion,
-  ]);
 
   useEffect(() => {
     threadEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });

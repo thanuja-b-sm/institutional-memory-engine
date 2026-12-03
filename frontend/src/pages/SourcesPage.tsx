@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -9,11 +9,9 @@ import {
   FileSpreadsheet,
   FileText,
   Loader2,
-  RefreshCw,
   Upload,
 } from 'lucide-react';
 import {
-  Department,
   Organization,
   Source,
   SourceStatus,
@@ -25,16 +23,14 @@ import {
   RELATIONSHIP_TYPE_LABELS,
 } from '../utils/semantics';
 
-const MAX_FILE_SIZE_MB = 25;
-const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
+import { MemoryApi } from '../services/api/MemoryApi';
 
 interface SourcesPageProps {
   activeOrg: Organization;
-  isUploadAvailable?: boolean;
-  canReprocess?: boolean;
+  isUploadAvailable: boolean;
+  sourceApi: Pick<MemoryApi, 'getSource' | 'getSourceDownloadUrl'>;
   sources: Source[];
   onUploadSource: (input: UploadSourceInput) => Promise<Source>;
-  onRetrySource: (sourceId: string) => Promise<Source>;
   onInspectEntityInGraph: (entityId: string) => void;
 }
 
@@ -81,33 +77,15 @@ function StatusDisplay({ status }: { status: SourceStatus }) {
 
 export function SourcesPage({
   activeOrg,
-  isUploadAvailable = true,
-  canReprocess = true,
+  isUploadAvailable,
+  sourceApi,
   sources,
   onUploadSource,
-  onRetrySource,
   onInspectEntityInGraph,
 }: SourcesPageProps) {
-  const availableDepartments = useMemo(() => {
-    const defaults = [
-      'Safety Oversight',
-      'Human Spaceflight',
-      'Quality Assurance',
-      'Investigation',
-      'Engineering',
-    ];
-    return Array.from(new Set([...sources.map((s) => s.department), ...defaults])).filter(
-      Boolean
-    );
-  }, [sources]);
-
   const [statusFilter, setStatusFilter] = useState<SourceStatus | 'all'>('all');
-  const [selectedSourceId, setSelectedSourceId] = useState<string>(
-    sources[0]?.id ?? ''
-  );
-  const [uploadDept, setUploadDept] = useState<Department>(
-    sources[0]?.department ?? 'Safety Oversight'
-  );
+  const [selectedSourceId, setSelectedSourceId] = useState('');
+  const [uploadDept, setUploadDept] = useState('');
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -118,63 +96,50 @@ export function SourcesPage({
     return sources.filter((s) => s.status === statusFilter);
   }, [sources, statusFilter]);
 
-  const selectedSource =
-    sources.find((s) => s.id === selectedSourceId) ?? visibleSources[0] ?? null;
+  const selection =
+    visibleSources.find((source) => source.id === selectedSourceId) ?? visibleSources[0];
+  const uploadSourceId = selection?.hasOriginal ? selection.id : undefined;
+  const organizationId = activeOrg.id;
+  const [detail, setDetail] = useState<{ sourceId: string; source?: Source; error?: string }>();
+  const [detailAttempt, setDetailAttempt] = useState(0);
 
-  const submitUpload = async (input: UploadSourceInput) => {
-    const ext = input.filename.split('.').pop()?.toLowerCase() ?? '';
-    if (!['pdf', 'docx', 'txt', 'csv'].includes(ext)) {
-      setUploadError(
-        `Unsupported file format ".${ext || 'unknown'}". Supported formats: PDF, DOCX, TXT, and CSV.`
-      );
+  useEffect(() => {
+    if (!uploadSourceId) return;
+    const request = new AbortController();
+    void sourceApi.getSource(uploadSourceId, organizationId, request.signal)
+      .then((source) => {
+        if (!request.signal.aborted) setDetail({ sourceId: uploadSourceId, source });
+      })
+      .catch((error: unknown) => {
+        if (request.signal.aborted) return;
+        setDetail({
+          sourceId: uploadSourceId,
+          error: error instanceof Error ? error.message : 'Unable to load extracted text.',
+        });
+      });
+    return () => request.abort();
+  }, [sourceApi, organizationId, uploadSourceId, detailAttempt]);
+
+  const currentDetail = detail?.sourceId === uploadSourceId ? detail : undefined;
+  const selectedSource = currentDetail?.source ?? selection;
+  const isLoadingText = Boolean(uploadSourceId && !currentDetail);
+
+  const handleFileList = async (files: FileList | null) => {
+    if (!isUploadAvailable || isUploading || !files?.length) return;
+    if (files.length !== 1) {
+      setUploadError('Choose one file at a time.');
       return;
     }
-
-    if (input.fileSizeBytes > MAX_FILE_SIZE_BYTES) {
-      setUploadError(
-        `File "${input.filename}" exceeds the ${MAX_FILE_SIZE_MB} MB upload limit.`
-      );
-      return;
-    }
-
     setUploadError(null);
     setIsUploading(true);
     try {
-      const created = await onUploadSource({
-        ...input,
-        organizationId: activeOrg.id,
-      });
+      const created = await onUploadSource({ file: files[0], department: uploadDept.trim() });
       setSelectedSourceId(created.id);
       setStatusFilter('all');
     } catch (err) {
-      setUploadError(
-        err instanceof Error ? err.message : 'Unable to submit document upload.'
-      );
+      setUploadError(err instanceof Error ? err.message : 'Unable to upload the document.');
     } finally {
       setIsUploading(false);
-    }
-  };
-
-  const handleFileList = (files: FileList | null) => {
-    if (!files || files.length === 0) return;
-    const file = files[0];
-    void submitUpload({
-      file,
-      filename: file.name,
-      fileSizeBytes: file.size,
-      department: uploadDept,
-      organizationId: activeOrg.id,
-    });
-  };
-
-  const handleRunPendingOrRetry = async (source: Source) => {
-    setUploadError(null);
-    try {
-      await onRetrySource(source.id);
-    } catch (err) {
-      setUploadError(
-        err instanceof Error ? err.message : 'Unable to reprocess source document.'
-      );
     }
   };
 
@@ -183,25 +148,11 @@ export function SourcesPage({
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 border-b border-[#273244]">
         <div>
           <h2 className="text-[22px] font-semibold text-[#E7ECF4]">
-            Knowledge Sources & Ingestion
+            Source documents
           </h2>
           <p className="text-[13.5px] text-[#8995A8] mt-1">
-            Inspect verified source documents, provenance metadata, cryptographic checksums, structured text chunks, and extracted knowledge graph records.
+            Upload records and inspect their text and source details.
           </p>
-        </div>
-        <div className="flex items-center gap-3 text-[12px] text-[#8995A8] font-mono tabular-nums">
-          <span>
-            {sources.filter((s) => s.status === 'completed').length} completed
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            {sources.filter((s) => s.status === 'processing' || s.status === 'pending').length}{' '}
-            in queue
-          </span>
-          <span aria-hidden="true">·</span>
-          <span className="text-[#F28289]">
-            {sources.filter((s) => s.status === 'failed').length} failed
-          </span>
         </div>
       </div>
 
@@ -209,13 +160,13 @@ export function SourcesPage({
         aria-label="Document upload workspace"
         onDragOver={(e) => {
           e.preventDefault();
-          setIsDragging(true);
+          if (isUploadAvailable && !isUploading) setIsDragging(true);
         }}
         onDragLeave={() => setIsDragging(false)}
         onDrop={(e) => {
           e.preventDefault();
           setIsDragging(false);
-          handleFileList(e.dataTransfer.files);
+          void handleFileList(e.dataTransfer.files);
         }}
         className={`rounded-xl border border-dashed p-6 transition-colors ${
           isDragging
@@ -230,50 +181,43 @@ export function SourcesPage({
             </div>
             <div>
               <h3 className="text-[15px] font-semibold text-[#E7ECF4]">
-                Drop organizational records here to queue ingestion
+                Upload a document
               </h3>
               <p className="text-[13px] text-[#8995A8] mt-1">
-                Supported formats: <span className="font-mono text-[#D3DCE8]">PDF</span> ·{' '}
-                <span className="font-mono text-[#D3DCE8]">DOCX</span> ·{' '}
-                <span className="font-mono text-[#D3DCE8]">TXT</span> ·{' '}
-                <span className="font-mono text-[#D3DCE8]">CSV</span> (max {MAX_FILE_SIZE_MB} MB)
+                Text-based PDF, UTF-8 TXT, or UTF-8 CSV. Drop one file here or choose a file.
               </p>
               {!isUploadAvailable && (
                 <p
                   role="status"
                   className="text-[12px] text-[#F0BD5E] mt-1.5"
                 >
-                  Interactive file upload is disabled in this configuration; displaying persisted PostgreSQL source records below.
+                  Your access allows you to view documents in this workspace.
                 </p>
               )}
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <label htmlFor="upload-dept-select" className="sr-only">
-              Target organizational unit for uploaded document
+            <label className="flex flex-col gap-1 text-[12px] text-[#B9C4D6]">
+              Department (optional)
+              <input
+                value={uploadDept}
+                maxLength={100}
+                onChange={(event) => setUploadDept(event.target.value)}
+                disabled={!isUploadAvailable || isUploading}
+                className="h-9 px-3 rounded-lg bg-[#0D1117] border border-[#273244] text-[#E7ECF4] disabled:opacity-50"
+              />
             </label>
-            <select
-              id="upload-dept-select"
-              value={uploadDept}
-              onChange={(e) => setUploadDept(e.target.value as Department)}
-              disabled={!isUploadAvailable}
-              className="h-9 px-3 rounded-lg bg-[#0D1117] border border-[#273244] text-[12.5px] text-[#E7ECF4] focus:border-[#648DFF] disabled:opacity-50"
-            >
-              {availableDepartments.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
 
             <input
               ref={fileInputRef}
               type="file"
-              accept=".pdf,.docx,.txt,.csv"
+              accept=".pdf,.txt,.csv"
+              disabled={!isUploadAvailable || isUploading}
+              tabIndex={-1}
               className="sr-only"
               onChange={(e) => {
-                handleFileList(e.target.files);
+                void handleFileList(e.target.files);
                 e.target.value = '';
               }}
             />
@@ -284,7 +228,7 @@ export function SourcesPage({
               onClick={() => fileInputRef.current?.click()}
               className="px-3.5 py-2 rounded-lg bg-[#171E29] border border-[#273244] hover:border-[#648DFF] disabled:opacity-50 text-[12.5px] font-medium text-[#E7ECF4] transition-colors whitespace-nowrap"
             >
-              {isUploading ? 'Uploading…' : 'Choose File'}
+              {isUploading ? 'Extracting text…' : 'Choose file'}
             </button>
           </div>
         </div>
@@ -362,30 +306,14 @@ export function SourcesPage({
                           </span>
                         </div>
                         <div className="text-[12px] text-[#8995A8] mt-0.5 truncate">
-                          {src.code} · {src.department} · {src.extractionSummary}
+                          {[src.code, src.department, src.extractionSummary].filter(Boolean).join(' · ')}
                         </div>
                       </div>
                     </button>
 
                     <div className="flex items-center justify-between sm:justify-end gap-3 pl-7 sm:pl-0 shrink-0">
                       <StatusDisplay status={src.status} />
-                      {canReprocess && (src.status === 'failed' || src.status === 'pending') && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            void handleRunPendingOrRetry(src);
-                          }}
-                          aria-label={
-                            src.status === 'failed'
-                              ? `Retry extraction for ${src.title}`
-                              : `Start extraction for ${src.title}`
-                          }
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#0D1117] border border-[#273244] hover:border-[#648DFF] text-[11.5px] text-[#E7ECF4] transition-colors whitespace-nowrap"
-                        >
-                          <RefreshCw className="w-3 h-3" />
-                          {src.status === 'failed' ? 'Retry' : 'Process'}
-                        </button>
-                      )}
+
                     </div>
                   </div>
                 );
@@ -397,7 +325,7 @@ export function SourcesPage({
         <div className="xl:col-span-5 rounded-xl bg-[#121821] border border-[#273244] overflow-hidden">
           {!selectedSource ? (
             <div className="p-8 text-center text-[13.5px] text-[#8995A8]">
-              Select a source document to inspect extracted entities and proposed relationships.
+              Select a document to see its text and source details.
             </div>
           ) : (
             <div className="divide-y divide-[#273244]">
@@ -413,9 +341,18 @@ export function SourcesPage({
                   {selectedSource.title}
                 </h3>
                 <div className="text-[12px] text-[#8995A8] mt-1">
-                  {selectedSource.filename} · Indexed by{' '}
+                  {selectedSource.filename} · Added by{' '}
                   {selectedSource.uploadedBy} ({selectedSource.uploadedAt})
                 </div>
+
+                {selectedSource.hasOriginal && (
+                  <a
+                    className="inline-flex mt-3 text-[13px] text-[#89ABFF] hover:underline"
+                    href={sourceApi.getSourceDownloadUrl(selectedSource.id, organizationId)}
+                  >
+                    Download original
+                  </a>
+                )}
 
                 {(selectedSource.sourceUrl ||
                   selectedSource.publisher ||
@@ -489,9 +426,7 @@ export function SourcesPage({
               <div className="p-5">
                 <div className="flex items-center justify-between mb-2">
                   <div className="text-[12px] font-medium text-[#8995A8]">
-                    {selectedSource.chunks && selectedSource.chunks.length > 0
-                      ? 'Verified Document Chunks'
-                      : 'Document Excerpt'}
+                    {selectedSource.hasOriginal ? 'Extracted text' : 'Curated source passages'}
                   </div>
                   {selectedSource.chunks && selectedSource.chunks.length > 0 && (
                     <span className="font-mono text-[11.5px] text-[#8995A8] tabular-nums">
@@ -499,7 +434,23 @@ export function SourcesPage({
                     </span>
                   )}
                 </div>
-                {selectedSource.chunks && selectedSource.chunks.length > 0 ? (
+                {isLoadingText ? (
+                  <p role="status" className="text-[13px] text-[#B9C4D6]">Loading extracted text…</p>
+                ) : currentDetail?.error ? (
+                  <div role="alert" className="space-y-2 text-[13px] text-[#F28289]">
+                    <p>{currentDetail.error}</p>
+                    <button
+                      type="button"
+                      className="text-[#89ABFF] underline"
+                      onClick={() => {
+                        setDetail(undefined);
+                        setDetailAttempt((attempt) => attempt + 1);
+                      }}
+                    >
+                      Retry loading text
+                    </button>
+                  </div>
+                ) : selectedSource.chunks?.length ? (
                   <div className="space-y-2.5 max-h-[320px] overflow-y-auto pr-1">
                     {selectedSource.chunks.map((chunk) => (
                       <div
@@ -517,7 +468,7 @@ export function SourcesPage({
                             </span>
                           )}
                         </div>
-                        <p className="text-[12.5px] text-[#C5D0E0] leading-relaxed">
+                        <p className="whitespace-pre-wrap break-words text-[12.5px] text-[#C5D0E0] leading-relaxed">
                           {chunk.content}
                         </p>
                       </div>
@@ -534,7 +485,7 @@ export function SourcesPage({
               <div className="p-5">
                 <div className="flex items-center justify-between mb-2.5">
                   <h4 className="text-[12.5px] font-medium text-[#8995A8]">
-                    Extracted Entity Preview
+                    Linked records
                   </h4>
                   <span className="font-mono text-[11.5px] text-[#8995A8] tabular-nums">
                     {selectedSource.extractedEntities.length}
@@ -542,7 +493,7 @@ export function SourcesPage({
                 </div>
                 {selectedSource.extractedEntities.length === 0 ? (
                   <p className="text-[12.5px] text-[#6B778B]">
-                    No entities extracted yet.
+                    No linked records.
                   </p>
                 ) : (
                   <div className="space-y-1.5">
@@ -592,7 +543,7 @@ export function SourcesPage({
                 </div>
                 {selectedSource.proposedRelationships.length === 0 ? (
                   <p className="text-[12.5px] text-[#6B778B]">
-                    No relationship triples proposed yet.
+                    No proposed relationships.
                   </p>
                 ) : (
                   <div className="space-y-2">

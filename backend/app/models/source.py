@@ -9,6 +9,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -121,3 +122,14 @@ class SourceChunk(Base):
         default=utc_now,
         nullable=False,
     )
+
+
+class SourceOriginal(Base):
+    """Original bytes of a user upload, loaded only for explicit downloads."""
+
+    __tablename__ = "source_originals"
+
+    source_id: Mapped[str] = mapped_column(
+        ForeignKey("sources.id", ondelete="CASCADE"), primary_key=True
+    )
+    content: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)

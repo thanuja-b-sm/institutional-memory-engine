@@ -147,8 +147,10 @@ export class ApiClient {
       headers['X-CSRF-Token'] = this.csrfToken;
     }
 
-    let body: string | undefined;
-    if (options.body !== undefined) {
+    let body: BodyInit | undefined;
+    if (options.body instanceof FormData) {
+      body = options.body;
+    } else if (options.body !== undefined) {
       headers['Content-Type'] = 'application/json';
       body = JSON.stringify(options.body);
     }
@@ -159,36 +161,6 @@ export class ApiClient {
         method,
         headers,
         body,
-        credentials: 'include',
-        signal: options.signal,
-      },
-      { skipUnauthorizedHandler: options.skipUnauthorizedHandler }
-    );
-  }
-
-  public async uploadFormData<T>(
-    path: string,
-    formData: FormData,
-    options: {
-      query?: Record<string, string | undefined>;
-      signal?: AbortSignal;
-      skipUnauthorizedHandler?: boolean;
-    } = {}
-  ): Promise<T> {
-    const url = this.buildUrl(path, options.query);
-    const headers: Record<string, string> = {
-      Accept: 'application/json',
-    };
-    if (this.csrfToken) {
-      headers['X-CSRF-Token'] = this.csrfToken;
-    }
-    // Do NOT set Content-Type manually so fetch attaches the multipart boundary automatically
-    return this.execute<T>(
-      url,
-      {
-        method: 'POST',
-        headers,
-        body: formData,
         credentials: 'include',
         signal: options.signal,
       },

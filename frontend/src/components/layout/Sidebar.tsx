@@ -22,6 +22,7 @@ import {
 interface SidebarProps {
   activePage: NavPage;
   onNavigate: (page: NavPage) => void;
+  showAsk?: boolean;
   organizations: Organization[];
   activeOrg: Organization;
   onSelectOrg: (org: Organization) => void;
@@ -74,6 +75,7 @@ function formatRoleLabel(role?: MembershipRole): string {
 export function Sidebar({
   activePage,
   onNavigate,
+  showAsk = false,
   organizations,
   activeOrg,
   onSelectOrg,
@@ -211,7 +213,7 @@ export function Sidebar({
 
       {/* Primary Navigation */}
       <nav aria-label="Primary navigation" className="flex-1 overflow-y-auto px-3 py-3 space-y-0.5">
-        {NAV_ITEMS.map((item) => {
+        {NAV_ITEMS.filter((item) => item.id !== 'ask' || showAsk).map((item) => {
           const Icon = item.icon;
           const isActive = activePage === item.id;
           return (

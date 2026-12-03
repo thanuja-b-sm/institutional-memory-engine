@@ -45,8 +45,7 @@ function isGraphData(value: RawGraphEntityDetail): value is GraphData {
 export class HttpMemoryApi implements MemoryApi {
   public readonly capabilities: MemoryApiCapabilities = {
     askMemory: false,
-    uploadSource: false,
-    reprocessSource: false,
+    uploadSource: true,
   };
 
   private readonly client: ApiClient;
@@ -139,19 +138,28 @@ export class HttpMemoryApi implements MemoryApi {
     });
   }
 
-  public async uploadSource(input: UploadSourceInput): Promise<Source> {
-    if (!input.file) {
-      throw new Error('A File object is required when uploading to FastAPI in API mode.');
-    }
+  public getSource(sourceId: string, organizationId: string, signal: AbortSignal): Promise<Source> {
+    return this.client.requestJson<Source>(`/sources/${encodeURIComponent(sourceId)}`, {
+      query: { organizationId },
+      signal,
+    });
+  }
 
+  public getSourceDownloadUrl(sourceId: string, organizationId: string): string {
+    return this.client.buildUrl(`/sources/${encodeURIComponent(sourceId)}/original`, { organizationId });
+  }
+
+  public async uploadSource(input: UploadSourceInput): Promise<Source> {
     const formData = new FormData();
-    formData.append('file', input.file, input.filename);
-    formData.append('department', input.department);
+    formData.append('file', input.file);
+    if (input.department) {
+      formData.append('department', input.department);
+    }
     if (input.organizationId) {
       formData.append('organizationId', input.organizationId);
     }
 
-    return this.client.uploadFormData<Source>('/sources/upload', formData);
+    return this.client.requestJson<Source>('/sources/upload', { method: 'POST', body: formData });
   }
 
   public async askMemory(request: AskMemoryRequest): Promise<AskMemoryResponse> {

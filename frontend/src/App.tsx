@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   RefreshCw,
@@ -70,7 +70,6 @@ export default function App() {
   const [overviewStats, setOverviewStats] = useState<OverviewStats | null>(null);
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string>('');
-  const [pendingAskQuestion, setPendingAskQuestion] = useState<string | null>(null);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
 
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
@@ -85,14 +84,18 @@ export default function App() {
     source?: Source | null;
   }>({ ref: null, source: null });
 
+  const workspaceLoad = useRef(0);
   const loadWorkspace = useCallback(
-    async (organizationId?: string, preserveSelection = false) => {
+    async (organizationId?: string) => {
+      const load = ++workspaceLoad.current;
       setIsLoading(true);
       setLoadError(null);
       setActionError(null);
+      setModalEvidence({ ref: null });
 
       try {
         const overview = await memoryApi.getOverview(organizationId);
+        if (load !== workspaceLoad.current) return;
         setOrganizations(overview.organizations);
         setActiveOrg(overview.organization);
         setEntities(overview.entities);
@@ -109,22 +112,17 @@ export default function App() {
             : overview.conversations[0]?.id ?? ''
         );
 
-        if (!preserveSelection) {
-          if (overview.organization.isEmpty || overview.entities.length === 0) {
-            setSelectedEntityId(null);
-          } else {
-            setSelectedEntityId(overview.entities[0]?.id ?? null);
-          }
-          setSelectedEdgeId(null);
-        }
+        setSelectedEntityId(overview.entities[0]?.id ?? null);
+        setSelectedEdgeId(null);
       } catch (err) {
+        if (load !== workspaceLoad.current) return;
         const message =
           err instanceof Error
             ? err.message
             : 'Unable to load organizational memory workspace.';
         setLoadError(message);
       } finally {
-        setIsLoading(false);
+        if (load === workspaceLoad.current) setIsLoading(false);
       }
     },
     [memoryApi]
@@ -137,39 +135,6 @@ export default function App() {
     const defaultOrgId = currentUser?.memberships[0]?.organizationId;
     void loadWorkspace(defaultOrgId);
   }, [authStatus, currentUser, loadWorkspace]);
-
-  // Poll source statuses while any ingested document is pending or processing
-  const hasActiveIngestion = useMemo(
-    () => sources.some((s) => s.status === 'pending' || s.status === 'processing'),
-    [sources]
-  );
-
-  useEffect(() => {
-    if (!memoryApi || !hasActiveIngestion || activeOrg.id === 'loading') return;
-
-    let cancelled = false;
-    const intervalId = window.setInterval(() => {
-      void memoryApi
-        .getSources(activeOrg.id)
-        .then((latestSources) => {
-          if (!cancelled) {
-            setSources(latestSources);
-          }
-        })
-        .catch((err) => {
-          if (!cancelled) {
-            setActionError(
-              err instanceof Error ? err.message : 'Failed to refresh source status.'
-            );
-          }
-        });
-    }, 750);
-
-    return () => {
-      cancelled = true;
-      window.clearInterval(intervalId);
-    };
-  }, [hasActiveIngestion, activeOrg.id, memoryApi]);
 
   const openInsightCount = useMemo(
     () => insights.filter((i) => i.status === 'open').length,
@@ -198,14 +163,6 @@ export default function App() {
   };
 
   const handleInspectEntityInGraph = (entityId: string) => {
-    if (activeOrg.isEmpty && organizations[0] && !organizations[0].isEmpty) {
-      void loadWorkspace(organizations[0].id, true).then(() => {
-        setSelectedEntityId(entityId);
-        setSelectedEdgeId(null);
-        setActivePage('graph');
-      });
-      return;
-    }
     setSelectedEntityId(entityId);
     setSelectedEdgeId(null);
     setActivePage('graph');
@@ -215,20 +172,6 @@ export default function App() {
     const matchedSource =
       explicitSource ?? sources.find((s) => s.id === ref.sourceId) ?? null;
     setModalEvidence({ ref, source: matchedSource });
-  };
-
-  const handleOpenAskWithQuestion = (question: string) => {
-    setActivePage('ask');
-    const targetConv = conversations[0];
-    if (targetConv) {
-      setActiveConversationId(targetConv.id);
-      const firstMsg = targetConv.messages[0]?.content;
-      if (firstMsg?.toLowerCase() !== question.toLowerCase()) {
-        setPendingAskQuestion(question);
-      }
-      return;
-    }
-    setPendingAskQuestion(question);
   };
 
   const handleToggleInsightReviewed = async (insightId: string) => {
@@ -255,30 +198,15 @@ export default function App() {
   };
 
   const handleUploadSource = async (input: UploadSourceInput): Promise<Source> => {
-    if (!memoryApi) {
-      throw new Error('Data provider is unavailable.');
+    const load = workspaceLoad.current;
+    const created = await memoryApi.uploadSource({ ...input, organizationId: activeOrg.id });
+    if (load === workspaceLoad.current) {
+      setSources((previous) => {
+        if (previous.some((source) => source.id === created.id)) return previous;
+        return [created, ...previous];
+      });
     }
-    setActionError(null);
-    const created = await memoryApi.uploadSource({
-      ...input,
-      organizationId: input.organizationId ?? activeOrg.id,
-    });
-    setSources((prev) => [created, ...prev]);
     return created;
-  };
-
-  const handleRetrySource = async (sourceId: string): Promise<Source> => {
-    setActionError(null);
-    if (!memoryApi?.reprocessSource) {
-      throw new Error(
-        'Source reprocessing endpoint is not configured in HTTP API mode.'
-      );
-    }
-    const updated = await memoryApi.reprocessSource(sourceId);
-    setSources((prev) =>
-      prev.map((s) => (s.id === sourceId ? updated : s))
-    );
-    return updated;
   };
 
   const handleAskMemory = async (
@@ -308,7 +236,7 @@ export default function App() {
   const activeUserRole = useMemo(
     () =>
       currentUser?.memberships.find((m) => m.organizationId === activeOrg.id)
-        ?.role ?? currentUser?.memberships[0]?.role,
+        ?.role,
     [currentUser, activeOrg.id]
   );
 
@@ -367,6 +295,7 @@ export default function App() {
     <div className="h-screen w-screen overflow-hidden flex bg-[#0D1117] text-[#E7ECF4]">
       <Sidebar
         activePage={activePage}
+        showAsk={capabilities.askMemory}
         onNavigate={setActivePage}
         organizations={organizations.length > 0 ? organizations : [activeOrg]}
         activeOrg={activeOrg}
@@ -467,7 +396,6 @@ export default function App() {
                   stats={overviewStats}
                   onNavigate={setActivePage}
                   onInspectEntityInGraph={handleInspectEntityInGraph}
-                  onOpenAskWithQuestion={handleOpenAskWithQuestion}
                 />
               )}
 
@@ -491,8 +419,6 @@ export default function App() {
                   relationships={relationships}
                   conversations={conversations}
                   activeConversationId={activeConversationId}
-                  pendingQuestion={pendingAskQuestion}
-                  onClearPendingQuestion={() => setPendingAskQuestion(null)}
                   onSelectConversation={setActiveConversationId}
                   onUpdateConversations={setConversations}
                   onAskMemory={handleAskMemory}
@@ -527,11 +453,11 @@ export default function App() {
               {activePage === 'sources' && (
                 <SourcesPage
                   activeOrg={activeOrg}
-                  isUploadAvailable={capabilities.uploadSource}
-                  canReprocess={capabilities.reprocessSource}
+                  key={activeOrg.id}
+                  isUploadAvailable={capabilities.uploadSource && activeUserRole !== undefined && activeUserRole !== 'viewer'}
+                  sourceApi={memoryApi}
                   sources={sources}
                   onUploadSource={handleUploadSource}
-                  onRetrySource={handleRetrySource}
                   onInspectEntityInGraph={handleInspectEntityInGraph}
                 />
               )}

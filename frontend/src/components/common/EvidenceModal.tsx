@@ -99,11 +99,11 @@ export function EvidenceModal({
         <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
           <div>
             <div className="text-[12px] font-medium text-[#8995A8] mb-2">
-              Indexed Excerpt
+              {source?.hasOriginal ? 'Extracted text' : 'Passage or summary'}
             </div>
-            <blockquote className="p-4 rounded-lg bg-[#0D1117] border border-[#273244] text-[13.5px] text-[#E7ECF4] leading-relaxed">
-              &ldquo;{excerpt}&rdquo;
-            </blockquote>
+            <p className="whitespace-pre-wrap break-words p-4 rounded-lg bg-[#0D1117] border border-[#273244] text-[13.5px] text-[#E7ECF4] leading-relaxed">
+              {excerpt || 'No passage is attached to this record.'}
+            </p>
           </div>
 
           {source && (
@@ -177,7 +177,7 @@ export function EvidenceModal({
 
         <div className="px-6 py-3.5 bg-[#0D1117] border-t border-[#273244] flex items-center justify-between">
           <span className="text-[12px] text-[#8995A8]">
-            PostgreSQL public-record provenance · Verified citation anchor
+            {source?.sourceUrl ? 'Check wording against the original record.' : 'Source details'}
           </span>
           <button
             type="button"

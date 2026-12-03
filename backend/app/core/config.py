@@ -42,10 +42,9 @@ class Settings(BaseSettings):
     login_rate_limit_max_failures: int = Field(default=5, ge=1)
     login_rate_limit_window_minutes: int = Field(default=15, ge=1)
 
-    upload_dir: str = "data/uploads"
     max_upload_size_mb: int = Field(default=25, ge=1, le=500)
 
-    @field_validator("gemini_model", "upload_dir", "app_public_origin")
+    @field_validator("gemini_model", "app_public_origin")
     @classmethod
     def _validate_non_empty(cls, value: str) -> str:
         cleaned = value.strip()
@@ -108,14 +107,6 @@ class Settings(BaseSettings):
         """Enable Secure cookie attribute in HTTPS production; disabled in local HTTP."""
         return self.app_env == "production"
 
-    @property
-    def resolved_upload_dir(self) -> Path:
-        """Resolve upload directory relative to REPO_ROOT rather than CWD."""
-        candidate = Path(self.upload_dir)
-        if candidate.is_absolute():
-            return candidate
-        return (REPO_ROOT / candidate).resolve()
-        
 
 @lru_cache
 def get_settings() -> Settings:

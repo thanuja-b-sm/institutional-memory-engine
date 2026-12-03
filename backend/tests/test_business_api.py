@@ -1,11 +1,15 @@
 """PostgreSQL-backed FastAPI business endpoint integration tests."""
 
 from collections.abc import Generator
+from hashlib import sha256
+from io import BytesIO
 from urllib.parse import urlparse, urlunparse
 
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
+from pypdf import PdfWriter
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
@@ -109,6 +113,7 @@ def seeded_client(
         _env_file=None,
         database_url=test_db_url,
         login_rate_limit_pepper=TEST_PEPPER,
+        max_upload_size_mb=1,
     )
     app = create_application(test_settings)
 
@@ -414,7 +419,7 @@ def test_organization_isolation_and_deferred_endpoints(
                     id="mem-owner-other",
                     user_id="usr-owner-alpha",
                     organization_id="org-other",
-                    role="owner",
+                    role="viewer",
                 )
             )
 
@@ -429,10 +434,106 @@ def test_organization_isolation_and_deferred_endpoints(
         ).status_code
         == 501
     )
-    assert (
-        client.post(
-            "/api/v1/sources/upload?organizationId=org-alpha-test",
-            headers=mutation_headers,
-        ).status_code
-        == 501
+    assert client.post(
+        "/api/v1/sources/upload?organizationId=org-other",
+        files={"file": ("note.txt", b"Record content")},
+        headers=mutation_headers,
+    ).status_code == 403
+
+
+def test_source_upload_persists_original_and_extracts_text(
+    seeded_client: tuple[TestClient, sessionmaker[Session], dict[str, str]],
+) -> None:
+    client, _, headers = seeded_client
+    original = "දත්ත\nSource record.\n".encode()
+    url = "/api/v1/sources/upload"
+
+    response = client.post(
+        url,
+        files={"file": ("review.txt", original, "text/plain")},
+        data={"department": "Engineering", "organizationId": "org-alpha-test"},
+        headers=headers,
     )
+    assert response.status_code == 201
+    uploaded = response.json()
+    assert uploaded["checksumSha256"] == sha256(original).hexdigest()
+    assert uploaded["department"] == "Engineering"
+    assert uploaded["uploadedBy"] == "Alex Taylor"
+    assert uploaded["hasOriginal"] is True
+    assert uploaded["status"] == "completed"
+    assert not uploaded["chunks"]
+
+    source_id = uploaded["id"]
+    detail = client.get(f"/api/v1/sources/{source_id}").json()
+    assert [chunk["content"] for chunk in detail["chunks"]] == ["දත්ත\nSource record."]
+    assert detail["chunks"][0]["pageNumber"] is None
+
+    download = client.get(f"/api/v1/sources/{source_id}/original")
+    assert download.status_code == 200
+    assert download.content == original
+    assert "attachment" in download.headers["Content-Disposition"]
+    assert client.get(f"/api/v1/sources/{source_id}/original?organizationId=other").status_code == 403
+
+    repeat = client.post(
+        url, files={"file": ("copy.txt", original)}, headers=headers,
+    )
+    assert repeat.status_code == 201
+    assert repeat.json()["id"] == source_id
+    assert repeat.json()["filename"] == "review.txt"
+    overview = client.get("/api/v1/overview").json()
+    uploads = [source for source in overview["sources"] if source["hasOriginal"]]
+    assert [source["id"] for source in uploads] == [source_id]
+    assert not uploads[0]["chunks"]
+    listed = next(source for source in client.get("/api/v1/sources").json() if source["id"] == source_id)
+    assert not listed["chunks"]
+
+
+def test_source_upload_reads_pdf_pages_and_preserves_csv_text(
+    seeded_client: tuple[TestClient, sessionmaker[Session], dict[str, str]],
+) -> None:
+    client, _, headers = seeded_client
+    writer = PdfWriter()
+    font = DictionaryObject(
+        {NameObject("/Type"): NameObject("/Font"), NameObject("/Subtype"): NameObject("/Type1"),
+         NameObject("/BaseFont"): NameObject("/Helvetica")}
+    )
+    for text in [b"First decision", b"Later review"]:
+        page = writer.add_blank_page(width=200, height=200)
+        page[NameObject("/Resources")] = DictionaryObject(
+            {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})}
+        )
+        stream = DecodedStreamObject()
+        stream.set_data(b"BT /F1 12 Tf 10 20 Td (" + text + b") Tj ET")
+        page[NameObject("/Contents")] = stream
+    buffer = BytesIO()
+    writer.write(buffer)
+
+    for name, contents, expected in [
+        ("notes.PDF", buffer.getvalue(), [(1, "First decision"), (2, "Later review")]),
+        ("records.csv", b"date,decision\n2026-12-03,proceed", [(None, "date,decision\n2026-12-03,proceed")]),
+    ]:
+        result = client.post("/api/v1/sources/upload", files={"file": (name, contents)}, headers=headers)
+        assert result.status_code == 201, result.text
+        source_id = result.json()["id"]
+        detail = client.get(f"/api/v1/sources/{source_id}").json()
+        assert [(chunk["pageNumber"], chunk["content"]) for chunk in detail["chunks"]] == expected
+
+
+def test_upload_errors_do_not_create_source_records(
+    seeded_client: tuple[TestClient, sessionmaker[Session], dict[str, str]],
+) -> None:
+    client, _, headers = seeded_client
+    url = "/api/v1/sources/upload"
+    for name, contents, expected in [
+        ("bad.docx", b"Unsupported file", 415),
+        ("empty.txt", b"    ", 422),
+        ("garbled.txt", b"\xff", 422),
+        ("broken.pdf", b"%PDF-invalid", 422),
+        ("oversized.txt", b"x" * (1024 * 1024 + 1), 413),
+    ]:
+        result = client.post(url, files={"file": (name, contents)}, headers=headers)
+        assert result.status_code == expected, result.text
+    assert client.post(url, files={"file": ("note.txt", b"Hello")}).status_code == 403
+    assert client.post(url, headers=headers).status_code == 422
+    sources = client.get("/api/v1/sources").json()
+    assert not any(source["hasOriginal"] for source in sources)

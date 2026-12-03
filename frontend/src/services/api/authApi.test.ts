@@ -369,7 +369,6 @@ test('Empty workspace states render cleanly across all views without fabricated 
       insights: [],
       onNavigate: () => {},
       onInspectEntityInGraph: () => {},
-      onOpenAskWithQuestion: () => {},
     })
   );
   assert.match(overviewHtml, /has no indexed memory records yet/);
@@ -391,13 +390,13 @@ test('Empty workspace states render cleanly across all views without fabricated 
     React.createElement(SourcesPage, {
       activeOrg: EMPTY_ORG,
       isUploadAvailable: false,
-      canReprocess: false,
       sources: [],
       onUploadSource: async () => {
         throw new Error('disabled');
       },
-      onRetrySource: async () => {
-        throw new Error('disabled');
+      sourceApi: {
+        getSource: async () => { throw new Error('No sources'); },
+        getSourceDownloadUrl: () => '',
       },
       onInspectEntityInGraph: () => {},
     })
@@ -435,8 +434,6 @@ test('Empty workspace states render cleanly across all views without fabricated 
       relationships: [],
       conversations: [],
       activeConversationId: '',
-      pendingQuestion: null,
-      onClearPendingQuestion: () => {},
       onSelectConversation: () => {},
       onUpdateConversations: () => {},
       onAskMemory: async () => {
@@ -562,7 +559,6 @@ test('Populated case study views render provenance URLs, SHA-256, chunks, and An
       insights: [sampleInsight],
       onNavigate: () => {},
       onInspectEntityInGraph: () => {},
-      onOpenAskWithQuestion: () => {},
     })
   );
   assert.match(overviewHtml, /Historical NASA/);
@@ -572,10 +568,12 @@ test('Populated case study views render provenance URLs, SHA-256, chunks, and An
     React.createElement(SourcesPage, {
       activeOrg: SAMPLE_ORG,
       isUploadAvailable: false,
-      canReprocess: false,
       sources: [sampleSource],
       onUploadSource: async () => sampleSource,
-      onRetrySource: async () => sampleSource,
+      sourceApi: {
+        getSource: async () => sampleSource,
+        getSourceDownloadUrl: () => '',
+      },
       onInspectEntityInGraph: () => {},
     })
   );
@@ -602,8 +600,6 @@ test('Populated case study views render provenance URLs, SHA-256, chunks, and An
       relationships: [sampleRel],
       conversations: [],
       activeConversationId: '',
-      pendingQuestion: null,
-      onClearPendingQuestion: () => {},
       onSelectConversation: () => {},
       onUpdateConversations: () => {},
       onAskMemory: async () => {
@@ -636,7 +632,7 @@ test('Vite dev config resolves root envDir and always instantiates HttpMemoryApi
     envDir: tempEnvDir,
     envPrefix: 'VITE_',
     configFile: false,
-    server: { middlewareMode: true, hmr: false },
+    server: { middlewareMode: true, hmr: false, ws: false },
     optimizeDeps: { noDiscovery: true },
   });
 

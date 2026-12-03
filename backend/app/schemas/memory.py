@@ -165,6 +165,7 @@ class SourceSchema(CamelModel):
     retrieved_at: str | None = None
     page_count: int | None = None
     error_message: str | None = None
+    has_original: bool = False
     extracted_entities: list[ExtractedEntityPreviewSchema] = Field(default_factory=list)
     proposed_relationships: list[ProposedRelationshipPreviewSchema] = Field(
         default_factory=list
