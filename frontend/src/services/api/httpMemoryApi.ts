@@ -29,6 +29,10 @@ export class HttpMemoryApi implements MemoryApi {
     this.client = client;
   }
 
+  public createWorkspace(name: string): Promise<Organization> {
+    return this.client.requestJson<Organization>('/organization', { method: 'POST', body: { name } });
+  }
+
   public async getOrganization(organizationId?: string): Promise<Organization> {
     return this.client.requestJson<Organization>('/organization', {
       query: { organizationId },

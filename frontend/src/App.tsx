@@ -64,6 +64,13 @@ function Workspace({ organizationId, route, auth, user }: {
   const { organization, organizations, insights, sources } = data;
   const role = user.memberships.find((member) => member.organizationId === organizationId)?.role;
   const canEdit = role === 'owner' || role === 'admin' || role === 'member';
+  const canCreateWorkspace = user.memberships.some(({ role }) => role === 'owner' || role === 'admin');
+  const createWorkspace = async (name: string) => {
+    const workspace = await memoryApi.createWorkspace(name);
+    if (await auth.refreshSession()) {
+      window.location.hash = workspaceHref({ page: 'overview', workspace: workspace.id });
+    }
+  };
   const openConnections = (record: string) => {
     window.location.hash = workspaceHref({ page: 'connections', workspace: organizationId, record });
   };
@@ -96,7 +103,8 @@ function Workspace({ organizationId, route, auth, user }: {
 
   return (
     <div className="flex h-dvh min-w-0 flex-col overflow-hidden">
-      <WorkspaceHeader route={route} organizations={organizations} activeOrg={organization} name={user.fullName} onLogout={() => void auth.logout()} />
+      <WorkspaceHeader route={route} organizations={organizations} activeOrg={organization} name={user.fullName} onLogout={() => void auth.logout()}
+        onCreateWorkspace={canCreateWorkspace ? createWorkspace : undefined} />
       {actionError && <p role="alert" className="px-5 pt-3 text-sm text-feedback">{actionError}</p>}
       <main ref={main} className="min-h-0 flex-1 overflow-y-auto">
         {route.page === 'overview' && (

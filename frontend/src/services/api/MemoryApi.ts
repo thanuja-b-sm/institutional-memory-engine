@@ -18,6 +18,7 @@ import {
  * Authoritative frontend API contract backed exclusively by the FastAPI PostgreSQL backend.
  */
 export interface MemoryApi {
+  createWorkspace(name: string): Promise<Organization>;
   getOrganization(organizationId?: string): Promise<Organization>;
   getOverview(organizationId?: string): Promise<OverviewData>;
   getWorkspace(organizationId: string, signal: AbortSignal): Promise<WorkspaceData>;
