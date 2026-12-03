@@ -1,491 +1,152 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AlertTriangle,
-  RefreshCw,
-} from 'lucide-react';
-import {
-  AppNotification,
-  AskMemoryRequest,
-  AskMemoryResponse,
-  ChatConversation,
-  Entity,
-  EvidenceReference,
-  MemoryInsight,
-  NavPage,
-  Organization,
-  OrganizationalEvent,
-  OverviewStats,
-  Relationship,
-  Source,
-  UploadSourceInput,
-} from './types/memory';
-import {
-  useAuth,
-} from './context/AuthContext';
-import { LoginPage } from './pages/LoginPage';
-import { Sidebar } from './components/layout/Sidebar';
-import { TopHeader } from './components/layout/TopHeader';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import type { AuthUser, EvidenceReference, UploadSourceInput } from './types/memory';
+import { useAuth } from './context/AuthContext';
+import { WorkspaceHeader } from './components/layout/WorkspaceHeader';
 import { EvidenceModal } from './components/common/EvidenceModal';
-import { OverviewPage } from './pages/OverviewPage';
-import { KnowledgeGraphPage } from './pages/KnowledgeGraphPage';
-import { AskMemoryPage } from './pages/AskMemoryPage';
-import { TimelinePage } from './pages/TimelinePage';
-import { InsightsPage } from './pages/InsightsPage';
-import { SourcesPage } from './pages/SourcesPage';
+import { CasePage } from './pages/CasePage';
+import { LoginPage } from './pages/LoginPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { SourcesPage } from './pages/SourcesPage';
+import { TimelinePage } from './pages/TimelinePage';
+import { useWorkspaceRoute, workspaceHref, type WorkspaceRoute } from './utils/workspaceRoute';
+import { useRequest } from './services/useRequest';
+import type { MemoryApi } from './services/api/MemoryApi';
 
-const PLACEHOLDER_ORGANIZATION: Organization = {
-  id: 'loading',
-  name: 'Institutional Memory Workspace',
-  subtitle: 'Connecting to PostgreSQL API',
-  region: 'Loading',
-};
+const ConnectionsPage = lazy(() => import('./pages/ConnectionsPage'));
 
 export default function App() {
-  const {
-    status: authStatus,
-    user: currentUser,
-    authError,
-    configError,
-    memoryApi,
-    login,
-    logout,
-    logoutAll,
-    listSessions,
-    revokeSession,
-    refreshSession,
-  } = useAuth();
-  const { capabilities } = memoryApi;
+  const auth = useAuth();
+  const route = useWorkspaceRoute();
+  if (auth.configError || auth.status === 'connection_error') {
+    return <Message error retry={auth.configError ? undefined : () => void auth.refreshSession()}>
+      Couldn’t connect to the app.
+    </Message>;
+  }
+  if (auth.status === 'loading') return <Message>Signing you in…</Message>;
+  if (auth.status === 'unauthenticated' || !auth.user) {
+    return <LoginPage initialError={auth.authError} onLogin={auth.login} />;
+  }
 
-  const [activePage, setActivePage] = useState<NavPage>('overview');
-  const [organizations, setOrganizations] = useState<Organization[]>([]);
-  const [activeOrg, setActiveOrg] = useState<Organization>(PLACEHOLDER_ORGANIZATION);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const organizationId = route.workspace ?? auth.user.memberships[0]?.organizationId;
+  if (!organizationId || !auth.user.memberships.some((item) => item.organizationId === organizationId)) {
+    return <Message error>
+      You don’t have access to this workspace.
+      <a href={workspaceHref({ page: 'case' })} className="mt-3 block text-[#A9C1FF] underline">Return to my workspace</a>
+    </Message>;
+  }
 
-  const [entities, setEntities] = useState<Entity[]>([]);
-  const [relationships, setRelationships] = useState<Relationship[]>([]);
-  const [sources, setSources] = useState<Source[]>([]);
-  const [events, setEvents] = useState<OrganizationalEvent[]>([]);
-  const [insights, setInsights] = useState<MemoryInsight[]>([]);
-  const [overviewStats, setOverviewStats] = useState<OverviewStats | null>(null);
-  const [conversations, setConversations] = useState<ChatConversation[]>([]);
-  const [activeConversationId, setActiveConversationId] = useState<string>('');
-  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  return <Workspace key={organizationId} organizationId={organizationId} route={route} auth={auth} user={auth.user} />;
+}
 
-  const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
-  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
-
-  const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-
-  const [modalEvidence, setModalEvidence] = useState<{
-    ref: EvidenceReference | null;
-    source?: Source | null;
-  }>({ ref: null, source: null });
-
-  const workspaceLoad = useRef(0);
-  const loadWorkspace = useCallback(
-    async (organizationId?: string) => {
-      const load = ++workspaceLoad.current;
-      setIsLoading(true);
-      setLoadError(null);
-      setActionError(null);
-      setModalEvidence({ ref: null });
-
-      try {
-        const overview = await memoryApi.getOverview(organizationId);
-        if (load !== workspaceLoad.current) return;
-        setOrganizations(overview.organizations);
-        setActiveOrg(overview.organization);
-        setEntities(overview.entities);
-        setRelationships(overview.relationships);
-        setSources(overview.sources);
-        setEvents(overview.events);
-        setInsights(overview.insights);
-        setOverviewStats(overview.stats ?? null);
-        setConversations(overview.conversations);
-        setNotifications(overview.notifications);
-        setActiveConversationId((prev) =>
-          overview.conversations.some((c) => c.id === prev)
-            ? prev
-            : overview.conversations[0]?.id ?? ''
-        );
-
-        setSelectedEntityId(overview.entities[0]?.id ?? null);
-        setSelectedEdgeId(null);
-      } catch (err) {
-        if (load !== workspaceLoad.current) return;
-        const message =
-          err instanceof Error
-            ? err.message
-            : 'Unable to load organizational memory workspace.';
-        setLoadError(message);
-      } finally {
-        if (load === workspaceLoad.current) setIsLoading(false);
-      }
-    },
-    [memoryApi]
-  );
-
+function Workspace({ organizationId, route, auth, user }: {
+  organizationId: string;
+  route: WorkspaceRoute;
+  auth: ReturnType<typeof useAuth>;
+  user: AuthUser;
+}) {
+  const { memoryApi } = auth;
+  const load = useCallback((signal: AbortSignal) => memoryApi.getWorkspace(organizationId, signal), [memoryApi, organizationId]);
+  const { data, failed, retry, update } = useRequest(load);
+  const [evidence, setEvidence] = useState<EvidenceReference>();
+  const [reviewing, setReviewing] = useState(false);
+  const [actionError, setActionError] = useState('');
+  const main = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (authStatus !== 'authenticated') {
-      return;
-    }
-    const defaultOrgId = currentUser?.memberships[0]?.organizationId;
-    void loadWorkspace(defaultOrgId);
-  }, [authStatus, currentUser, loadWorkspace]);
+    main.current?.scrollTo(0, 0);
+    setEvidence(undefined);
+  }, [route.page, route.finding, route.record]);
 
-  const openInsightCount = useMemo(
-    () => insights.filter((i) => i.status === 'open').length,
-    [insights]
-  );
-
-  const selectedEntity = useMemo(
-    () => entities.find((e) => e.id === selectedEntityId) ?? null,
-    [entities, selectedEntityId]
-  );
-
-  const breadcrumbDetail = useMemo(() => {
-    if (activePage === 'graph' && selectedEntity) {
-      return `${selectedEntity.code} · ${selectedEntity.name}`;
-    }
-    if (activePage === 'ask') {
-      const conv = conversations.find((c) => c.id === activeConversationId);
-      return conv?.title ?? null;
-    }
-    return null;
-  }, [activePage, selectedEntity, conversations, activeConversationId]);
-
-  const handleSelectOrg = async (org: Organization) => {
-    if (org.id === activeOrg.id) return;
-    await loadWorkspace(org.id);
+  if (failed) return <Message error retry={retry}>Couldn’t load the workspace.</Message>;
+  if (!data) return <Message>Loading the workspace…</Message>;
+  const { organization, organizations, insights, sources } = data;
+  const role = user.memberships.find((member) => member.organizationId === organizationId)?.role;
+  const canEdit = role === 'owner' || role === 'admin' || role === 'member';
+  const openConnections = (record: string) => {
+    window.location.hash = workspaceHref({ page: 'connections', workspace: organizationId, record });
   };
 
-  const handleInspectEntityInGraph = (entityId: string) => {
-    setSelectedEntityId(entityId);
-    setSelectedEdgeId(null);
-    setActivePage('graph');
+  const onUpload = async (input: UploadSourceInput) => {
+    const source = await memoryApi.uploadSource({ ...input, organizationId });
+    update((current) => current.sources.some(({ id }) => id === source.id)
+      ? current
+      : { ...current, sources: [source, ...current.sources] });
+    return source;
   };
 
-  const handleOpenEvidence = (ref: EvidenceReference, explicitSource?: Source) => {
-    const matchedSource =
-      explicitSource ?? sources.find((s) => s.id === ref.sourceId) ?? null;
-    setModalEvidence({ ref, source: matchedSource });
-  };
-
-  const handleToggleInsightReviewed = async (insightId: string) => {
-    if (!memoryApi) return;
-    const target = insights.find((ins) => ins.id === insightId);
-    if (!target) return;
-
-    const nextStatus = target.status === 'reviewed' ? 'open' : 'reviewed';
-    setActionError(null);
-
+  const reviewFinding = async (id: string) => {
+    const finding = insights.find((item) => item.id === id);
+    if (!finding || reviewing) return;
+    setReviewing(true);
+    setActionError('');
     try {
-      const updated = await memoryApi.updateInsightStatus(insightId, {
-        status: nextStatus,
-        organizationId: activeOrg.id,
+      const updated = await memoryApi.updateInsightStatus(id, {
+        status: finding.status === 'reviewed' ? 'open' : 'reviewed',
+        organizationId,
       });
-      setInsights((prev) =>
-        prev.map((ins) => (ins.id === insightId ? updated : ins))
-      );
-    } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : 'Unable to update insight status.'
-      );
+      update((current) => ({ ...current, insights: current.insights.map((item) => item.id === id ? updated : item) }));
+    } catch {
+      setActionError('Couldn’t update the review. Please try again.');
+    } finally {
+      setReviewing(false);
     }
   };
-
-  const handleUploadSource = async (input: UploadSourceInput): Promise<Source> => {
-    const load = workspaceLoad.current;
-    const created = await memoryApi.uploadSource({ ...input, organizationId: activeOrg.id });
-    if (load === workspaceLoad.current) {
-      setSources((previous) => {
-        if (previous.some((source) => source.id === created.id)) return previous;
-        return [created, ...previous];
-      });
-    }
-    return created;
-  };
-
-  const handleAskMemory = async (
-    request: AskMemoryRequest
-  ): Promise<AskMemoryResponse> => {
-    if (!memoryApi) {
-      throw new Error('Data provider is unavailable.');
-    }
-    setActionError(null);
-    return memoryApi.askMemory({
-      ...request,
-      organizationId: request.organizationId ?? activeOrg.id,
-    });
-  };
-
-  const handleSelectNotification = (notif: AppNotification) => {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === notif.id ? { ...n, read: true } : n))
-    );
-    if (notif.targetEntityId && notif.targetPage === 'graph') {
-      handleInspectEntityInGraph(notif.targetEntityId);
-    } else {
-      setActivePage(notif.targetPage);
-    }
-  };
-
-  const activeUserRole = useMemo(
-    () =>
-      currentUser?.memberships.find((m) => m.organizationId === activeOrg.id)
-        ?.role,
-    [currentUser, activeOrg.id]
-  );
-
-  if (configError || authStatus === 'connection_error') {
-    return (
-      <div className="min-h-screen w-screen bg-[#0D1117] text-[#E7ECF4] flex items-center justify-center p-6">
-        <div
-          role="alert"
-          className="w-full max-w-lg rounded-xl bg-[#121821] border border-[#E55B64]/40 p-7 space-y-4"
-        >
-          <div className="flex items-center gap-2.5 text-[#F28289]">
-            <AlertTriangle className="w-5 h-5 shrink-0" />
-            <h1 className="text-[17px] font-semibold text-[#E7ECF4]">
-              {configError ? 'Invalid Application Configuration' : 'API Connection Error'}
-            </h1>
-          </div>
-          <p className="text-[13.5px] text-[#B9C4D6] leading-relaxed">
-            {configError ??
-              authError ??
-              'Unable to contact the authentication server. Verify the FastAPI backend is running.'}
-          </p>
-          {!configError && (
-            <button
-              type="button"
-              onClick={() => void refreshSession()}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#648DFF] hover:bg-[#547DF0] text-[13px] font-medium text-white transition-colors"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              Retry Connection
-            </button>
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  if (authStatus === 'loading') {
-    return (
-      <div className="min-h-screen w-screen bg-[#0D1117] text-[#E7ECF4] flex items-center justify-center p-6">
-        <div className="w-full max-w-md rounded-xl bg-[#121821] border border-[#273244] p-7 space-y-3">
-          <div className="text-[14px] font-medium text-[#89ABFF]">
-            Verifying active session…
-          </div>
-          <div className="h-3 w-3/4 rounded bg-[#171E29]" />
-          <div className="h-3 w-1/2 rounded bg-[#171E29]" />
-        </div>
-      </div>
-    );
-  }
-
-  if (authStatus === 'unauthenticated' || !currentUser) {
-    return <LoginPage initialError={authError} onLogin={login} />;
-  }
 
   return (
-    <div className="h-screen w-screen overflow-hidden flex bg-[#0D1117] text-[#E7ECF4]">
-      <Sidebar
-        activePage={activePage}
-        showAsk={capabilities.askMemory}
-        onNavigate={setActivePage}
-        organizations={organizations.length > 0 ? organizations : [activeOrg]}
-        activeOrg={activeOrg}
-        onSelectOrg={(org) => {
-          void handleSelectOrg(org);
-        }}
-        openInsightCount={openInsightCount}
-        mobileOpen={mobileMenuOpen}
-        onCloseMobile={() => setMobileMenuOpen(false)}
-        currentUser={currentUser}
-        activeUserRole={activeUserRole}
-        showLogout={true}
-        onLogout={() => {
-          void logout();
-        }}
-      />
-
-      <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden">
-        <TopHeader
-          activePage={activePage}
-          breadcrumbDetail={breadcrumbDetail}
-          activeOrg={activeOrg}
-          entities={entities}
-          notifications={notifications}
-          onOpenMobileMenu={() => setMobileMenuOpen(true)}
-          onSelectEntityFromSearch={handleInspectEntityInGraph}
-          onSelectNotification={handleSelectNotification}
-          onMarkAllNotificationsRead={() =>
-            setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
-          }
-        />
-
-        {actionError && (
-          <div
-            role="alert"
-            className="px-4 lg:px-6 py-2.5 bg-[#E55B64]/12 border-b border-[#E55B64]/35 flex items-center justify-between gap-3 text-[12.5px] text-[#F28289] shrink-0"
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span className="truncate">{actionError}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setActionError(null)}
-              className="text-[12px] text-[#E7ECF4] hover:underline shrink-0"
-            >
-              Dismiss
-            </button>
-          </div>
+    <div className="flex h-dvh min-w-0 flex-col overflow-hidden">
+      <WorkspaceHeader route={route} organizations={organizations} activeOrg={organization} name={user.fullName} onLogout={() => void auth.logout()} />
+      {actionError && <p role="alert" className="px-5 pt-3 text-sm text-[#F28289]">{actionError}</p>}
+      <main ref={main} className="min-h-0 flex-1 overflow-y-auto">
+        {route.page === 'case' && (
+          <CasePage organization={organization} findings={insights} sources={sources}
+            selectedId={route.finding} canReview={canEdit} reviewing={reviewing}
+            onReview={(id) => void reviewFinding(id)} onOpenEvidence={setEvidence}
+          />
         )}
-
-        <main className="flex-1 min-h-0 overflow-y-auto bg-[#0D1117]">
-          {isLoading ? (
-            <div className="p-6 lg:p-8 max-w-4xl mx-auto">
-              <div className="rounded-xl bg-[#121821] border border-[#273244] p-8 space-y-4">
-                <div className="text-[13px] font-medium text-[#89ABFF]">
-                  Loading organizational memory workspace…
-                </div>
-                <div className="h-4 w-2/3 rounded bg-[#171E29]" />
-                <div className="h-4 w-1/2 rounded bg-[#171E29]" />
-              </div>
-            </div>
-          ) : loadError ? (
-            <div className="p-6 lg:p-8 max-w-2xl mx-auto">
-              <div
-                role="alert"
-                className="rounded-xl bg-[#121821] border border-[#E55B64]/40 p-8 space-y-4"
-              >
-                <div className="flex items-center gap-2.5 text-[#F28289]">
-                  <AlertTriangle className="w-5 h-5 shrink-0" />
-                  <h2 className="text-[17px] font-semibold text-[#E7ECF4]">
-                    Unable to load workspace data
-                  </h2>
-                </div>
-                <p className="text-[13.5px] text-[#B9C4D6] leading-relaxed">
-                  {loadError}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => void loadWorkspace(activeOrg.id === 'loading' ? undefined : activeOrg.id)}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#648DFF] hover:bg-[#547DF0] text-[13px] font-medium text-white transition-colors"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  Retry Connection
-                </button>
-              </div>
-            </div>
-          ) : (
-            <>
-              {activePage === 'overview' && (
-                <OverviewPage
-                  activeOrg={activeOrg}
-                  entities={entities}
-                  relationships={relationships}
-                  sources={sources}
-                  events={events}
-                  insights={insights}
-                  stats={overviewStats}
-                  onNavigate={setActivePage}
-                  onInspectEntityInGraph={handleInspectEntityInGraph}
-                />
-              )}
-
-              {activePage === 'graph' && (
-                <KnowledgeGraphPage
-                  entities={entities}
-                  relationships={relationships}
-                  selectedEntityId={selectedEntityId}
-                  selectedEdgeId={selectedEdgeId}
-                  onSelectEntity={setSelectedEntityId}
-                  onSelectEdge={setSelectedEdgeId}
-                  onOpenEvidence={(ref) => handleOpenEvidence(ref)}
-                />
-              )}
-
-              {activePage === 'ask' && (
-                <AskMemoryPage
-                  activeOrg={activeOrg}
-                  isAskAvailable={capabilities.askMemory}
-                  entities={entities}
-                  relationships={relationships}
-                  conversations={conversations}
-                  activeConversationId={activeConversationId}
-                  onSelectConversation={setActiveConversationId}
-                  onUpdateConversations={setConversations}
-                  onAskMemory={handleAskMemory}
-                  onInspectEntityInGraph={handleInspectEntityInGraph}
-                  onOpenEvidence={(ref) => handleOpenEvidence(ref)}
-                  onNavigate={setActivePage}
-                />
-              )}
-
-              {activePage === 'timeline' && (
-                <TimelinePage
-                  events={events}
-                  entities={entities}
-                  sources={sources}
-                  onInspectEntityInGraph={handleInspectEntityInGraph}
-                  onOpenEvidence={handleOpenEvidence}
-                />
-              )}
-
-              {activePage === 'insights' && (
-                <InsightsPage
-                  insights={insights}
-                  sources={sources}
-                  onToggleReviewed={(id) => {
-                    void handleToggleInsightReviewed(id);
-                  }}
-                  onInspectEntityInGraph={handleInspectEntityInGraph}
-                  onOpenEvidence={handleOpenEvidence}
-                />
-              )}
-
-              {activePage === 'sources' && (
-                <SourcesPage
-                  activeOrg={activeOrg}
-                  key={activeOrg.id}
-                  isUploadAvailable={capabilities.uploadSource && activeUserRole !== undefined && activeUserRole !== 'viewer'}
-                  sourceApi={memoryApi}
-                  sources={sources}
-                  onUploadSource={handleUploadSource}
-                  onInspectEntityInGraph={handleInspectEntityInGraph}
-                />
-              )}
-
-              {activePage === 'settings' && (
-                <SettingsPage
-                  activeOrg={activeOrg}
-                  isAuthEnabled={true}
-                  onListSessions={listSessions}
-                  onRevokeSession={async (sessionId) => {
-                    await revokeSession(sessionId);
-                  }}
-                  onLogoutAll={async () => {
-                    await logoutAll();
-                  }}
-                />
-              )}
-            </>
-          )}
-        </main>
-      </div>
-
-      <EvidenceModal
-        evidence={modalEvidence.ref}
-        source={modalEvidence.source}
-        onClose={() => setModalEvidence({ ref: null, source: null })}
-        onNavigateToEntity={handleInspectEntityInGraph}
-      />
+        {route.page === 'timeline' && (
+          <WorkspaceTimeline api={memoryApi} organizationId={organizationId} sources={sources} onOpenEvidence={setEvidence} />
+        )}
+        {route.page === 'documents' && (
+          <SourcesPage activeOrg={organization} isUploadAvailable={canEdit} sourceApi={memoryApi}
+            sources={sources} onUploadSource={onUpload} onInspectEntityInGraph={openConnections}
+          />
+        )}
+        {route.page === 'connections' && (
+          <Suspense fallback={<Message>Loading connections…</Message>}>
+            <ConnectionsPage organizationId={organizationId} record={route.record} api={memoryApi} onOpenEvidence={setEvidence} />
+          </Suspense>
+        )}
+        {route.page === 'account' && (
+          <SettingsPage onListSessions={auth.listSessions}
+            onRevokeSession={async (id) => { await auth.revokeSession(id); }}
+            onLogoutAll={async () => { await auth.logoutAll(); }}
+          />
+        )}
+      </main>
+      {evidence && <EvidenceModal evidence={evidence} source={sources.find(({ id }) => id === evidence.sourceId)} onClose={() => setEvidence(undefined)} />}
     </div>
   );
+}
+
+function WorkspaceTimeline({ api, organizationId, sources, onOpenEvidence }: {
+  api: MemoryApi;
+  organizationId: string;
+  sources: React.ComponentProps<typeof TimelinePage>['sources'];
+  onOpenEvidence: (reference: EvidenceReference) => void;
+}) {
+  const load = useCallback((signal: AbortSignal) => api.getTimeline({ organizationId }, signal), [api, organizationId]);
+  const { data, failed, retry } = useRequest(load);
+  if (failed) return <Message error retry={retry}>Couldn’t load the timeline.</Message>;
+  if (!data) return <Message>Loading the timeline…</Message>;
+  return <TimelinePage workspace={organizationId} events={data} sources={sources} onOpenEvidence={onOpenEvidence} />;
+}
+
+function Message({ children, error, retry }: {
+  children: React.ReactNode;
+  error?: boolean;
+  retry?: () => void;
+}) {
+  return <div className="mx-auto max-w-4xl px-5 py-10 text-[#BCC8D8]" role={error ? 'alert' : 'status'}>
+    {children}
+    {retry && <button type="button" onClick={retry} className="mt-3 block text-[#A9C1FF] underline">Try again</button>}
+  </div>;
 }

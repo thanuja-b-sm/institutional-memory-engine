@@ -4,9 +4,9 @@ A prototype for reviewing past decisions and the documents behind them. The samp
 
 ## What works
 
-- Browse the case as a graph, timeline, or set of reviewed and unreviewed analyst findings.
-- Open source records with publishers, links, retrieval metadata, and page or section locators. The seed verifies selected strings against the original records. Its longer curated passages may include paraphrases.
-- Upload a text-based PDF, UTF-8 TXT, or UTF-8 CSV in **Sources** as an owner, admin, or member. The app extracts text locally, stores the original and its passages, and displays them in the workspace. Re-uploading the same bytes in the same workspace returns the existing record. Viewers can read documents and download originals.
+- Start from a case question, open its supporting evidence, and mark findings as reviewed. Use **Timeline**, **Documents**, and **Connections** to explore the case.
+- Open source records with publishers, links, retrieval metadata, and page or section locators. The seed verifies selected strings against the original records and matches the full text of the three passages cited in the lead finding. Unverified wording is shown as a summary.
+- Upload a text-based PDF, UTF-8 TXT, or UTF-8 CSV in **Documents** as an owner, admin, or member. The app extracts text locally, stores the original and its passages, and displays them in the workspace. Re-uploading the same bytes in the same workspace returns the existing record. Viewers can read documents and download originals.
 - Use local accounts with organization-scoped authorization and persistent review status.
 
 Uploading indexes text for later use. It creates no graph records or analyst findings. Ask Memory is currently unavailable. See the [prototype work plan](docs/PROTOTYPE_PLAN.md) for the Gemini integration and the remaining cleanup.
@@ -21,7 +21,9 @@ After pulling an update with migrations, run the following from the repository r
 alembic -c backend/alembic.ini upgrade head
 ```
 
-Once signed in, open **Sources**, choose a document, and check that its passages and **Download original** link appear. The server defaults to a 25 MB file limit. PDFs must contain selectable text, with a maximum of 200 pages. For validation and response details, see the [API contract](docs/api-contract.md).
+To refresh the curated case in an existing development database, run `PYTHONPATH=backend backend/.venv/bin/python -m app.seed` from the repository root. The import updates the case while retaining review status and user uploads.
+
+Once signed in, open **Documents**, choose a document, and check that its passages and **Download original** link appear. The server defaults to a 25 MB file limit. PDFs must contain selectable text, with a maximum of 200 pages. For validation and response details, see the [API contract](docs/api-contract.md).
 
 ## Repository
 

@@ -61,6 +61,8 @@ export interface EvidenceReference {
   documentCode: string;
   documentTitle: string;
   pageNumber?: number | null;
+  pdfPage?: number | null;
+  verbatim?: boolean;
   section?: string | null;
   heading?: string | null;
   excerpt: string;
@@ -125,6 +127,8 @@ export interface SourceChunk {
   id: number;
   chunkIndex: number;
   pageNumber?: number | null;
+  pdfPage?: number | null;
+  verbatim?: boolean;
   chapterSection?: string | null;
   heading?: string | null;
   content: string;
@@ -187,6 +191,8 @@ export interface InsightEvidenceItem {
   evidenceRole: 'supports' | 'challenges' | 'contextual';
   evidenceClassification?: EvidenceClassification;
   pageNumber?: number | null;
+  pdfPage?: number | null;
+  verbatim?: boolean;
   chapterSection?: string | null;
   heading?: string | null;
   excerpt?: string | null;
@@ -340,14 +346,17 @@ export interface OverviewStats {
   openInsights: number;
 }
 
-export interface OverviewData {
+export interface WorkspaceData {
   organization: Organization;
   organizations: Organization[];
+  sources: Source[];
+  insights: MemoryInsight[];
+}
+
+export interface OverviewData extends WorkspaceData {
   entities: Entity[];
   relationships: Relationship[];
-  sources: Source[];
   events: OrganizationalEvent[];
-  insights: MemoryInsight[];
   conversations: ChatConversation[];
   notifications: AppNotification[];
   stats?: OverviewStats;

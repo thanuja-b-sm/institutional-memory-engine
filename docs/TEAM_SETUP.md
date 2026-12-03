@@ -266,7 +266,7 @@ Open **`http://127.0.0.1:5173`** in your browser:
 - Vite proxies all `/api` requests from `http://127.0.0.1:5173` to `http://127.0.0.1:8000` (so cookies and `Origin` match cleanly on localhost).
 - You will see the **Sign In** screen first (`GET /api/v1/auth/me` returns `401` before login).
 - Sign in with the email and password you created in Section I. FastAPI sets the `HttpOnly` `ime_session` cookie and returns the in-memory `csrfToken` for `PATCH` / `POST` / `DELETE` actions.
-- Open **Sources** and upload a text-based PDF, UTF-8 TXT, or UTF-8 CSV to check your setup. The original and passages are saved in PostgreSQL.
+- Open **Documents** and upload a text-based PDF, UTF-8 TXT, or UTF-8 CSV to check your setup. The original and passages are saved in PostgreSQL.
 
 ---
 

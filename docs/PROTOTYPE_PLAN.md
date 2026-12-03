@@ -4,11 +4,13 @@ The submission task is to help an engineering lead check whether an earlier reco
 
 ## 1. Repository baseline and document intake
 
-Implemented in this change. Upload a text-based PDF, UTF-8 TXT, or UTF-8 CSV through **Sources**, extract and persist passages, reload the workspace, and download the original. The API enforces organization access, upload permissions, and size limits. Uploading an identical file to the same workspace returns the existing source.
+Implemented. Upload a text-based PDF, UTF-8 TXT, or UTF-8 CSV through **Documents**, extract and persist passages, reload the workspace, and download the original. The API enforces organization access, upload permissions, and size limits. Uploading an identical file to the same workspace returns the existing source.
 
 Ask Memory stays hidden while its endpoint is unavailable. The source UI no longer shows a processing queue or claims to verify the wording of curated passages. The intake does not call Gemini.
 
 ## 2. Evidence contract and workspace architecture
+
+Implemented. The case view starts with the lead finding and opens each source at its own citation. The graph, timeline, and document text load as needed. Run the seed to refresh the curated passages in an existing development database.
 
 **Scope**. Make the source ID and chunk ID the authority for each citation. For the demo's three comparison stages, check the full text against the public record and store exact passages with locators. Label other curated text as summaries. Give each stage its own citation and render it through one shared evidence view. Route to a specific case or finding via the URL and trim the workspace bootstrap so it loads summaries, fetching graph and source details where used. Keep the current React, FastAPI, and PostgreSQL stack. Remove obsolete response-shape fallbacks after checking all callers.
 

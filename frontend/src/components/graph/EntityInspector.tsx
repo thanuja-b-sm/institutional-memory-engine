@@ -206,7 +206,7 @@ export function EntityInspector({
   if (!context) {
     return (
       <aside
-        aria-label="Entity inspector"
+        aria-label="Record details"
         className="h-full flex flex-col items-center justify-center p-6 text-center bg-[#121821] border-l border-[#273244]"
       >
         <div className="w-10 h-10 rounded-lg bg-[#171E29] border border-[#273244] flex items-center justify-center text-[#8995A8] mb-3">
@@ -228,7 +228,7 @@ export function EntityInspector({
 
   return (
     <aside
-      aria-label="Entity inspector"
+      aria-label="Record details"
       className="h-full flex flex-col bg-[#121821] border-l border-[#273244] overflow-hidden"
     >
       {/* Inspector Header */}
@@ -276,7 +276,7 @@ export function EntityInspector({
               onClick={onExitLocal}
               className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md bg-[#171E29] border border-[#273244] hover:border-[#648DFF] text-[12px] font-medium text-[#E7ECF4] transition-colors whitespace-nowrap"
             >
-              Return to Global Graph
+              Show all records
             </button>
           ) : (
             <button
@@ -285,7 +285,7 @@ export function EntityInspector({
               className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md bg-[#171E29] border border-[#273244] hover:border-[#648DFF] text-[12px] font-medium text-[#E7ECF4] transition-colors whitespace-nowrap"
             >
               <Crosshair className="w-3.5 h-3.5 text-[#648DFF]" />
-              Focus Local Neighborhood
+              Show related records
             </button>
           )}
         </div>
@@ -296,7 +296,7 @@ export function EntityInspector({
         {/* Description */}
         <section>
           <h3 className="text-[12px] font-medium text-[#8995A8] mb-1.5">
-            Context Summary
+            About this record
           </h3>
           <p className="text-[13.5px] text-[#D3DCE8] leading-relaxed">
             {entity.description}
@@ -332,11 +332,11 @@ export function EntityInspector({
           </dl>
         </section>
 
-        {/* Connected Entities */}
+        {/* Connected records */}
         <section className="pt-4 border-t border-[#273244]">
           <div className="flex items-center justify-between mb-2.5">
             <h3 className="text-[12px] font-medium text-[#8995A8]">
-              Connected Entities
+              Connected records
             </h3>
             <span className="font-mono text-[11.5px] text-[#8995A8] tabular-nums">
               {connectedEntities.length}

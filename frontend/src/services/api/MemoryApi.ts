@@ -11,6 +11,7 @@ import {
   TimelineFilters,
   UpdateInsightStatusRequest,
   UploadSourceInput,
+  WorkspaceData,
 } from '../../types/memory';
 
 export interface MemoryApiCapabilities {
@@ -25,7 +26,8 @@ export interface MemoryApi {
   readonly capabilities: MemoryApiCapabilities;
   getOrganization(organizationId?: string): Promise<Organization>;
   getOverview(organizationId?: string): Promise<OverviewData>;
-  getGraph(organizationId?: string): Promise<GraphData>;
+  getWorkspace(organizationId: string, signal: AbortSignal): Promise<WorkspaceData>;
+  getGraph(organizationId?: string, signal?: AbortSignal): Promise<GraphData>;
   getEntity(entityId: string, organizationId?: string): Promise<EntityDetailData>;
   getEntityNeighborhood(entityId: string, organizationId?: string): Promise<GraphData>;
   getSources(organizationId?: string): Promise<Source[]>;
@@ -33,7 +35,7 @@ export interface MemoryApi {
   getSourceDownloadUrl(sourceId: string, organizationId: string): string;
   uploadSource(input: UploadSourceInput): Promise<Source>;
   askMemory(request: AskMemoryRequest): Promise<AskMemoryResponse>;
-  getTimeline(filters?: TimelineFilters): Promise<OrganizationalEvent[]>;
+  getTimeline(filters?: TimelineFilters, signal?: AbortSignal): Promise<OrganizationalEvent[]>;
   getInsights(organizationId?: string): Promise<MemoryInsight[]>;
   updateInsightStatus(
     insightId: string,

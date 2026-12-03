@@ -8,11 +8,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer, resolveConfig } from 'vite';
 import App from '../../App';
 import { AuthProvider } from '../../context/AuthContext';
-import { Sidebar } from '../../components/layout/Sidebar';
-import { AskMemoryPage } from '../../pages/AskMemoryPage';
-import { InsightsPage } from '../../pages/InsightsPage';
+import { WorkspaceHeader } from '../../components/layout/WorkspaceHeader';
+import { CasePage } from '../../pages/CasePage';
 import { KnowledgeGraphPage } from '../../pages/KnowledgeGraphPage';
-import { OverviewPage } from '../../pages/OverviewPage';
 import { SettingsPage } from '../../pages/SettingsPage';
 import { SourcesPage } from '../../pages/SourcesPage';
 import { TimelinePage } from '../../pages/TimelinePage';
@@ -25,8 +23,6 @@ import {
   Entity,
   MemoryInsight,
   Organization,
-  OrganizationalEvent,
-  Relationship,
   SessionRecord,
   Source,
 } from '../../types/memory';
@@ -120,7 +116,7 @@ test('AuthController session restoration, loading gate, and zero browser storage
       children: React.createElement(App),
     })
   );
-  assert.match(loadingHtml, /Verifying active session/);
+  assert.match(loadingHtml, /Signing you in/);
   assert.doesNotMatch(loadingHtml, /Knowledge Graph/);
 
   const restored = await controller.restoreSession();
@@ -256,8 +252,8 @@ test('AuthController rejects login cleanly, enforces CSRF header, and blocks moc
       children: React.createElement(App),
     })
   );
-  assert.match(errorHtml, /API Connection Error/);
-  assert.match(errorHtml, /Retry Connection/);
+  assert.match(errorHtml, /Couldn’t connect to the app/);
+  assert.match(errorHtml, /Try again/);
   assert.doesNotMatch(errorHtml, /Demonstration Data/);
   failingController.dispose();
 });
@@ -323,55 +319,44 @@ test('AuthController session management, Sidebar identity, and SettingsPage cont
   assert.equal(controller.getSnapshot().status, 'unauthenticated');
 
   const sidebarHtml = renderToStaticMarkup(
-    React.createElement(Sidebar, {
-      activePage: 'overview',
-      onNavigate: () => {},
+    React.createElement(WorkspaceHeader, {
+      route: { page: 'case' },
       organizations: [SAMPLE_ORG],
       activeOrg: SAMPLE_ORG,
-      onSelectOrg: () => {},
-      openInsightCount: 4,
-      mobileOpen: false,
-      onCloseMobile: () => {},
-      currentUser: SAMPLE_USER,
-      activeUserRole: 'owner',
-      showLogout: true,
+      name: SAMPLE_USER.fullName,
       onLogout: () => {},
     })
   );
   assert.match(sidebarHtml, /Case Researcher/);
-  assert.match(sidebarHtml, /Owner/);
-  assert.doesNotMatch(sidebarHtml, /Demo Analyst/);
+  assert.match(sidebarHtml, /Documents/);
+  assert.match(sidebarHtml, /Sign out/);
 
   const settingsHtml = renderToStaticMarkup(
     React.createElement(SettingsPage, {
-      activeOrg: SAMPLE_ORG,
-      isAuthEnabled: true,
       onListSessions: async () => sampleSessions,
       onRevokeSession: async () => {},
       onLogoutAll: async () => {},
     })
   );
-  assert.match(settingsHtml, /Active Sessions &amp; Security/);
-  assert.match(settingsHtml, /Log Out All Sessions/);
+  assert.match(settingsHtml, /Where you’re signed in/);
+  assert.match(settingsHtml, /Sign out everywhere/);
   assert.doesNotMatch(settingsHtml, /Reset Demo Data/);
 
   controller.dispose();
 });
 
 test('Empty workspace states render cleanly across all views without fabricated sample records', () => {
-  const overviewHtml = renderToStaticMarkup(
-    React.createElement(OverviewPage, {
-      activeOrg: EMPTY_ORG,
-      entities: [],
-      relationships: [],
+  const caseHtml = renderToStaticMarkup(
+    React.createElement(CasePage, {
+      organization: EMPTY_ORG,
+      findings: [],
       sources: [],
-      events: [],
-      insights: [],
-      onNavigate: () => {},
-      onInspectEntityInGraph: () => {},
+      canReview: false,
+      onReview: () => {},
+      onOpenEvidence: () => {},
     })
   );
-  assert.match(overviewHtml, /has no indexed memory records yet/);
+  assert.match(caseHtml, /There are no findings to review yet/);
 
   const graphHtml = renderToStaticMarkup(
     React.createElement(KnowledgeGraphPage, {
@@ -384,7 +369,7 @@ test('Empty workspace states render cleanly across all views without fabricated 
       onOpenEvidence: () => {},
     })
   );
-  assert.match(graphHtml, /No Entities Indexed Yet/);
+  assert.match(graphHtml, /There are no connected records yet/);
 
   const sourcesHtml = renderToStaticMarkup(
     React.createElement(SourcesPage, {
@@ -401,53 +386,21 @@ test('Empty workspace states render cleanly across all views without fabricated 
       onInspectEntityInGraph: () => {},
     })
   );
-  assert.match(sourcesHtml, /No source documents indexed in this workspace yet/);
+  assert.match(sourcesHtml, /There are no documents in this workspace yet/);
   assert.doesNotMatch(sourcesHtml, /Simulate Sample Upload/);
 
   const timelineHtml = renderToStaticMarkup(
     React.createElement(TimelinePage, {
+      workspace: EMPTY_ORG.id,
       events: [],
-      entities: [],
       sources: [],
-      onInspectEntityInGraph: () => {},
       onOpenEvidence: () => {},
     })
   );
-  assert.match(timelineHtml, /No chronological events recorded in PostgreSQL yet/);
-
-  const insightsHtml = renderToStaticMarkup(
-    React.createElement(InsightsPage, {
-      insights: [],
-      sources: [],
-      onToggleReviewed: () => {},
-      onInspectEntityInGraph: () => {},
-      onOpenEvidence: () => {},
-    })
-  );
-  assert.match(insightsHtml, /No analytical insights recorded yet/);
-
-  const askHtml = renderToStaticMarkup(
-    React.createElement(AskMemoryPage, {
-      activeOrg: EMPTY_ORG,
-      isAskAvailable: false,
-      entities: [],
-      relationships: [],
-      conversations: [],
-      activeConversationId: '',
-      onSelectConversation: () => {},
-      onUpdateConversations: () => {},
-      onAskMemory: async () => {
-        throw new Error('disabled');
-      },
-      onInspectEntityInGraph: () => {},
-      onOpenEvidence: () => {},
-      onNavigate: () => {},
-    })
-  );
-  assert.match(askHtml, /has no indexed memory to query/);
+  assert.match(timelineHtml, /There are no events in this workspace yet/);
 });
 
-test('Populated case study views render provenance URLs, SHA-256, chunks, and Analyst Synthesis badges', () => {
+test('Case preserves evidence links and documents keep technical details in a disclosure', () => {
   const sampleEntity: Entity = {
     id: 'ENT-FIND-CAIB-5-1',
     code: 'FIND-CAIB-5.1',
@@ -459,19 +412,6 @@ test('Populated case study views render provenance URLs, SHA-256, chunks, and An
     updatedAt: '2003-08-26',
     metadata: {},
     evidenceRefs: [],
-  };
-  const sampleRel: Relationship = {
-    id: 'REL-1',
-    sourceId: 'ENT-FIND-CAIB-5-1',
-    targetId: 'ENT-FIND-CAIB-5-1',
-    type: 'DOCUMENTED_IN',
-    label: 'Documented In',
-    description: 'Page 100 finding.',
-    verified: true,
-    reviewStatus: 'verified',
-    evidenceStatus: 'supported',
-    confidence: null,
-    createdAt: '2003-08-26',
   };
   const sampleSource: Source = {
     id: 'SRC-004',
@@ -502,18 +442,6 @@ test('Populated case study views render provenance URLs, SHA-256, chunks, and An
       },
     ],
     rawExcerpt: 'Verified excerpt',
-  };
-  const sampleEvent: OrganizationalEvent = {
-    id: 'EVT-2003-08-26',
-    timestamp: '2003-08-26T12:00:00Z',
-    displayDate: 'Aug 26, 2003',
-    displayTime: 'CAIB Vol I',
-    title: 'CAIB Volume I Assesses Safety Authority',
-    summary: 'Sec. 5.1 page 100 finding.',
-    category: 'assumption',
-    department: 'External Investigation',
-    primaryEntityId: sampleEntity.id,
-    relatedEntityIds: [],
   };
   const sampleInsight: MemoryInsight = {
     id: 'INS-001',
@@ -549,20 +477,29 @@ test('Populated case study views render provenance URLs, SHA-256, chunks, and An
     confidence: null,
   };
 
-  const overviewHtml = renderToStaticMarkup(
-    React.createElement(OverviewPage, {
-      activeOrg: SAMPLE_ORG,
-      entities: [sampleEntity],
-      relationships: [sampleRel],
+  const caseHtml = renderToStaticMarkup(
+    React.createElement(CasePage, {
+      organization: SAMPLE_ORG,
+      findings: [{
+        ...sampleInsight,
+        evidence: [{
+          sourceId: sampleSource.id,
+          sourceChunkId: 42,
+          evidenceRole: 'challenges',
+          evidenceClassification: 'investigation_finding',
+          verbatim: true,
+        }],
+      }],
       sources: [sampleSource],
-      events: [sampleEvent],
-      insights: [sampleInsight],
-      onNavigate: () => {},
-      onInspectEntityInGraph: () => {},
+      selectedId: sampleInsight.id,
+      canReview: false,
+      onReview: () => {},
+      onOpenEvidence: () => {},
     })
   );
-  assert.match(overviewHtml, /Historical NASA/);
-  assert.match(overviewHtml, /Historical case study compiled solely from published NASA/);
+  assert.match(caseHtml, /What investigators found/);
+  assert.match(caseHtml, /view=case&amp;workspace=.*&amp;finding=/);
+  assert.doesNotMatch(caseHtml, /Mark as reviewed/);
 
   const sourcesHtml = renderToStaticMarkup(
     React.createElement(SourcesPage, {
@@ -581,36 +518,7 @@ test('Populated case study views render provenance URLs, SHA-256, chunks, and An
   assert.match(sourcesHtml, /Chapter 5, Section 5\.1/);
   assert.match(sourcesHtml, /Page 100/);
 
-  const insightsHtml = renderToStaticMarkup(
-    React.createElement(InsightsPage, {
-      insights: [sampleInsight],
-      sources: [sampleSource],
-      onToggleReviewed: () => {},
-      onInspectEntityInGraph: () => {},
-      onOpenEvidence: () => {},
-    })
-  );
-  assert.match(insightsHtml, /Analyst Synthesis/);
-
-  const askHtml = renderToStaticMarkup(
-    React.createElement(AskMemoryPage, {
-      activeOrg: SAMPLE_ORG,
-      isAskAvailable: false,
-      entities: [sampleEntity],
-      relationships: [sampleRel],
-      conversations: [],
-      activeConversationId: '',
-      onSelectConversation: () => {},
-      onUpdateConversations: () => {},
-      onAskMemory: async () => {
-        throw new Error('disabled');
-      },
-      onInspectEntityInGraph: () => {},
-      onOpenEvidence: () => {},
-      onNavigate: () => {},
-    })
-  );
-  assert.match(askHtml, /Natural-language synthesis endpoint is not active/);
+  assert.match(sourcesHtml, /<details[^>]*><summary[^>]*>Document details/);
 });
 
 test('Vite dev config resolves root envDir and always instantiates HttpMemoryApi', async () => {

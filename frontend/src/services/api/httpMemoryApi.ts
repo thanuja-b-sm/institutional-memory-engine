@@ -14,29 +14,12 @@ import {
   TimelineFilters,
   UpdateInsightStatusRequest,
   UploadSourceInput,
+  WorkspaceData,
 } from '../../types/memory';
-import { getEntityContext, getLocalNeighborhood } from '../memoryService';
 import { ApiClient } from './apiClient';
 import { MemoryApi, MemoryApiCapabilities } from './MemoryApi';
 
-type RawGraphEntityDetail =
-  | EntityDetailData
-  | {
-      entity: Entity;
-      entities?: Entity[];
-      relationships?: Relationship[];
-    }
-  | GraphData;
-
 type RawAskResponse = AskMemoryResponse | ChatMessage;
-
-function isEntityDetailData(value: RawGraphEntityDetail): value is EntityDetailData {
-  return 'entity' in value && 'connectedEntities' in value;
-}
-
-function isGraphData(value: RawGraphEntityDetail): value is GraphData {
-  return 'entities' in value && 'relationships' in value && !('entity' in value);
-}
 
 /**
  * FastAPI HTTP implementation of MemoryApi.
@@ -66,70 +49,30 @@ export class HttpMemoryApi implements MemoryApi {
     });
   }
 
-  public async getGraph(organizationId?: string): Promise<GraphData> {
-    return this.client.requestJson<GraphData>('/graph', {
+  public getWorkspace(organizationId: string, signal: AbortSignal): Promise<WorkspaceData> {
+    return this.client.requestJson<WorkspaceData>('/workspace', {
       query: { organizationId },
+      signal,
     });
   }
 
-  public async getEntity(
-    entityId: string,
-    organizationId?: string
-  ): Promise<EntityDetailData> {
-    const payload = await this.client.requestJson<RawGraphEntityDetail>(
-      `/graph/${encodeURIComponent(entityId)}`,
-      { query: { organizationId } }
-    );
-
-    if (isEntityDetailData(payload)) {
-      return payload;
-    }
-
-    if (isGraphData(payload)) {
-      const ctx = getEntityContext(entityId, payload.entities, payload.relationships);
-      if (ctx) return ctx;
-      throw new Error(`Entity "${entityId}" not present in /graph/${entityId} response.`);
-    }
-
-    const entities = payload.entities ?? [payload.entity];
-    const relationships = payload.relationships ?? [];
-    const ctx = getEntityContext(entityId, entities, relationships);
-    if (ctx) return ctx;
-
-    return {
-      entity: payload.entity,
-      connectedEntities: [],
-      relatedDecisions: [],
-      supportingDocuments: [],
-    };
+  public getGraph(organizationId?: string, signal?: AbortSignal): Promise<GraphData> {
+    return this.client.requestJson<GraphData>('/graph', {
+      query: { organizationId },
+      signal,
+    });
   }
 
-  public async getEntityNeighborhood(
-    entityId: string,
-    organizationId?: string
-  ): Promise<GraphData> {
-    const payload = await this.client.requestJson<RawGraphEntityDetail>(
-      `/graph/${encodeURIComponent(entityId)}/neighborhood`,
-      { query: { organizationId } }
+  public getEntity(entityId: string, organizationId?: string): Promise<EntityDetailData> {
+    return this.client.requestJson<EntityDetailData>(
+      `/graph/${encodeURIComponent(entityId)}`, { query: { organizationId } }
     );
+  }
 
-    if (isGraphData(payload)) {
-      return payload;
-    }
-
-    if (isEntityDetailData(payload)) {
-      const neighborEntities = payload.connectedEntities.map((c) => c.entity);
-      const uniqueEntities = [
-        payload.entity,
-        ...neighborEntities.filter((e) => e.id !== payload.entity.id),
-      ];
-      const relationships = payload.connectedEntities.map((c) => c.relationship);
-      return { entities: uniqueEntities, relationships };
-    }
-
-    const entities = payload.entities ?? [payload.entity];
-    const relationships = payload.relationships ?? [];
-    return getLocalNeighborhood(entities, relationships, entityId);
+  public getEntityNeighborhood(entityId: string, organizationId?: string): Promise<GraphData> {
+    return this.client.requestJson<GraphData>(
+      `/graph/${encodeURIComponent(entityId)}/neighborhood`, { query: { organizationId } }
+    );
   }
 
   public async getSources(organizationId?: string): Promise<Source[]> {
@@ -183,9 +126,11 @@ export class HttpMemoryApi implements MemoryApi {
   }
 
   public async getTimeline(
-    filters?: TimelineFilters
+    filters?: TimelineFilters,
+    signal?: AbortSignal
   ): Promise<OrganizationalEvent[]> {
     return this.client.requestJson<OrganizationalEvent[]>('/timeline', {
+      signal,
       query: {
         organizationId: filters?.organizationId,
         category: filters?.category && filters.category !== 'all' ? filters.category : undefined,

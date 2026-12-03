@@ -65,7 +65,7 @@ export function LoginPage({ initialError = null, onLogin }: LoginPageProps) {
               Institutional Memory Engine
             </h1>
             <p className="text-[12.5px] text-[#8995A8]">
-              Sign in to access your organizational workspace
+              Sign in to your workspace
             </p>
           </div>
         </div>
@@ -141,7 +141,7 @@ export function LoginPage({ initialError = null, onLogin }: LoginPageProps) {
         </form>
 
         <div className="pt-4 border-t border-[#273244] text-[11.5px] text-[#6B778B] leading-relaxed">
-          Accounts are provisioned by your workspace administrator. Session state is managed securely via HttpOnly cookies.
+          Contact your workspace administrator if you need an account.
         </div>
       </div>
     </div>

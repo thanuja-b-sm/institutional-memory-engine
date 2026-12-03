@@ -170,7 +170,7 @@ export function KnowledgeGraphPage({
         <div className="flex items-center justify-between">
           <span className="text-[13px] font-semibold text-[#E7ECF4] flex items-center gap-2">
             <Filter className="w-3.5 h-3.5 text-[#648DFF]" />
-            Graph Explorer
+            Connections
           </span>
           <div className="flex items-center gap-2">
             {activeFilterCount > 0 && (
@@ -197,7 +197,7 @@ export function KnowledgeGraphPage({
         {/* Search Nodes */}
         <div className="relative">
           <label htmlFor="graph-node-search" className="sr-only">
-            Search graph nodes
+            Search records
           </label>
           <Search
             className="w-3.5 h-3.5 text-[#8995A8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -210,7 +210,7 @@ export function KnowledgeGraphPage({
             onChange={(e) =>
               setFilters((prev) => ({ ...prev, searchQuery: e.target.value }))
             }
-            placeholder="Filter nodes by name or ID..."
+            placeholder="Search by name..."
             className="w-full h-8.5 pl-8 pr-3 rounded-lg bg-[#0D1117] border border-[#273244] text-[12.5px] text-[#E7ECF4] placeholder:text-[#6B778B] focus:border-[#648DFF]"
           />
         </div>
@@ -218,7 +218,7 @@ export function KnowledgeGraphPage({
         {/* Global / Local Toggle */}
         <div
           role="group"
-          aria-label="Graph scope mode"
+          aria-label="Records to show"
           className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[#0D1117] border border-[#273244]"
         >
           <button
@@ -231,7 +231,7 @@ export function KnowledgeGraphPage({
             }`}
           >
             <Globe className="w-3.5 h-3.5" />
-            Global Graph
+            All records
           </button>
           <button
             type="button"
@@ -243,7 +243,7 @@ export function KnowledgeGraphPage({
             }`}
           >
             <Crosshair className="w-3.5 h-3.5" />
-            Local Graph
+            Related records
           </button>
         </div>
 
@@ -300,10 +300,10 @@ export function KnowledgeGraphPage({
           </section>
         )}
 
-        {/* Entity Types */}
+        {/* Record types */}
         <section>
           <div className="text-[11.5px] font-medium text-[#8995A8] mb-2">
-            Entity Type
+            Record type
           </div>
           <div className="space-y-1">
             {availableEntityTypes.map((type) => {
@@ -409,7 +409,7 @@ export function KnowledgeGraphPage({
             <Network className="w-6 h-6" />
           </div>
           <h2 className="text-[20px] font-semibold text-[#E7ECF4] mt-4">
-            No Entities Indexed Yet
+            There are no connected records yet.
           </h2>
           <p className="text-[14px] text-[#8995A8] mt-2 max-w-md mx-auto leading-relaxed">
             This workspace does not yet contain knowledge graph nodes or documented relationships. Import or ingest source documents to build the graph.
@@ -420,7 +420,7 @@ export function KnowledgeGraphPage({
   }
 
   return (
-    <div className="h-[calc(100vh-4rem)] flex overflow-hidden relative">
+    <div className="h-full flex overflow-hidden relative">
       {/* Desktop Left Filter Panel */}
       <div className="hidden xl:block w-[264px] shrink-0 h-full">
         {filterPanelBody}
