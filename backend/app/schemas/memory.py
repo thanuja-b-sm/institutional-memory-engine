@@ -44,6 +44,8 @@ class EvidenceReferenceSchema(CamelModel):
     document_code: str
     document_title: str
     page_number: int | None = None
+    pdf_page: int | None = None
+    verbatim: bool = False
     section: str | None = None
     heading: str | None = None
     excerpt: str
@@ -138,6 +140,8 @@ class SourceChunkSchema(CamelModel):
     id: int
     chunk_index: int
     page_number: int | None = None
+    pdf_page: int | None = None
+    verbatim: bool = False
     chapter_section: str | None = None
     heading: str | None = None
     content: str
@@ -218,6 +222,8 @@ class InsightEvidenceItemSchema(CamelModel):
     evidence_role: Literal["supports", "challenges", "contextual"]
     evidence_classification: EvidenceClassificationLiteral = "unknown"
     page_number: int | None = None
+    pdf_page: int | None = None
+    verbatim: bool = False
     chapter_section: str | None = None
     heading: str | None = None
     excerpt: str | None = None
@@ -266,16 +272,20 @@ class OverviewStatsSchema(CamelModel):
     open_insights: int
 
 
-class OverviewResponse(CamelModel):
-    """Full workspace overview payload matching frontend OverviewData plus stats."""
-
+class WorkspaceResponse(CamelModel):
+    """Findings and document summaries needed to open a case."""
     organization: OrganizationSchema
     organizations: list[OrganizationSchema]
+    sources: list[SourceSchema]
+    insights: list[InsightSchema]
+
+
+class OverviewResponse(WorkspaceResponse):
+    """Full workspace overview for existing API clients."""
+
     entities: list[EntitySchema]
     relationships: list[RelationshipSchema]
-    sources: list[SourceSchema]
     events: list[EventSchema]
-    insights: list[InsightSchema]
     conversations: list[Any] = Field(default_factory=list)
     notifications: list[Any] = Field(default_factory=list)
     stats: OverviewStatsSchema

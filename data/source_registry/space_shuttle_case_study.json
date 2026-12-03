@@ -33,7 +33,8 @@
       "page_number": null,
       "chapter_section": "Recommendation IV",
       "heading": "Safety Organization",
-      "content": "Safety Organization. NASA should establish an Office of Safety, Reliability and Quality Assurance to be headed by an Associate Administrator, reporting directly to the NASA Administrator. It would have direct authority for safety, reliability, and quality assurance throughout the agency. The office should be assigned the work force to ensure adequate oversight of its functions and should be independent of other NASA functional and program responsibilities.",
+      "content": "It would have direct authority for safety, reliability, and quality assurance throughout the agency.",
+      "verbatim": true,
       "verify_substring": "NASA should establish an Office of Safety, Reliability and Quality Assurance"
     },
     {
@@ -42,7 +43,8 @@
       "page_number": 45,
       "chapter_section": "Volume VI, Chapter 4, Part 1",
       "heading": "NASA Implementation of Recommendation IV",
-      "content": "NASA has established an Office of Safety, Reliability, Maintainability, and Quality Assurance (SRM&QA). A new position, Associate Administrator for SRM&QA, has been established, reporting directly to the NASA Administrator. Mr. George Rodney, previously with the Martin Marietta Corporation, was appointed to fill this position. In December 1986, the Administrator signed and published NASA Management Instruction 1103.9A establishing roles and responsibilities for SRM&QA.",
+      "content": "NASA has established an Office of Safety, Reliability, Maintainability, and Quality Assurance (SRM&QA).",
+      "verbatim": true,
       "verify_substring": "NASA has established an Office of Safety, Reliability, Maintainability, and Quality Assurance (SRM&QA)."
     },
     {
@@ -71,7 +73,8 @@
       "pdf_page": 101,
       "chapter_section": "Chapter 5, Section 5.1",
       "heading": "The Shuttle Program After Return to Flight",
-      "content": "After the Rogers Commission report was issued, NASA made many of the organizational changes the Commission recommended. The space agency moved management of the Space Shuttle Program from the Johnson Space Center to NASA Headquarters in Washington, D.C. NASA also established an Office of Safety, Reliability, and Quality Assurance at its Headquarters, though that office was not given the \"direct authority\" over all of NASA's safety operations as the Rogers Commission had recommended. Rather, NASA human space flight centers each retained their own safety organization reporting to the Center Director.",
+      "content": "though that office was not given the “direct authority” over all of NASAʼs safety operations as the Rogers Commission had recommended.",
+      "verbatim": true,
       "verify_substring": "each retained their own safety organization reporting to the Center Director."
     },
     {
@@ -804,12 +807,12 @@
     {
       "id": "INS-001",
       "code": "SYN-001",
-      "title": "Independent Safety Oversight: 1986 Recommendation, Partial Implementation, and 2003 CAIB Assessment",
+      "title": "Did NASA’s new safety office get the authority it was meant to have?",
       "category": "Institutional Oversight Drift",
       "severity": "high",
       "status": "open",
       "department": "Safety Oversight",
-      "summary": "Analytical synthesis comparing Rogers Commission Recommendation IV (1986), NASA's documented establishment of Headquarters SRM&QA alongside center-level reporting lines (NMI 1103.9A), and CAIB's 2003 finding that HQ safety lacked direct line authority and independent funding.",
+      "summary": "NASA set up a safety office after Challenger. The Columbia investigation later found that the office lacked the direct authority the Rogers Commission had recommended.",
       "reasoning": "NASA did implement organizational changes after Challenger—establishing the Office of SRM&QA under an Associate Administrator reporting directly to the Administrator (SRC-003). However, center SR&QA directors continued reporting to Center Directors, and CAIB (Volume I, Ch. 5 Sec. 5.1 p. 100; Ch. 7 F7.4-1 & F7.4-2 p. 193) later concluded this architecture left safety assurance dependent on Shuttle Program funding and without direct authority, prompting Recommendations R7.5-1 and R7.5-2.",
       "related_decision_id": "ENT-IMPL-SRM-QA",
       "affected_entity_ids": ["ENT-REC-RC-IV", "ENT-IMPL-SRM-QA", "ENT-SRM-QA", "ENT-FIND-CAIB-5-1", "ENT-REC-CAIB-R7-5-1", "ENT-REC-CAIB-R7-5-2"],

@@ -123,6 +123,14 @@ class SourceChunk(Base):
         nullable=False,
     )
 
+    @property
+    def pdf_page(self) -> int | None:
+        return self.metadata_.get("pdfPage")
+
+    @property
+    def verbatim(self) -> bool:
+        return self.metadata_.get("verbatim") is True
+
 
 class SourceOriginal(Base):
     """Original bytes of a user upload, loaded only for explicit downloads."""

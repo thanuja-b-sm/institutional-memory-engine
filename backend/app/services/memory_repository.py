@@ -48,6 +48,7 @@ from app.schemas.memory import (
     RelationshipSchema,
     SourceChunkSchema,
     SourceSchema,
+    WorkspaceResponse,
 )
 
 ALLOWED_INSIGHT_TRANSITIONS: dict[str, set[str]] = {
@@ -161,6 +162,13 @@ def _batch_load_relationship_evidence(
     return available_by_rel, sources_by_id, chunks_by_id
 
 
+def _linked_chunk(
+    evidence: RelationshipEvidence | InsightEvidence, chunks: dict[int, SourceChunk]
+) -> SourceChunk | None:
+    chunk = chunks.get(evidence.source_chunk_id) if evidence.source_chunk_id is not None else None
+    return chunk if chunk is not None and chunk.source_id == evidence.source_id else None
+
+
 def _serialize_relationship(
     rel: Relationship,
     evidence_by_rel: dict[str, RelationshipEvidence],
@@ -171,8 +179,8 @@ def _serialize_relationship(
     ev = evidence_by_rel.get(rel.id)
     evidence_ref: EvidenceReferenceSchema | None = None
     if ev is not None:
-        chunk = chunks_by_id.get(ev.source_chunk_id) if ev.source_chunk_id is not None else None
-        resolved_excerpt = ev.excerpt or (chunk.content if chunk is not None else None)
+        chunk = _linked_chunk(ev, chunks_by_id)
+        resolved_excerpt = chunk.content if chunk is not None else ev.excerpt
         if resolved_excerpt:
             src = sources_by_id.get(ev.source_id)
             ev_meta = ev.metadata_ or {}
@@ -185,11 +193,13 @@ def _serialize_relationship(
             evidence_ref = EvidenceReferenceSchema(
                 id=str(ev_meta.get("evidenceRefId") or f"rel-ev-{ev.id}"),
                 source_id=ev.source_id,
-                source_chunk_id=ev.source_chunk_id,
+                source_chunk_id=chunk.id if chunk is not None else None,
                 document_code=doc_code,
                 document_title=doc_title,
-                page_number=ev.page_number if ev.page_number is not None else (chunk.page_number if chunk is not None else None),
-                section=ev_meta.get("section") or (chunk.chapter_section if chunk is not None else None),
+                page_number=chunk.page_number if chunk is not None else ev.page_number,
+                pdf_page=chunk.pdf_page if chunk is not None else None,
+                verbatim=chunk.verbatim if chunk is not None else False,
+                section=chunk.chapter_section if chunk is not None else ev_meta.get("section"),
                 heading=chunk.heading if chunk is not None else None,
                 excerpt=resolved_excerpt,
                 evidence_classification=ev.evidence_classification,  # type: ignore[arg-type]
@@ -493,6 +503,7 @@ def list_sources(
     status: str | None = None,
     department: str | None = None,
     file_type: str | None = None,
+    include_curated_text: bool = True,
 ) -> list[SourceSchema]:
     """List source documents scoped to an authorized organization with optional filters."""
     org = require_organization(db, auth=auth, organization_id=organization_id)
@@ -506,8 +517,8 @@ def list_sources(
 
     stmt = stmt.order_by(Source.uploaded_at.desc(), Source.id.asc())
     sources = list(db.scalars(stmt).all())
-    if not sources:
-        return []
+    if not include_curated_text:
+        return [_serialize_source(source, []) for source in sources]
 
     # Keep the curated passages used by existing case views. Read user uploads on demand.
     source_ids = [source.id for source in sources if not source.metadata_.get("hasOriginal")]
@@ -515,7 +526,7 @@ def list_sources(
         select(SourceChunk)
         .where(SourceChunk.source_id.in_(source_ids))
         .order_by(SourceChunk.source_id.asc(), SourceChunk.chunk_index.asc())
-    ).all()
+    ).all() if source_ids else []
 
     chunks_by_source: dict[str, list[SourceChunk]] = {}
     for chunk in chunk_rows:
@@ -604,6 +615,8 @@ def _serialize_source(src: Source, src_chunks: Sequence[SourceChunk]) -> SourceS
                 id=chunk.id,
                 chunk_index=chunk.chunk_index,
                 page_number=chunk.page_number,
+                pdf_page=chunk.pdf_page,
+                verbatim=chunk.verbatim,
                 chapter_section=chunk.chapter_section,
                 heading=chunk.heading,
                 content=chunk.content,
@@ -727,21 +740,19 @@ def _serialize_insight(
     chunk_map = chunks_by_id or {}
     evidence_items: list[InsightEvidenceItemSchema] = []
     for ev in evidence_rows:
-        chunk = chunk_map.get(ev.source_chunk_id) if ev.source_chunk_id is not None else None
+        chunk = _linked_chunk(ev, chunk_map)
         evidence_items.append(
             InsightEvidenceItemSchema(
                 source_id=ev.source_id,
-                source_chunk_id=ev.source_chunk_id,
+                source_chunk_id=chunk.id if chunk is not None else None,
                 evidence_role=ev.evidence_role,  # type: ignore[arg-type]
                 evidence_classification=ev.evidence_classification,  # type: ignore[arg-type]
-                page_number=(
-                    ev.page_number
-                    if ev.page_number is not None
-                    else (chunk.page_number if chunk is not None else None)
-                ),
+                page_number=chunk.page_number if chunk is not None else ev.page_number,
+                pdf_page=chunk.pdf_page if chunk is not None else None,
+                verbatim=chunk.verbatim if chunk is not None else False,
                 chapter_section=chunk.chapter_section if chunk is not None else None,
                 heading=chunk.heading if chunk is not None else None,
-                excerpt=ev.excerpt or (chunk.content if chunk is not None else None),
+                excerpt=chunk.content if chunk is not None else ev.excerpt,
             )
         )
     supporting_source_ids = [ev.source_id for ev in evidence_rows]
@@ -885,6 +896,18 @@ def update_insight_status(
     )
     chunks_by_id = _batch_load_insight_chunks(db, ev_rows)
     return _serialize_insight(insight, ev_rows, chunks_by_id)
+
+
+def get_workspace(
+    db: Session, *, auth: AuthContext, organization_id: str | None = None
+) -> WorkspaceResponse:
+    organization = get_organization(db, auth=auth, organization_id=organization_id)
+    return WorkspaceResponse(
+        organization=organization,
+        organizations=list_organizations_for_auth(db, auth=auth),
+        sources=list_sources(db, auth=auth, organization_id=organization.id, include_curated_text=False),
+        insights=list_insights(db, auth=auth, organization_id=organization.id),
+    )
 
 
 def get_overview(

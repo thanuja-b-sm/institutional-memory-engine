@@ -63,6 +63,10 @@ Returns basic service metadata and endpoint pointers.
 - **Query:** `organizationId?: string` (alias: `organization_id`, defaults to the authenticated user's primary organization such as `org-space-shuttle-case-study`)
 - **Response (`200 OK`):** `Organization` (`{ id, name, subtitle, disclaimer?, isEmpty?, region }`), `404` if missing.
 
+### `GET /api/v1/workspace`
+
+Returns the authorized workspace, accessible workspaces, findings with evidence references, and document summaries. Source text, timeline, and graph data are read through their own endpoints. Accepts `organizationId`.
+
 ### `GET /api/v1/overview`
 - **Query:** `organizationId?: string` (alias: `organization_id`, defaults to the authenticated user's primary organization)
 - **Response (`200 OK`):** `OverviewData` (`{ organization, organizations, entities, relationships, sources, events, insights, conversations, notifications, stats, recentDecisions, recentEvents }`) where `stats` includes `totalEntities`, `totalRelationships`, `evidenceSupportedRelationships` (actual `evidence_status == "supported"` count), `totalSources`, `totalEvents`, `openInsights`.
@@ -96,7 +100,7 @@ Returns basic service metadata and endpoint pointers.
 
 ### `GET /api/v1/sources/{source_id}`
 
-Returns one authorized source with its text chunks ordered by chunk index. PDF page numbers for uploads are one-based positions in the PDF file. Accepts `organizationId`.
+Returns one authorized source with its text chunks ordered by chunk index. For a curated PDF, `pageNumber` is the printed page and `pdfPage` is the one-based page used to open the PDF. Uploaded PDF page numbers are one-based file positions. A curated chunk has `verbatim: true` when the entire seeded excerpt is checked against its source. Accepts `organizationId`.
 
 ### `GET /api/v1/sources/{source_id}/original`
 
