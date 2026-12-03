@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AuthUser, EvidenceReference, UploadSourceInput } from './types/memory';
+import type { AuthUser, DocumentUpdate, EvidenceReference, FindingWrite, MemoryInsight, UploadSourceInput } from './types/memory';
 import { useAuth } from './context/AuthContext';
 import { WorkspaceHeader } from './components/layout/WorkspaceHeader';
 import { EvidenceModal } from './components/common/EvidenceModal';
@@ -83,6 +83,30 @@ function Workspace({ organizationId, route, auth, user }: {
     return source;
   };
 
+  const changeDocument = async (id: string, changes: DocumentUpdate) => {
+    const document = changes.archived
+      ? await memoryApi.archiveDocument(organizationId, id)
+      : await memoryApi.updateDocument(organizationId, id, changes);
+    update((current) => ({ ...current, sources: current.sources.map((item) => item.id === id ? document : item) }));
+  };
+
+  const updateFinding = (finding: MemoryInsight) => update((current) => ({
+    ...current,
+    insights: current.insights.some(({ id }) => id === finding.id)
+      ? current.insights.map((item) => item.id === finding.id ? finding : item)
+      : [finding, ...current.insights],
+  }));
+
+  const saveFinding = async (input: FindingWrite, id?: string) => {
+    const finding = await memoryApi.writeFinding(organizationId, input, id);
+    updateFinding(finding);
+    window.location.hash = workspaceHref({ page: 'overview', workspace: organizationId, finding: finding.id });
+  };
+
+  const changeFindingArchive = async (id: string, archived: boolean) => {
+    updateFinding(await memoryApi.setFindingArchived(organizationId, id, archived));
+  };
+
   const reviewFinding = async (id: string) => {
     const finding = insights.find((item) => item.id === id);
     if (!finding || reviewing) return;
@@ -93,7 +117,7 @@ function Workspace({ organizationId, route, auth, user }: {
         status: finding.status === 'reviewed' ? 'open' : 'reviewed',
         organizationId,
       });
-      update((current) => ({ ...current, insights: current.insights.map((item) => item.id === id ? updated : item) }));
+      updateFinding(updated);
     } catch {
       setActionError('Couldn’t update the review. Please try again.');
     } finally {
@@ -111,6 +135,7 @@ function Workspace({ organizationId, route, auth, user }: {
           <OverviewPage organization={organization} findings={insights} sources={sources}
             selectedId={route.finding} canReview={canEdit} reviewing={reviewing}
             onReview={(id) => void reviewFinding(id)} onOpenEvidence={setEvidence}
+            onSaveFinding={canEdit ? saveFinding : undefined} onArchiveFinding={canEdit ? changeFindingArchive : undefined}
           />
         )}
         {route.page === 'timeline' && (
@@ -119,6 +144,7 @@ function Workspace({ organizationId, route, auth, user }: {
         {route.page === 'documents' && (
           <SourcesPage activeOrg={organization} isUploadAvailable={canEdit} sourceApi={memoryApi}
             sources={sources} onUploadSource={onUpload} onInspectEntityInGraph={openConnections}
+            onChangeDocument={canEdit ? changeDocument : undefined}
           />
         )}
         {route.page === 'connections' && (
@@ -126,7 +152,8 @@ function Workspace({ organizationId, route, auth, user }: {
         )}
         {route.page === 'compare' && (
           <ComparePage key={route.document ?? route.finding ?? ''} documentId={route.document} workspace={organizationId} sources={sources} api={memoryApi}
-            finding={insights.find(({ id }) => id === route.finding)} onOpenEvidence={setEvidence} />
+            finding={insights.find(({ id }) => id === route.finding)} onOpenEvidence={setEvidence}
+            onSaveFinding={canEdit ? saveFinding : undefined} />
         )}
         {route.page === 'account' && (
           <SettingsPage onListSessions={auth.listSessions}

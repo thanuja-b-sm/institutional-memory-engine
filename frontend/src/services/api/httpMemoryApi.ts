@@ -2,7 +2,9 @@ import {
   Entity,
   ComparisonRequest,
   ComparisonResult,
+  DocumentUpdate,
   EntityDetailData,
+  FindingWrite,
   GraphData,
   MemoryInsight,
   Organization,
@@ -86,6 +88,31 @@ export class HttpMemoryApi implements MemoryApi {
 
   public getSourceDownloadUrl(sourceId: string, organizationId: string): string {
     return this.client.buildUrl(`/sources/${encodeURIComponent(sourceId)}/original`, { organizationId });
+  }
+
+  public updateDocument(workspace: string, id: string, update: DocumentUpdate): Promise<Source> {
+    return this.client.requestJson<Source>(`/sources/${encodeURIComponent(id)}`, {
+      method: 'PATCH', body: update, query: { organizationId: workspace },
+    });
+  }
+
+  public archiveDocument(workspace: string, id: string): Promise<Source> {
+    return this.client.requestJson<Source>(`/sources/${encodeURIComponent(id)}`, {
+      method: 'DELETE', query: { organizationId: workspace },
+    });
+  }
+
+  public writeFinding(workspace: string, input: FindingWrite, id?: string): Promise<MemoryInsight> {
+    return this.client.requestJson<MemoryInsight>(id ? `/insights/${encodeURIComponent(id)}` : '/insights', {
+      method: id ? 'PUT' : 'POST', body: input, query: { organizationId: workspace },
+    });
+  }
+
+  public setFindingArchived(workspace: string, id: string, archived: boolean): Promise<MemoryInsight> {
+    const path = `/insights/${encodeURIComponent(id)}`;
+    return this.client.requestJson<MemoryInsight>(archived ? path : `${path}/restore`, {
+      method: archived ? 'DELETE' : 'POST', query: { organizationId: workspace },
+    });
   }
 
   public async uploadSource(input: UploadSourceInput): Promise<Source> {

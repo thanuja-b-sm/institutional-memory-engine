@@ -47,6 +47,7 @@ def find_passages(
             Source.organization_id == organization_id,
             Source.id.in_(selected),
             Source.status == SourceStatus.COMPLETED.value,
+            Source.archived_at.is_(None),
             or_(Source.metadata_["hasOriginal"].as_boolean().is_(True), SourceChunk.metadata_["verbatim"].as_boolean().is_(True)),
             vector.bool_op("@@")(query),
         )

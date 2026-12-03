@@ -1,7 +1,9 @@
 import {
   ComparisonRequest,
   ComparisonResult,
+  DocumentUpdate,
   EntityDetailData,
+  FindingWrite,
   GraphData,
   MemoryInsight,
   Organization,
@@ -28,6 +30,10 @@ export interface MemoryApi {
   getSources(organizationId?: string): Promise<Source[]>;
   getSource(sourceId: string, organizationId: string, signal: AbortSignal): Promise<Source>;
   getSourceDownloadUrl(sourceId: string, organizationId: string): string;
+  updateDocument(workspace: string, id: string, update: DocumentUpdate): Promise<Source>;
+  archiveDocument(workspace: string, id: string): Promise<Source>;
+  writeFinding(workspace: string, input: FindingWrite, id?: string): Promise<MemoryInsight>;
+  setFindingArchived(workspace: string, id: string, archived: boolean): Promise<MemoryInsight>;
   uploadSource(input: UploadSourceInput): Promise<Source>;
   compareRecords(request: ComparisonRequest, signal: AbortSignal): Promise<ComparisonResult>;
   getTimeline(filters?: TimelineFilters, signal?: AbortSignal): Promise<OrganizationalEvent[]>;

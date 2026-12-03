@@ -13,13 +13,13 @@ from app.api.deps import (
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
 from app.models.source import SourceOriginal
-from app.schemas.memory import SourceSchema
+from app.schemas.memory import SourceSchema, SourceUpdateRequest
 from app.services.auth_service import (
     WRITE_ROLES,
     AuthContext,
     authorize_organization_access,
 )
-from app.services.memory_repository import get_source, get_source_record, list_sources
+from app.services.memory_repository import get_source, get_source_record, list_sources, update_source
 from app.services.source_ingestion import UnsupportedSourceError, save_source_upload
 
 router = APIRouter()
@@ -145,3 +145,27 @@ def download_source(
             "X-Content-Type-Options": "nosniff",
         },
     )
+
+
+@router.patch("/sources/{source_id}", response_model=SourceSchema)
+def patch_source(
+    source_id: str,
+    payload: SourceUpdateRequest,
+    organization_id: str | None = Query(default=None, alias="organizationId"),
+    auth: AuthContext = Depends(require_csrf),
+    db: Session = Depends(get_db),
+) -> SourceSchema:
+    try:
+        return update_source(db, auth=auth, source_id=source_id, organization_id=organization_id, payload=payload)
+    except Exception as exc:
+        raise_http_for_service_error(exc)
+
+
+@router.delete("/sources/{source_id}", response_model=SourceSchema)
+def delete_source(
+    source_id: str,
+    organization_id: str | None = Query(default=None, alias="organizationId"),
+    auth: AuthContext = Depends(require_csrf),
+    db: Session = Depends(get_db),
+) -> SourceSchema:
+    return patch_source(source_id, SourceUpdateRequest(archived=True), organization_id, auth, db)

@@ -1,7 +1,9 @@
+import { useState } from 'react';
+import { FindingEditor } from '../components/common/FindingEditor';
 import { ArrowRight } from 'lucide-react';
 import { EvidenceList, stageLabels } from '../components/common/EvidenceList';
 import { PageHeading } from '../components/common/PageHeading';
-import type { EvidenceReference, InsightEvidenceItem, MemoryInsight, Organization, Source } from '../types/memory';
+import type { EvidenceReference, FindingWrite, InsightEvidenceItem, MemoryInsight, Organization, Source } from '../types/memory';
 import { workspaceHref } from '../utils/workspaceRoute';
 
 interface OverviewPageProps {
@@ -12,6 +14,8 @@ interface OverviewPageProps {
   canReview: boolean;
   reviewing?: boolean;
   onReview: (id: string) => void;
+  onSaveFinding?: (input: FindingWrite, id?: string) => Promise<void>;
+  onArchiveFinding?: (id: string, archived: boolean) => Promise<void>;
   onOpenEvidence: (reference: EvidenceReference) => void;
 }
 
@@ -46,7 +50,7 @@ function FindingsList({ findings, workspace, selectedId }: {
                 <span className="min-w-0">
                   <span className="block font-semibold">{item.title}</span>
                   <span className="mt-1 block text-text-muted">
-                    {item.status === 'reviewed' ? 'Reviewed' : item.status === 'monitoring' ? 'Monitoring' : 'Needs review'}
+                    {item.archivedAt ? 'Archived' : item.status === 'reviewed' ? 'Reviewed' : item.status === 'monitoring' ? 'Monitoring' : 'Needs review'}
                   </span>
                 </span>
                 <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-link" />
@@ -60,12 +64,30 @@ function FindingsList({ findings, workspace, selectedId }: {
 }
 
 export function OverviewPage({
-  organization, findings, sources, selectedId, canReview, reviewing, onReview, onOpenEvidence,
+  organization, findings, sources, selectedId, canReview, reviewing, onReview, onOpenEvidence, onSaveFinding, onArchiveFinding,
 }: OverviewPageProps) {
   const workspace = organization.id;
   const finding = selectedId ? findings.find(({ id }) => id === selectedId) : undefined;
-  const hasDocuments = sources.length > 0;
-  const canSearch = sources.some(({ status }) => status === 'completed');
+  const activeSources = sources.filter(({ archivedAt }) => !archivedAt);
+  const hasDocuments = activeSources.length > 0;
+  const canSearch = activeSources.some(({ status }) => status === 'completed');
+  const visibleFindings = findings.filter(({ archivedAt }) => !archivedAt);
+  const archivedFindings = findings.filter(({ archivedAt }) => archivedAt);
+  const [writing, setWriting] = useState(false);
+  const [archiveError, setArchiveError] = useState('');
+  const [working, setWorking] = useState(false);
+  async function changeArchive(item: MemoryInsight) {
+    if (!onArchiveFinding || working) return;
+    setArchiveError('');
+    setWorking(true);
+    try {
+      await onArchiveFinding(item.id, !item.archivedAt);
+    } catch {
+      setArchiveError('Couldn’t update this finding. Try again.');
+    } finally {
+      setWorking(false);
+    }
+  }
 
   if (selectedId && !finding) {
     return (
@@ -79,7 +101,9 @@ export function OverviewPage({
   if (!finding) {
     return (
       <div className="page">
-        <PageHeading title={organization.name}>
+        <PageHeading title={organization.name} actions={onSaveFinding && (
+          <button type="button" className="action" onClick={() => setWriting(true)}>New finding</button>
+        )}>
           Add your team’s documents, find the relevant passages, and review saved findings.
         </PageHeading>
         <div className="workspace-columns workspace-landing section-space">
@@ -87,7 +111,7 @@ export function OverviewPage({
             <h2 id="workspace-documents" className="section-title">Documents</h2>
             <p className="mt-3 text-sm leading-relaxed text-copy">
               {hasDocuments
-                ? `${sources.length} ${sources.length === 1 ? 'document' : 'documents'} in this workspace.`
+                ? `${activeSources.length} ${activeSources.length === 1 ? 'document' : 'documents'} in this workspace.`
                 : canReview ? 'Start by uploading a policy, procedure, report, or other team document.' : 'There are no documents in this workspace yet.'}
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -97,8 +121,17 @@ export function OverviewPage({
               </a>
             </div>
           </section>
-          <FindingsList findings={findings} workspace={workspace} />
+          <FindingsList findings={visibleFindings} workspace={workspace} />
         </div>
+        {archivedFindings.length > 0 && (
+          <details className="section-space">
+            <summary className="cursor-pointer text-sm font-semibold">Archived findings</summary>
+            <div className="mt-3"><FindingsList findings={archivedFindings} workspace={workspace} /></div>
+          </details>
+        )}
+        {writing && onSaveFinding && (
+          <FindingEditor onSave={onSaveFinding} onClose={() => setWriting(false)} />
+        )}
         {organization.disclaimer && <p className="mt-8 max-w-[70ch] text-sm leading-relaxed text-text-muted">{organization.disclaimer}</p>}
       </div>
     );
@@ -147,20 +180,39 @@ export function OverviewPage({
                 Search these documents
               </a>
             )}
-            {canReview && (
+            {canReview && !finding.archivedAt && (
               <button type="button" onClick={() => onReview(finding.id)} disabled={reviewing} className="action">
                 {finding.status === 'reviewed' ? 'Reopen review' : 'Mark as reviewed'}
               </button>
             )}
+            {onSaveFinding && !finding.archivedAt && (
+              <button type="button" className="action" onClick={() => setWriting(true)}>Edit finding</button>
+            )}
+            {onArchiveFinding && (
+              <button type="button" className="action" disabled={working}
+                onClick={() => void changeArchive(finding)}>
+                {finding.archivedAt ? 'Restore finding' : 'Archive finding'}
+              </button>
+            )}
+            {finding.archivedAt && <span role="status" className="text-sm text-copy">Archived</span>}
             {finding.status === 'reviewed' && (
               <span role="status" className="text-sm text-[#9DDACE]">
                 Reviewed{finding.reviewedBy && ` by ${finding.reviewedBy}`}
               </span>
             )}
           </div>
+          {archiveError && <p role="alert" className="mt-3 text-sm text-feedback">{archiveError}</p>}
         </article>
-        {findings.length > 1 && <FindingsList findings={findings} workspace={workspace} selectedId={finding.id} />}
+        {visibleFindings.length > 1 && <FindingsList findings={visibleFindings} workspace={workspace} selectedId={finding.id} />}
       </div>
+      {writing && onSaveFinding && (
+        <FindingEditor editing title={finding.title} summary={finding.summary}
+          passages={Array.from(new Map(evidence.flatMap(({ reference }) => reference.sourceChunkId != null ? [[
+            reference.sourceChunkId,
+            { id: reference.sourceChunkId, label: reference.documentTitle, excerpt: reference.excerpt },
+          ] as const] : [])).values())}
+          onSave={(input) => onSaveFinding(input, finding.id)} onClose={() => setWriting(false)} />
+      )}
       {organization.disclaimer && <p className="mt-8 max-w-[70ch] text-sm leading-relaxed text-text-muted">{organization.disclaimer}</p>}
     </div>
   );

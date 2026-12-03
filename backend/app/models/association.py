@@ -8,6 +8,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Identity,
     Integer,
     String,
     Text,
@@ -149,6 +150,10 @@ class InsightEvidence(Base):
 
     __tablename__ = "insight_evidence"
     __table_args__ = (
+        UniqueConstraint(
+            "insight_id", "source_id", "source_chunk_id", "evidence_role",
+            name="uq_insight_evidence_passage_role", postgresql_nulls_not_distinct=True,
+        ),
         CheckConstraint(
             "evidence_role IN ('supports', 'challenges', 'contextual')",
             name="evidence_role_valid",
@@ -159,15 +164,16 @@ class InsightEvidence(Base):
         ),
     )
 
+    id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
     insight_id: Mapped[str] = mapped_column(
         String(64),
         ForeignKey("memory_insights.id", ondelete="CASCADE"),
-        primary_key=True,
+        nullable=False,
     )
     source_id: Mapped[str] = mapped_column(
         String(64),
         ForeignKey("sources.id", ondelete="CASCADE"),
-        primary_key=True,
+        nullable=False,
     )
     source_chunk_id: Mapped[int | None] = mapped_column(
         Integer,
@@ -177,7 +183,7 @@ class InsightEvidence(Base):
     )
     evidence_role: Mapped[str] = mapped_column(
         String(32),
-        primary_key=True,
+        nullable=False,
     )
     page_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
     excerpt: Mapped[str | None] = mapped_column(Text, nullable=True)

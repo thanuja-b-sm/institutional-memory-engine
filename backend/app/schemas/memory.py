@@ -1,8 +1,8 @@
 """Canonical camelCase Pydantic schemas aligned with frontend TypeScript contracts."""
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import Field
+from pydantic import Field, StringConstraints
 
 from app.schemas.base import CamelModel
 
@@ -170,6 +170,7 @@ class SourceSchema(CamelModel):
     retrieved_at: str | None = None
     page_count: int | None = None
     error_message: str | None = None
+    archived_at: str | None = None
     has_original: bool = False
     extracted_entities: list[ExtractedEntityPreviewSchema] = Field(default_factory=list)
     proposed_relationships: list[ProposedRelationshipPreviewSchema] = Field(
@@ -239,6 +240,7 @@ class InsightSchema(CamelModel):
     category: str
     evidence_classification: EvidenceClassificationLiteral = "analyst_synthesis"
     severity: Literal["high", "medium", "low"]
+    archived_at: str | None = None
     status: Literal["open", "monitoring", "reviewed"]
     detected_at: str
     department: str
@@ -260,6 +262,22 @@ class InsightStatusUpdateRequest(CamelModel):
 
     status: Literal["open", "monitoring", "reviewed"]
     reviewed_by: str | None = None
+
+
+Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
+DepartmentName = Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)]
+
+
+class SourceUpdateRequest(CamelModel):
+    title: Title | None = None
+    department: DepartmentName | None = None
+    archived: bool | None = None
+
+
+class FindingWriteRequest(CamelModel):
+    title: Title
+    summary: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)]
+    chunk_ids: list[Annotated[int, Field(gt=0)]] | None = Field(default=None, max_length=24)
 
 
 class OverviewStatsSchema(CamelModel):

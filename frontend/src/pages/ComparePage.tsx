@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { FindingEditor } from '../components/common/FindingEditor';
 import { EvidenceList, stageLabels } from '../components/common/EvidenceList';
 import { PageHeading } from '../components/common/PageHeading';
 import type { MemoryApi } from '../services/api/MemoryApi';
-import type { ComparisonRequest, ComparisonResult, EvidenceReference, MemoryInsight, Source } from '../types/memory';
+import type { ComparisonRequest, ComparisonResult, EvidenceReference, FindingWrite, MemoryInsight, Source } from '../types/memory';
 import { workspaceHref } from '../utils/workspaceRoute';
 
 const SOURCE_LIMIT = 8;
@@ -14,10 +15,11 @@ interface ComparePageProps {
   sources: Source[];
   api: Pick<MemoryApi, 'compareRecords'>;
   onOpenEvidence: (reference: EvidenceReference) => void;
+  onSaveFinding?: (input: FindingWrite) => Promise<void>;
 }
 
-export function ComparePage({ workspace, finding, documentId, sources, api, onOpenEvidence }: ComparePageProps) {
-  const available = sources.filter(({ status }) => status === 'completed');
+export function ComparePage({ workspace, finding, documentId, sources, api, onOpenEvidence, onSaveFinding }: ComparePageProps) {
+  const available = sources.filter(({ status, archivedAt }) => status === 'completed' && !archivedAt);
   const [question, setQuestion] = useState(finding?.title ?? '');
   const [sourceIds, setSourceIds] = useState(() => {
     if (documentId && available.some(({ id }) => id === documentId)) return [documentId];
@@ -28,6 +30,7 @@ export function ComparePage({ workspace, finding, documentId, sources, api, onOp
   const [result, setResult] = useState<ComparisonResult>();
   const [pending, setPending] = useState<ComparisonRequest['mode']>();
   const [error, setError] = useState('');
+  const [writing, setWriting] = useState(false);
   const request = useRef<AbortController>(null);
   const resultHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => () => request.current?.abort(), []);
@@ -186,9 +189,24 @@ export function ComparePage({ workspace, finding, documentId, sources, api, onOp
               ) : (
                 <p className="mt-3 text-sm text-copy">No matching passages. Try a specific term from the documents or choose different documents.</p>
               ))}
+              {onSaveFinding && result.passages.length > 0 && (
+                <button type="button" className="action mt-4" onClick={() => setWriting(true)} disabled={Boolean(pending)}>
+                  Save as finding
+                </button>
+              )}
             </section>
           )}
         </div>
+      )}
+      {writing && result && onSaveFinding && (
+        <FindingEditor title={question.slice(0, 255)}
+          summary={result.stages.flatMap(({ claim }) => claim ? [claim] : []).join('\n\n')}
+          passages={result.passages.flatMap((reference) => reference.sourceChunkId != null ? [{
+            id: reference.sourceChunkId,
+            label: reference.documentTitle + (reference.pageNumber ? ` · Page ${reference.pageNumber}` : ''),
+            excerpt: reference.excerpt,
+          }] : [])}
+          onSave={onSaveFinding} onClose={() => setWriting(false)} />
       )}
     </div>
   );

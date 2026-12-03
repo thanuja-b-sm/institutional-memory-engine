@@ -613,3 +613,56 @@ def test_comparison_uses_scoped_uploads_and_validates_model_citations(seeded_cli
 
     monkeypatch.setattr(memory, "request_comparison", timed_out)
     assert client.post(url, headers=headers, json={**payload, "mode": "compare"}).status_code == 504
+
+
+def test_document_and_finding_management_preserves_referenced_passages(seeded_client):
+    client, _, headers = seeded_client
+    uploaded = client.post("/api/v1/sources/upload", headers=headers, files={
+        "file": ("procedure.txt", b"Procedure: archive old records. " * 100),
+    }).json()
+    source_id = uploaded["id"]
+    source_url = f"/api/v1/sources/{source_id}"
+    chunks = client.get(source_url).json()["chunks"]
+    ids = [item["id"] for item in chunks]
+    assert len(ids) > 1
+
+    created = client.post("/api/v1/insights", headers=headers, json={
+        "title": "Review old records", "summary": "Archive old records.", "chunkIds": ids,
+    })
+    assert created.status_code == 201, created.text
+    finding_url = f"/api/v1/insights/{created.json()['id']}"
+    assert {item["sourceChunkId"] for item in created.json()["evidence"]} == set(ids)
+    invalid = client.put(finding_url, headers=headers, json={
+        "title": "Invalid source", "summary": "Must not write.", "chunkIds": [9999999],
+    })
+    assert invalid.status_code == 400
+    assert client.get(finding_url).json()["title"] == "Review old records"
+
+    assert client.patch(source_url, headers=headers, json={"title": "Records procedure"}).json()["title"] == "Records procedure"
+    archived = client.delete(source_url, headers=headers).json()
+    assert archived["archivedAt"]
+    assert source_id not in [item["id"] for item in client.get("/api/v1/sources").json()]
+    assert client.get(source_url).json()["chunks"][0]["id"] == ids[0]
+    assert client.get(finding_url).json()["evidence"][0]["sourceId"] == source_id
+    assert not client.post("/api/v1/memory/compare", headers=headers, json={
+        "question": "archive records", "sourceIds": [source_id],
+    }).json()["passages"]
+    assert client.patch(source_url, headers=headers, json={"archived": False}).json()["archivedAt"] is None
+    assert client.patch(finding_url, headers=headers, json={"status": "reviewed"}).json()["status"] == "reviewed"
+    edited = client.put(finding_url, headers=headers, json={
+        "title": "Records review", "summary": "Edited summary.", "chunkIds": ids,
+    }).json()
+    assert edited["status"] == "open"
+    assert client.delete(finding_url, headers=headers).json()["archivedAt"]
+    assert client.post(f"{finding_url}/restore", headers=headers).json()["archivedAt"] is None
+
+
+def test_browser_creates_multiple_workspaces_owned_by_requester(seeded_client):
+    client, _, headers = seeded_client
+    first = client.post("/api/v1/organization", headers=headers, json={"name": "Operations"})
+    second = client.post("/api/v1/organization", headers=headers, json={"name": "Operations"})
+    assert first.status_code == second.status_code == 201
+    assert first.json()["id"] != second.json()["id"]
+    user = client.get("/api/v1/auth/me").json()["user"]
+    owner_ids = {m["organizationId"] for m in user["memberships"] if m["role"] == "owner"}
+    assert first.json()["id"] in owner_ids and second.json()["id"] in owner_ids

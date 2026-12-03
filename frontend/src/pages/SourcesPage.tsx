@@ -1,7 +1,8 @@
 import { useCallback, useRef, useState } from 'react';
 import { ArrowRight, FileText, Upload } from 'lucide-react';
+import { WorkspaceDialog } from '../components/common/WorkspaceDialog';
 import { PageHeading } from '../components/common/PageHeading';
-import type { Organization, Source, UploadSourceInput } from '../types/memory';
+import type { DocumentUpdate, Organization, Source, UploadSourceInput } from '../types/memory';
 import type { MemoryApi } from '../services/api/MemoryApi';
 import { useRequest } from '../services/useRequest';
 import { workspaceHref } from '../utils/workspaceRoute';
@@ -13,17 +14,20 @@ interface SourcesPageProps {
   sources: Source[];
   onUploadSource: (input: UploadSourceInput) => Promise<Source>;
   onInspectEntityInGraph: (entityId: string) => void;
+  onChangeDocument?: (id: string, changes: DocumentUpdate) => Promise<void>;
 }
 
 export function SourcesPage({
-  activeOrg, isUploadAvailable, sourceApi, sources, onUploadSource, onInspectEntityInGraph,
+  activeOrg, isUploadAvailable, sourceApi, sources, onUploadSource, onInspectEntityInGraph, onChangeDocument,
 }: SourcesPageProps) {
+  const [showArchived, setShowArchived] = useState(false);
   const [selectedId, setSelectedId] = useState('');
   const [department, setDepartment] = useState('');
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const input = useRef<HTMLInputElement>(null);
-  const selection = sources.find(({ id }) => id === selectedId) ?? sources[0];
+  const visible = sources.filter(({ archivedAt }) => Boolean(archivedAt) === showArchived);
+  const selection = visible.find(({ id }) => id === selectedId) ?? visible[0];
 
   const upload = async (files: FileList | null) => {
     if (!isUploadAvailable || uploading || !files?.length) return;
@@ -35,6 +39,7 @@ export function SourcesPage({
     setUploading(true);
     try {
       const source = await onUploadSource({ file: files[0], department: department.trim() });
+      setShowArchived(Boolean(source.archivedAt));
       setSelectedId(source.id);
     } catch (error) {
       const message = error instanceof Error ? error.message : '';
@@ -46,8 +51,12 @@ export function SourcesPage({
 
   return (
     <div className="page">
-      <PageHeading title="Documents">Read the source records or add a document of your own.</PageHeading>
-      {isUploadAvailable && (
+      <PageHeading title="Documents" actions={sources.some(({ archivedAt }) => archivedAt) && (
+        <button className="action" type="button" onClick={() => setShowArchived((value) => !value)}>
+          {showArchived ? 'Show active documents' : 'Show archived documents'}
+        </button>
+      )}>Read the source records or add a document of your own.</PageHeading>
+      {isUploadAvailable && !showArchived && (
         <section
           aria-label="Upload a document"
           onDragOver={(event) => event.preventDefault()}
@@ -86,7 +95,7 @@ export function SourcesPage({
       {selection ? (
         <div className="workspace-columns section-space">
           <ul aria-label="Workspace documents" className="record-list">
-            {sources.map((source) => (
+            {visible.map((source) => (
               <li key={source.id}>
                 <button
                   aria-current={selection.id === source.id ? 'true' : undefined}
@@ -102,27 +111,33 @@ export function SourcesPage({
           </ul>
           <DocumentDetail key={selection.id} source={selection} workspace={activeOrg.id}
             sourceApi={sourceApi} onInspectEntityInGraph={onInspectEntityInGraph}
+            onChangeDocument={onChangeDocument && (async (id, changes) => {
+              await onChangeDocument(id, changes);
+              if (changes.archived === false) setShowArchived(false);
+            })}
           />
         </div>
       ) : (
-        <p className="mt-5 text-copy">There are no documents in this workspace yet.</p>
+        <p className="mt-5 text-copy">{showArchived ? 'There are no archived documents.' : 'There are no documents in this workspace yet.'}</p>
       )}
     </div>
   );
 }
 
-function DocumentDetail({ source, workspace, sourceApi, onInspectEntityInGraph }: {
+function DocumentDetail({ source, workspace, sourceApi, onInspectEntityInGraph, onChangeDocument }: {
   source: Source;
   workspace: string;
   sourceApi: SourcesPageProps['sourceApi'];
   onInspectEntityInGraph: SourcesPageProps['onInspectEntityInGraph'];
+  onChangeDocument?: SourcesPageProps['onChangeDocument'];
 }) {
   const load = useCallback(
     (signal: AbortSignal) => sourceApi.getSource(source.id, workspace, signal),
     [sourceApi, source.id, workspace],
   );
   const { data, failed, retry } = useRequest(load);
-  const document = data ?? source;
+  const [editing, setEditing] = useState(false);
+  const document = data ? { ...data, title: source.title, department: source.department, archivedAt: source.archivedAt } : source;
   const chunks = document.chunks ?? [];
   const linkedRecords = document.extractedEntities.filter(({ matchedEntityId }) => matchedEntityId);
 
@@ -133,7 +148,11 @@ function DocumentDetail({ source, workspace, sourceApi, onInspectEntityInGraph }
         <p className="mt-2 text-sm text-text-muted">{[document.publisher, document.publicationDate].filter(Boolean).join(' · ')}</p>
       )}
       <div className="mt-3 flex flex-wrap gap-4 text-sm text-link">
-        {document.status === 'completed' && (
+        {onChangeDocument && <button type="button" className="quiet-link" onClick={() => setEditing(true)}>
+          {document.archivedAt ? 'Restore document' : 'Edit document'}
+        </button>}
+        {document.archivedAt && <span className="text-text-muted">Archived</span>}
+        {document.status === 'completed' && !document.archivedAt && (
           <a href={workspaceHref({ page: 'compare', workspace, document: document.id })} className="quiet-link">Search this document</a>
         )}
         {document.hasOriginal && (
@@ -194,6 +213,66 @@ function DocumentDetail({ source, workspace, sourceApi, onInspectEntityInGraph }
           </ul>
         </details>
       )}
+      {editing && onChangeDocument && <DocumentEditor document={document}
+        onSave={(changes) => onChangeDocument(document.id, changes)} onClose={() => setEditing(false)} />}
     </article>
+  );
+}
+
+function DocumentEditor({ document, onSave, onClose }: {
+  document: Source;
+  onSave: (changes: DocumentUpdate) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [title, setTitle] = useState(document.title);
+  const [department, setDepartment] = useState(document.department === 'Unassigned' ? '' : document.department);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function save(changes: DocumentUpdate) {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await onSave(changes);
+      onClose();
+    } catch {
+      setError('Couldn’t update the document. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <WorkspaceDialog title={document.archivedAt ? 'Restore document' : 'Edit document'} onClose={onClose} busy={busy}>
+      <form className="mt-5 grid gap-4" onSubmit={(event) => {
+        event.preventDefault();
+        if (title.trim()) void save({ title: title.trim(), department: department.trim() || null });
+      }}>
+        {document.archivedAt ? (
+          <p className="text-sm text-copy">Restore this document to make it available in search again.</p>
+        ) : <>
+          <label className="grid gap-2 text-sm font-semibold">
+            Title
+            <input className="field font-normal" required maxLength={255}
+              value={title} onChange={(event) => setTitle(event.target.value)} />
+          </label>
+          <label className="grid gap-2 text-sm font-semibold">
+            Department (optional)
+            <input className="field font-normal" maxLength={100}
+              value={department} onChange={(event) => setDepartment(event.target.value)} />
+          </label>
+        </>}
+        {error && <p role="alert" className="text-sm text-feedback">{error}</p>}
+        <div className="flex flex-wrap gap-3">
+          {!document.archivedAt && <button type="submit" disabled={busy || !title.trim()} className="action action-primary">Save changes</button>}
+          <button type="button" disabled={busy} className="action"
+            onClick={() => void save({ archived: !document.archivedAt })}>
+            {document.archivedAt ? 'Restore document' : 'Archive document'}
+          </button>
+        </div>
+        {!document.archivedAt && <p className="text-sm text-text-muted">Archiving removes this document from search and keeps existing citations available.</p>}
+      </form>
+    </WorkspaceDialog>
   );
 }

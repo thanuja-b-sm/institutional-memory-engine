@@ -136,6 +136,7 @@ export interface SourceChunk {
 }
 
 export interface Source {
+  archivedAt?: string | null;
   id: string;
   code: string;
   filename: string;
@@ -200,6 +201,7 @@ export interface InsightEvidenceItem {
 }
 
 export interface MemoryInsight {
+  archivedAt?: string | null;
   id: string;
   code: string;
   title: string;
@@ -455,4 +457,16 @@ export interface ComparisonResult {
     citations: EvidenceReference[];
   }[];
   canCompare: boolean;
+}
+
+export interface DocumentUpdate {
+  title?: string;
+  department?: string | null;
+  archived?: boolean;
+}
+
+export interface FindingWrite {
+  title: string;
+  summary: string;
+  chunkIds?: number[];
 }

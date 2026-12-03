@@ -1,6 +1,7 @@
 """Organization-scoped PostgreSQL repository and serialization helpers."""
 
 from collections.abc import Sequence
+from uuid import uuid4
 from datetime import datetime, timezone
 from typing import Any
 
@@ -36,6 +37,7 @@ from app.schemas.memory import (
     EvidenceReferenceSchema,
     ExtractedEntityPreviewSchema,
     GraphResponse,
+    FindingWriteRequest,
     InsightAssumptionSideSchema,
     InsightEvidenceItemSchema,
     InsightSchema,
@@ -48,6 +50,7 @@ from app.schemas.memory import (
     RelationshipSchema,
     SourceChunkSchema,
     SourceSchema,
+    SourceUpdateRequest,
     WorkspaceResponse,
 )
 
@@ -504,10 +507,13 @@ def list_sources(
     department: str | None = None,
     file_type: str | None = None,
     include_curated_text: bool = True,
+    include_archived: bool = False,
 ) -> list[SourceSchema]:
     """List source documents scoped to an authorized organization with optional filters."""
     org = require_organization(db, auth=auth, organization_id=organization_id)
     stmt = select(Source).where(Source.organization_id == org.id)
+    if not include_archived:
+        stmt = stmt.where(Source.archived_at.is_(None))
     if status:
         stmt = stmt.where(Source.status == status.strip().lower())
     if department:
@@ -541,14 +547,32 @@ def get_source_record(
     auth: AuthContext,
     source_id: str,
     organization_id: str | None,
+    write: bool = False,
 ) -> Source:
-    org = require_organization(db, auth=auth, organization_id=organization_id)
-    source = db.scalar(
-        select(Source).where(Source.id == source_id, Source.organization_id == org.id)
+    org = require_organization(
+        db, auth=auth, organization_id=organization_id,
+        allowed_roles=WRITE_ROLES if write else READ_ROLES,
     )
+    stmt = select(Source).where(Source.id == source_id, Source.organization_id == org.id)
+    source = db.scalar(stmt.with_for_update() if write else stmt)
     if source is None:
         raise NotFoundError("Source not found in this workspace.")
     return source
+
+
+def update_source(
+    db: Session, *, auth: AuthContext, source_id: str, organization_id: str | None,
+    payload: SourceUpdateRequest,
+) -> SourceSchema:
+    source = get_source_record(db, auth=auth, source_id=source_id, organization_id=organization_id, write=True)
+    if payload.title is not None:
+        source.name = payload.title
+    if "department" in payload.model_fields_set:
+        source.department = payload.department or None
+    if payload.archived is not None:
+        source.archived_at = (source.archived_at or utc_now()) if payload.archived else None
+    db.commit()
+    return _serialize_source(source, [])
 
 
 def get_source(
@@ -608,6 +632,7 @@ def _serialize_source(src: Source, src_chunks: Sequence[SourceChunk]) -> SourceS
         page_count=meta.get("pageCount"),
         error_message=src.error_message,
         has_original=has_original,
+        archived_at=_format_iso(src.archived_at) if src.archived_at is not None else None,
         extracted_entities=extracted,
         proposed_relationships=proposed,
         chunks=[
@@ -763,6 +788,7 @@ def _serialize_insight(
         title=insight.title,
         category=insight.type,
         evidence_classification=insight.evidence_classification,  # type: ignore[arg-type]
+        archived_at=_format_iso(insight.archived_at) if insight.archived_at is not None else None,
         severity=insight.severity,  # type: ignore[arg-type]
         status=insight.status,  # type: ignore[arg-type]
         detected_at=str(meta.get("detectedAt") or _format_iso(insight.created_at)),
@@ -808,10 +834,13 @@ def list_insights(
     auth: AuthContext,
     organization_id: str | None = None,
     status: str | None = None,
+    include_archived: bool = False,
 ) -> list[InsightSchema]:
     """List memory insights scoped to an authorized organization with optional status filter."""
     org = require_organization(db, auth=auth, organization_id=organization_id)
     stmt = select(MemoryInsight).where(MemoryInsight.organization_id == org.id)
+    if not include_archived:
+        stmt = stmt.where(MemoryInsight.archived_at.is_(None))
     if status and status.lower() != "all":
         stmt = stmt.where(MemoryInsight.status == status.strip().lower())
     stmt = stmt.order_by(MemoryInsight.id.asc())
@@ -849,24 +878,9 @@ def update_insight_status(
     organization_id: str | None = None,
 ) -> InsightSchema:
     """Persist a validated review status transition on a MemoryInsight."""
-    org = require_organization(
-        db,
-        auth=auth,
-        organization_id=organization_id,
-        allowed_roles=WRITE_ROLES,
-    )
-    insight = db.scalar(
-        select(MemoryInsight).where(
-            and_(
-                MemoryInsight.id == insight_id,
-                MemoryInsight.organization_id == org.id,
-            )
-        )
-    )
-    if insight is None:
-        raise NotFoundError(
-            f"Insight '{insight_id}' was not found in organization '{org.id}'."
-        )
+    insight = _get_insight(db, auth=auth, insight_id=insight_id, organization_id=organization_id, write=True)
+    if insight.archived_at is not None:
+        raise InvalidStateTransitionError("Restore this finding before reviewing it.")
 
     allowed = ALLOWED_INSIGHT_TRANSITIONS.get(insight.status, set())
     if payload.status not in allowed:
@@ -885,17 +899,93 @@ def update_insight_status(
 
     insight.metadata_ = updated_meta
     db.commit()
-    db.refresh(insight)
+    return _insight_response(db, insight)
 
-    ev_rows = list(
-        db.scalars(
-            select(InsightEvidence)
-            .where(InsightEvidence.insight_id == insight.id)
-            .order_by(InsightEvidence.source_id.asc())
-        ).all()
+
+def _get_insight(
+    db: Session, *, auth: AuthContext, insight_id: str, organization_id: str | None, write: bool = False,
+) -> MemoryInsight:
+    org = require_organization(
+        db, auth=auth, organization_id=organization_id,
+        allowed_roles=WRITE_ROLES if write else READ_ROLES,
     )
-    chunks_by_id = _batch_load_insight_chunks(db, ev_rows)
-    return _serialize_insight(insight, ev_rows, chunks_by_id)
+    stmt = select(MemoryInsight).where(MemoryInsight.id == insight_id, MemoryInsight.organization_id == org.id)
+    insight = db.scalar(stmt.with_for_update() if write else stmt)
+    if insight is None:
+        raise NotFoundError("Finding not found in this workspace.")
+    return insight
+
+
+def _insight_response(db: Session, insight: MemoryInsight) -> InsightSchema:
+    evidence = db.scalars(
+        select(InsightEvidence)
+        .where(InsightEvidence.insight_id == insight.id)
+        .order_by(InsightEvidence.source_id, InsightEvidence.id)
+    ).all()
+    return _serialize_insight(insight, list(evidence), _batch_load_insight_chunks(db, evidence))
+
+
+def get_insight(
+    db: Session, *, auth: AuthContext, insight_id: str, organization_id: str | None,
+) -> InsightSchema:
+    return _insight_response(db, _get_insight(db, auth=auth, insight_id=insight_id, organization_id=organization_id))
+
+
+def write_finding(
+    db: Session, *, auth: AuthContext, organization_id: str | None, payload: FindingWriteRequest,
+    insight_id: str | None = None,
+) -> InsightSchema:
+    if insight_id is None:
+        org = require_organization(db, auth=auth, organization_id=organization_id, allowed_roles=WRITE_ROLES)
+        insight = MemoryInsight(
+            id=f"finding-{uuid4().hex}", organization_id=org.id, type="Finding",
+            title=payload.title, description=payload.summary,
+        )
+    else:
+        insight = _get_insight(db, auth=auth, insight_id=insight_id, organization_id=organization_id, write=True)
+        if insight.archived_at is not None:
+            raise InvalidStateTransitionError("Restore this finding before editing it.")
+
+    links = db.scalars(select(InsightEvidence).where(InsightEvidence.insight_id == insight.id)).all()
+    current_ids = {link.source_chunk_id for link in links if link.source_chunk_id is not None}
+    requested_ids = set(payload.chunk_ids) if payload.chunk_ids is not None else current_ids
+    additions = requested_ids - current_ids
+    chunks = db.scalars(
+        select(SourceChunk).join(Source, Source.id == SourceChunk.source_id).where(
+            Source.organization_id == insight.organization_id, Source.archived_at.is_(None), SourceChunk.id.in_(additions),
+        )
+    ).all() if additions else []
+    if {chunk.id for chunk in chunks} != additions:
+        raise ValueError("Choose available passages from this workspace.")
+
+    changed = payload.title != insight.title or payload.summary != insight.description or requested_ids != current_ids
+    if changed and insight.status == "reviewed":
+        insight.status = "open"
+        insight.reviewed_at = None
+        insight.metadata_ = {k: v for k, v in (insight.metadata_ or {}).items() if k != "reviewedBy"}
+    insight.title = payload.title
+    insight.description = payload.summary
+    db.add(insight)
+    db.flush()
+    for link in links:
+        if link.source_chunk_id is not None and link.source_chunk_id not in requested_ids:
+            db.delete(link)
+    for chunk in chunks:
+        db.add(InsightEvidence(
+            insight_id=insight.id, source_id=chunk.source_id, source_chunk_id=chunk.id,
+            evidence_role="contextual",
+        ))
+    db.commit()
+    return _insight_response(db, insight)
+
+
+def archive_finding(
+    db: Session, *, auth: AuthContext, insight_id: str, organization_id: str | None, archived: bool,
+) -> InsightSchema:
+    insight = _get_insight(db, auth=auth, insight_id=insight_id, organization_id=organization_id, write=True)
+    insight.archived_at = (insight.archived_at or utc_now()) if archived else None
+    db.commit()
+    return _insight_response(db, insight)
 
 
 def get_workspace(
@@ -905,8 +995,8 @@ def get_workspace(
     return WorkspaceResponse(
         organization=organization,
         organizations=list_organizations_for_auth(db, auth=auth),
-        sources=list_sources(db, auth=auth, organization_id=organization.id, include_curated_text=False),
-        insights=list_insights(db, auth=auth, organization_id=organization.id),
+        sources=list_sources(db, auth=auth, organization_id=organization.id, include_curated_text=False, include_archived=True),
+        insights=list_insights(db, auth=auth, organization_id=organization.id, include_archived=True),
     )
 
 
