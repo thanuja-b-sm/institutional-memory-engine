@@ -44,7 +44,7 @@ export function RecordConnections({
 
   return (
     <div className="page">
-      <PageHeading title="Connections" actions={graph.entities.length > 0 && (
+      <PageHeading title="Related records" actions={graph.entities.length > 0 && (
         <button type="button" className="action" aria-expanded={showMap} onClick={() => setShowMap(!showMap)}>
           {showMap ? 'Hide map' : 'Show map'}
         </button>

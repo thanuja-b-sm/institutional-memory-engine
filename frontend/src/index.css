@@ -81,8 +81,13 @@
 }
 
 @layer components {
+  .page,
+  .workspace-frame {
+    @apply mx-auto w-full max-w-[96rem] px-5 sm:px-8 2xl:px-10;
+  }
+
   .page {
-    @apply mx-auto w-full max-w-5xl px-5 pb-14 pt-8 sm:px-8 sm:pt-11;
+    @apply pb-14 pt-8 sm:pt-11;
   }
 
   .page-title {
@@ -122,10 +127,26 @@
   }
 
   .record-button {
-    @apply flex min-h-11 w-full items-center gap-3 rounded-md px-3 py-3 text-left text-sm leading-snug hover:bg-surface aria-[current=true]:bg-elevated aria-[current=true]:font-semibold;
+    @apply flex min-h-11 w-full min-w-0 items-center gap-3 rounded-md px-3 py-3 text-left text-sm leading-snug hover:bg-surface aria-[current=true]:bg-elevated aria-[current=true]:font-semibold;
   }
 
   .workspace-columns {
-    @apply grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-9;
+    @apply grid items-start gap-6 lg:grid-cols-[minmax(15rem,0.9fr)_minmax(0,1.75fr)] lg:gap-9;
+  }
+
+  .workspace-columns > * {
+    min-width: 0;
+  }
+
+  .workspace-landing {
+    @apply items-stretch lg:grid-cols-2;
+  }
+
+  .workspace-detail {
+    @apply lg:grid-cols-[minmax(0,1.75fr)_minmax(15rem,0.9fr)];
+  }
+
+  .workspace-panel {
+    @apply min-w-0 rounded-xl border border-border-subtle bg-surface p-5 sm:p-6;
   }
 }

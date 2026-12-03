@@ -194,7 +194,9 @@ Expected final line: `No new upgrade operations detected.`
 
 ---
 
-## Section H — Import the Space Shuttle Case Study Dataset
+## Section H — Import the Space Shuttle Case Study Dataset (Optional Sample Data)
+
+For an empty workspace with your own documents, follow the [user guide](USER_GUIDE.md#start-with-your-own-workspace) and skip the sample import.
 
 The repository ships curated source metadata (`data/source_registry/space_shuttle_sources.json`) and structured case-study records (`data/source_registry/space_shuttle_case_study.json`), plus ingestion scripts under `backend/scripts/`.
 

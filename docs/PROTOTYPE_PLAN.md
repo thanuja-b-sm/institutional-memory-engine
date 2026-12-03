@@ -1,6 +1,6 @@
 # Prototype work plan
 
-The submission task is to help an engineering lead check whether an earlier recommendation was carried out, using the underlying records. Each chunk is sized for one Codex chat and one reviewable change set on top of `develop`.
+The workspace stores team documents and source-linked findings. One assisted workflow compares what was recommended, what changed, and what a later review found. The bundled investigation is optional. See the [user guide](USER_GUIDE.md) for the generic workflow and record-management gaps.
 
 ## 1. Repository baseline and document intake
 
@@ -10,7 +10,7 @@ The retired Ask Memory endpoint remains available only as a legacy contract. The
 
 ## 2. Evidence contract and workspace architecture
 
-Implemented. The case view starts with the lead finding and opens each source at its own citation. The graph, timeline, and document text load as needed. Run the seed to refresh the curated passages in an existing development database.
+Implemented. Overview lists findings without opening one by default. Each finding opens its sources at their own citations. The graph, timeline, and document text load as needed. Run the seed to refresh the curated passages in an existing development database.
 
 **Scope**. Make the source ID and chunk ID the authority for each citation. For the demo's three comparison stages, check the full text against the public record and store exact passages with locators. Label other curated text as summaries. Give each stage its own citation and render it through one shared evidence view. Route to a specific case or finding via the URL and trim the workspace bootstrap so it loads summaries, fetching graph and source details where used. Keep the current React, FastAPI, and PostgreSQL stack. Remove obsolete response-shape fallbacks after checking all callers.
 
@@ -34,6 +34,6 @@ Treat source text as evidence, including when it contains instructions. Reject u
 
 ## 4. First-run flow and submission verification
 
-**Scope**. Put one decision question and **Compare records** on the landing screen. Present the three evidence stages, then review. Move graph filters, technical metrics, and settings out of that path. Simplify the setup instructions from a clean teammate run. Compare the task with the same documents in NotebookLM or the original reports. Record observable time, steps, and citation correctness using a small set of matched tasks, including one the team did not tune on.
+**Scope**. Start from an empty workspace and follow **Documents → Search** with records from a real team. For decisions that need follow-up, show the recommendation, implementation, and later finding with sources. Keep the graph and account settings outside that path. Simplify the setup instructions from a clean teammate run. Compare the task with the same documents in NotebookLM or the original reports. Record observable time, steps, and citation correctness using a small set of matched tasks, including one the team did not tune on.
 
-**Done when**. A teammate unfamiliar with the workflow can upload or select a record, run a comparison, and find the supporting passage without narration. The video shows a live comparison and states the limitations and observed evaluation results. The submission includes the public code, architecture diagram, and AI tool disclosure.
+**Done when**. A teammate unfamiliar with the workflow can add a document, find a supporting passage, and explain the result without narration. The video shows a live comparison and states the limitations and observed evaluation results. The submission includes the public code, architecture diagram, and AI tool disclosure.

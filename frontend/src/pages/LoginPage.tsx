@@ -32,7 +32,7 @@ export function LoginPage({ initialError = null, onLogin }: LoginPageProps) {
   return (
     <>
       <header className="border-b border-border-subtle">
-        <div className="mx-auto max-w-5xl px-5 py-4 sm:px-8 font-display text-[15px] font-semibold">Institutional Memory</div>
+        <div className="workspace-frame py-4 font-display text-[15px] font-semibold">Institutional Memory</div>
       </header>
       <main className="page">
         <PageHeading title="Sign in">Contact your workspace administrator if you need an account.</PageHeading>

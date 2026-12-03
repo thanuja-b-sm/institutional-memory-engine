@@ -3,7 +3,7 @@ import type { AuthUser, EvidenceReference, UploadSourceInput } from './types/mem
 import { useAuth } from './context/AuthContext';
 import { WorkspaceHeader } from './components/layout/WorkspaceHeader';
 import { EvidenceModal } from './components/common/EvidenceModal';
-import { CasePage } from './pages/CasePage';
+import { OverviewPage } from './pages/OverviewPage';
 import { ComparePage } from './pages/ComparePage';
 import { PageState } from './components/common/PageHeading';
 import { LoginPage } from './pages/LoginPage';
@@ -34,7 +34,7 @@ export default function App() {
   if (!organizationId || !auth.user.memberships.some((item) => item.organizationId === organizationId)) {
     return <PageState error>
       You don’t have access to this workspace.
-      <a href={workspaceHref({ page: 'case' })} className="mt-3 block text-link underline">Return to my workspace</a>
+      <a href={workspaceHref({ page: 'overview' })} className="mt-3 block text-link underline">Return to my workspace</a>
     </PageState>;
   }
 
@@ -57,7 +57,7 @@ function Workspace({ organizationId, route, auth, user }: {
   useEffect(() => {
     main.current?.scrollTo(0, 0);
     setEvidence(undefined);
-  }, [route.page, route.finding, route.record]);
+  }, [route.page, route.finding, route.record, route.document]);
 
   if (failed) return <PageState error retry={retry}>Couldn’t load the workspace.</PageState>;
   if (!data) return <PageState>Loading the workspace…</PageState>;
@@ -99,8 +99,8 @@ function Workspace({ organizationId, route, auth, user }: {
       <WorkspaceHeader route={route} organizations={organizations} activeOrg={organization} name={user.fullName} onLogout={() => void auth.logout()} />
       {actionError && <p role="alert" className="px-5 pt-3 text-sm text-feedback">{actionError}</p>}
       <main ref={main} className="min-h-0 flex-1 overflow-y-auto">
-        {route.page === 'case' && (
-          <CasePage organization={organization} findings={insights} sources={sources}
+        {route.page === 'overview' && (
+          <OverviewPage organization={organization} findings={insights} sources={sources}
             selectedId={route.finding} canReview={canEdit} reviewing={reviewing}
             onReview={(id) => void reviewFinding(id)} onOpenEvidence={setEvidence}
           />
@@ -117,7 +117,7 @@ function Workspace({ organizationId, route, auth, user }: {
           <ConnectionsPage organizationId={organizationId} record={route.record} api={memoryApi} onOpenEvidence={setEvidence} />
         )}
         {route.page === 'compare' && (
-          <ComparePage key={route.finding ?? ''} workspace={organizationId} sources={sources} api={memoryApi}
+          <ComparePage key={route.document ?? route.finding ?? ''} documentId={route.document} workspace={organizationId} sources={sources} api={memoryApi}
             finding={insights.find(({ id }) => id === route.finding)} onOpenEvidence={setEvidence} />
         )}
         {route.page === 'account' && (

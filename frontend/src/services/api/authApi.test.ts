@@ -9,7 +9,7 @@ import { createServer, resolveConfig } from 'vite';
 import App from '../../App';
 import { AuthProvider } from '../../context/AuthContext';
 import { WorkspaceHeader } from '../../components/layout/WorkspaceHeader';
-import { CasePage } from '../../pages/CasePage';
+import { OverviewPage } from '../../pages/OverviewPage';
 import { RecordConnections } from '../../pages/ConnectionsPage';
 import { SettingsPage } from '../../pages/SettingsPage';
 import { SourcesPage } from '../../pages/SourcesPage';
@@ -320,7 +320,7 @@ test('AuthController session management, Sidebar identity, and SettingsPage cont
 
   const sidebarHtml = renderToStaticMarkup(
     React.createElement(WorkspaceHeader, {
-      route: { page: 'case' },
+      route: { page: 'overview' },
       organizations: [SAMPLE_ORG],
       activeOrg: SAMPLE_ORG,
       name: SAMPLE_USER.fullName,
@@ -347,7 +347,7 @@ test('AuthController session management, Sidebar identity, and SettingsPage cont
 
 test('Empty workspace states render cleanly across all views without fabricated sample records', () => {
   const caseHtml = renderToStaticMarkup(
-    React.createElement(CasePage, {
+    React.createElement(OverviewPage, {
       organization: EMPTY_ORG,
       findings: [],
       sources: [],
@@ -356,7 +356,8 @@ test('Empty workspace states render cleanly across all views without fabricated 
       onOpenEvidence: () => {},
     })
   );
-  assert.match(caseHtml, /There are no findings to review yet/);
+  assert.match(caseHtml, /Add a document|Open documents/);
+  assert.match(caseHtml, /There are no saved findings to review/);
 
   const graphHtml = renderToStaticMarkup(
     React.createElement(RecordConnections, {
@@ -474,7 +475,7 @@ test('Case preserves evidence links and documents keep technical details in a di
   };
 
   const caseHtml = renderToStaticMarkup(
-    React.createElement(CasePage, {
+    React.createElement(OverviewPage, {
       organization: SAMPLE_ORG,
       findings: [{
         ...sampleInsight,
@@ -493,8 +494,19 @@ test('Case preserves evidence links and documents keep technical details in a di
       onOpenEvidence: () => {},
     })
   );
-  assert.match(caseHtml, /What investigators found/);
-  assert.match(caseHtml, /view=case&amp;workspace=.*&amp;finding=/);
+  const overviewHtml = renderToStaticMarkup(React.createElement(OverviewPage, {
+    organization: SAMPLE_ORG,
+    findings: [sampleInsight],
+    sources: [sampleSource],
+    canReview: false,
+    onReview: () => {},
+    onOpenEvidence: () => {},
+  }));
+  assert.match(overviewHtml, /Search documents/);
+  assert.match(overviewHtml, /Needs review/);
+  assert.doesNotMatch(overviewHtml, /Mark as reviewed/);
+  assert.match(caseHtml, /What the later review found/);
+  assert.match(caseHtml, /view=overview&amp;workspace=/);
   assert.doesNotMatch(caseHtml, /Mark as reviewed/);
 
   const sourcesHtml = renderToStaticMarkup(

@@ -2,11 +2,11 @@ import type { Organization } from '../../types/memory';
 import { workspaceHref, type WorkspacePage, type WorkspaceRoute } from '../../utils/workspaceRoute';
 
 const pages: { page: WorkspacePage; label: string }[] = [
-  { page: 'case', label: 'Case' },
-  { page: 'compare', label: 'Compare' },
+  { page: 'overview', label: 'Overview' },
+  { page: 'compare', label: 'Search' },
   { page: 'timeline', label: 'Timeline' },
   { page: 'documents', label: 'Documents' },
-  { page: 'connections', label: 'Connections' },
+  { page: 'connections', label: 'Related records' },
 ];
 
 interface WorkspaceHeaderProps {
@@ -21,9 +21,9 @@ export function WorkspaceHeader({ route, organizations, activeOrg, name, onLogou
   const workspace = activeOrg.id;
   return (
     <header className="shrink-0 border-b border-border-subtle">
-      <div className="mx-auto flex max-w-5xl flex-wrap px-5 sm:px-8 items-center justify-between gap-x-6 gap-y-2 pt-4">
+      <div className="workspace-frame flex flex-wrap items-center justify-between gap-x-6 gap-y-2 pt-4">
         <a
-          href={workspaceHref({ page: 'case', workspace })}
+          href={workspaceHref({ page: 'overview', workspace })}
           className="font-display text-[15px] font-semibold text-text-main"
         >
           Institutional Memory
@@ -38,8 +38,8 @@ export function WorkspaceHeader({ route, organizations, activeOrg, name, onLogou
           </div>
         </details>
       </div>
-      <div className="mx-auto flex max-w-5xl flex-wrap px-5 sm:px-8 items-center justify-between gap-x-6">
-        <nav className="flex max-w-full gap-4 overflow-x-auto sm:gap-7" aria-label="Workspace">
+      <div className="workspace-frame flex flex-wrap items-center justify-between gap-x-6">
+        <nav className="flex max-w-full flex-wrap gap-x-3 sm:gap-x-7" aria-label="Workspace">
           {pages.map(({ page, label }) => (
             <a
               key={page}
@@ -54,7 +54,7 @@ export function WorkspaceHeader({ route, organizations, activeOrg, name, onLogou
         {organizations.length > 1 && (
           <select
             value={workspace}
-            onChange={(event) => { window.location.hash = workspaceHref({ page: 'case', workspace: event.target.value }); }}
+            onChange={(event) => { window.location.hash = workspaceHref({ page: 'overview', workspace: event.target.value }); }}
             aria-label="Workspace"
             className="mb-2 max-w-full rounded-md border border-border-subtle bg-surface px-2 py-1.5 text-sm"
           >

@@ -4,6 +4,7 @@ import { PageHeading } from '../components/common/PageHeading';
 import type { Organization, Source, UploadSourceInput } from '../types/memory';
 import type { MemoryApi } from '../services/api/MemoryApi';
 import { useRequest } from '../services/useRequest';
+import { workspaceHref } from '../utils/workspaceRoute';
 
 interface SourcesPageProps {
   activeOrg: Organization;
@@ -36,7 +37,8 @@ export function SourcesPage({
       const source = await onUploadSource({ file: files[0], department: department.trim() });
       setSelectedId(source.id);
     } catch (error) {
-      setUploadError(error instanceof Error ? error.message.replace(/^HTTP \d+: /, '') : 'Couldn’t upload the document.');
+      const message = error instanceof Error ? error.message : '';
+      setUploadError(message.match(/^HTTP (400|413|415|422): (.+)$/)?.[2] ?? 'Couldn’t upload the document. Try again.');
     } finally {
       setUploading(false);
     }
@@ -131,6 +133,9 @@ function DocumentDetail({ source, workspace, sourceApi, onInspectEntityInGraph }
         <p className="mt-2 text-sm text-text-muted">{[document.publisher, document.publicationDate].filter(Boolean).join(' · ')}</p>
       )}
       <div className="mt-3 flex flex-wrap gap-4 text-sm text-link">
+        {document.status === 'completed' && (
+          <a href={workspaceHref({ page: 'compare', workspace, document: document.id })} className="quiet-link">Search this document</a>
+        )}
         {document.hasOriginal && (
           <a href={sourceApi.getSourceDownloadUrl(document.id, workspace)} className="quiet-link">Download original</a>
         )}

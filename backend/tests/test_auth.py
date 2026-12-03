@@ -20,6 +20,7 @@ from app.core.security import (
     hash_token,
 )
 from app.create_user import main as create_user_cli_main
+from app.create_workspace import create_workspace
 from app.main import create_application
 from app.models import (
     Entity,
@@ -700,3 +701,28 @@ def test_account_provisioning_cli_validation_and_creation(
         )
         == 1
     )
+
+
+def test_create_workspace_links_an_existing_owner_without_importing_records(auth_env):
+    client, session_factory, _ = auth_env
+
+    with session_factory() as db:
+        with pytest.raises(ValueError, match="No active account"):
+            create_workspace(db, name="Missing owner", slug="missing-owner", owner_email="inactive@alpha.test")
+        assert db.get(Organization, "org-missing-owner") is None
+
+    with session_factory() as db:
+        workspace_id = create_workspace(db, name="Records team", slug="records-team", owner_email="OWNER@ALPHA.TEST")
+        assert workspace_id == "org-records-team"
+
+    with session_factory() as db:
+        with pytest.raises(ValueError, match="already in use"):
+            create_workspace(db, name="Duplicate", slug="records-team")
+
+    login = _login(client, "owner@alpha.test")
+    assert login.status_code == 200
+    membership = next(item for item in login.json()["user"]["memberships"] if item["organizationId"] == workspace_id)
+    assert membership["role"] == "owner"
+    workspace = client.get("/api/v1/workspace", params={"organizationId": workspace_id}).json()
+    assert workspace["organization"]["name"] == "Records team"
+    assert workspace["sources"] == workspace["insights"] == []

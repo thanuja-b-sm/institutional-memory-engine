@@ -10,15 +10,17 @@ const SOURCE_LIMIT = 8;
 interface ComparePageProps {
   workspace: string;
   finding?: MemoryInsight;
+  documentId?: string;
   sources: Source[];
   api: Pick<MemoryApi, 'compareRecords'>;
   onOpenEvidence: (reference: EvidenceReference) => void;
 }
 
-export function ComparePage({ workspace, finding, sources, api, onOpenEvidence }: ComparePageProps) {
+export function ComparePage({ workspace, finding, documentId, sources, api, onOpenEvidence }: ComparePageProps) {
   const available = sources.filter(({ status }) => status === 'completed');
   const [question, setQuestion] = useState(finding?.title ?? '');
   const [sourceIds, setSourceIds] = useState(() => {
+    if (documentId && available.some(({ id }) => id === documentId)) return [documentId];
     const cited = new Set(finding?.evidence?.map(({ sourceId }) => sourceId));
     return available.filter(({ id }) => cited.has(id) || (!finding && available.length === 1))
       .map(({ id }) => id).slice(0, SOURCE_LIMIT);
@@ -69,8 +71,8 @@ export function ComparePage({ workspace, finding, sources, api, onOpenEvidence }
 
   return (
     <div className="page">
-      <PageHeading title="Compare records">
-        Start with a question about what was recommended, what changed, or what a later review found.
+      <PageHeading title="Search documents">
+        Enter a question or a few keywords to find matching passages in your documents.
       </PageHeading>
       {available.length === 0 ? (
         <p className="section-space text-copy">
@@ -90,7 +92,7 @@ export function ComparePage({ workspace, finding, sources, api, onOpenEvidence }
                   required
                   minLength={3}
                   maxLength={500}
-                  placeholder="What changed after the recommendation?"
+                  placeholder="For example, evening handover procedure"
                 />
               </label>
               <fieldset className="min-w-0" disabled={Boolean(pending)}>
@@ -170,7 +172,7 @@ export function ComparePage({ workspace, finding, sources, api, onOpenEvidence }
                   {result.canCompare ? (
                     <div className="mt-4 space-y-2">
                       <p className="text-sm text-copy" id="comparison-disclosure">
-                        This sends your question and these matching passages to Google.
+                        Compare a recommendation, what changed, and a later review. This sends your question and the matching passages to Google.
                       </p>
                       <button className="action" type="button" disabled={Boolean(pending)} onClick={() => void run('compare')}
                         aria-describedby="comparison-disclosure">
