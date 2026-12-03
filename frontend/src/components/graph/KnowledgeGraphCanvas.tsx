@@ -328,10 +328,11 @@ export function KnowledgeGraphCanvas({
       cy.resize();
       cy.fit(undefined, compact ? 24 : 44);
     };
-    window.addEventListener('resize', handleResize);
+    const observer = new ResizeObserver(handleResize);
+    observer.observe(containerRef.current);
 
     return () => {
-      window.removeEventListener('resize', handleResize);
+      observer.disconnect();
       cy.destroy();
       cyRef.current = null;
     };

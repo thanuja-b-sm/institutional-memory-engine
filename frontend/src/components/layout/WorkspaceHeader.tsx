@@ -6,7 +6,7 @@ const pages: { page: WorkspacePage; label: string }[] = [
   { page: 'compare', label: 'Search' },
   { page: 'timeline', label: 'Timeline' },
   { page: 'documents', label: 'Documents' },
-  { page: 'connections', label: 'Related records' },
+  { page: 'connections', label: 'Graph' },
 ];
 
 interface WorkspaceHeaderProps {

@@ -79,13 +79,13 @@ export function ComparePage({ workspace, finding, documentId, sources, api, onOp
           Add a document before searching. <a href={workspaceHref({ page: 'documents', workspace })} className="quiet-link">Open documents</a>
         </p>
       ) : (
-        <div className="workspace-columns section-space">
+        <div className="section-space space-y-8">
           <div>
             <form className="min-w-0 space-y-5" onSubmit={find}>
               <label className="grid gap-2 text-sm font-semibold">
                 Your question
                 <textarea
-                  className="field min-h-20 w-full resize-y font-normal"
+                  className="field min-h-24 w-full resize-y font-normal"
                   value={question}
                   onChange={(event) => { setQuestion(event.target.value); resetResults(); }}
                   disabled={Boolean(pending)}
@@ -97,15 +97,15 @@ export function ComparePage({ workspace, finding, documentId, sources, api, onOp
               </label>
               <fieldset className="min-w-0" disabled={Boolean(pending)}>
                 <legend className="mb-2 text-sm font-semibold">Documents to search</legend>
-                <ul className="record-list max-h-56 overflow-y-auto">
+                <ul className="grid gap-2 sm:grid-cols-2 2xl:grid-cols-3">
                   {available.map((source) => {
                     const checked = sourceIds.includes(source.id);
                     return (
                       <li key={source.id}>
-                        <label className="record-button cursor-pointer has-disabled:cursor-default has-disabled:opacity-60">
+                        <label className="record-button h-full cursor-pointer items-start rounded-lg border border-border-subtle has-checked:border-link has-checked:bg-surface has-disabled:cursor-default has-disabled:opacity-60">
                           <input type="checkbox" checked={checked}
                             disabled={!checked && sourceIds.length >= SOURCE_LIMIT}
-                            className="size-4 shrink-0 accent-action"
+                            className="mt-0.5 size-4 shrink-0 accent-action"
                             onChange={(event) => {
                               setSourceIds((current) => event.target.checked
                                 ? [...current, source.id]
@@ -135,7 +135,7 @@ export function ComparePage({ workspace, finding, documentId, sources, api, onOp
           </div>
 
           {result && (
-            <section className="min-w-0" aria-labelledby="comparison-result">
+            <section className="min-w-0 border-t border-border-subtle pt-6" aria-labelledby="comparison-result">
               <h2 id="comparison-result" ref={resultHeading} tabIndex={-1} className="section-title">
                 {result.outcome === 'passages' ? 'Matching passages' : 'Comparison'}
               </h2>
