@@ -137,6 +137,14 @@ All `/api/v1/auth/*` responses set `Cache-Control: no-store`. Server sessions ar
 
 ---
 
-## Unavailable feature
+## Evidence search and comparison
 
-`POST /api/v1/memory/ask` checks session, CSRF, Origin, and workspace membership before returning `501`. The frontend does not expose it in navigation until a provider is implemented.
+### `POST /api/v1/memory/compare`
+
+- **Request**. `{ question, organizationId?, sourceIds, mode? }`. Supply a question of 3–500 characters and 1–8 document IDs. The default mode is `find`.
+- **Access**. The endpoint checks the session, Origin, CSRF, and organization membership. All supplied document IDs must belong to that workspace. Find mode works for viewers. Compare mode requires a role with write access.
+- **Find mode**. Returns `outcome: "passages"`, a bounded list of matching source passages with citation details, and `canCompare`. It runs locally in PostgreSQL. A search with no matches returns an empty list.
+- **Compare mode**. Requires a configured Gemini key. Uses one request with the question and the matching passages. Returns `comparison` or `insufficient_evidence`, with stage claims and citations populated from the local records. No matches return insufficient evidence without calling the provider.
+- **Errors**. `404` for unavailable document selections, `502` for malformed or unknown model citations, `503` for unavailable comparison, and `504` for a provider timeout.
+
+The legacy `/api/v1/memory/ask` route still returns `501`.

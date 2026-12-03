@@ -50,6 +50,7 @@ class EvidenceReferenceSchema(CamelModel):
     heading: str | None = None
     excerpt: str
     evidence_classification: EvidenceClassificationLiteral = "unknown"
+    publication_date: str | None = None
     captured_at: str
 
 

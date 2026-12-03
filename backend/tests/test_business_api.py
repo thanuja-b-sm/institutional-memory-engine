@@ -537,3 +537,79 @@ def test_upload_errors_do_not_create_source_records(
     assert client.post(url, headers=headers).status_code == 422
     sources = client.get("/api/v1/sources").json()
     assert not any(source["hasOriginal"] for source in sources)
+
+
+def test_comparison_uses_scoped_uploads_and_validates_model_citations(seeded_client, monkeypatch):
+    import httpx
+    from app.api.v1 import memory
+    from app.schemas.comparison import DraftComparison
+
+    client, _, headers = seeded_client
+    upload = client.post("/api/v1/sources/upload", headers=headers, files={
+        "file": ("handover.txt", b"The rollout review recommended a fast rollback and the team added a rollback step."),
+    })
+    assert upload.status_code == 201
+    source_id = upload.json()["id"]
+    url = "/api/v1/memory/compare"
+    payload = {"question": "What was recommended for rollout rollback?", "sourceIds": [source_id]}
+
+    preview = client.post(url, headers=headers, json=payload)
+    assert preview.status_code == 200, preview.text
+    result = preview.json()
+    assert result["outcome"] == "passages" and not result["canCompare"]
+    [passage] = result["passages"]
+    assert passage["sourceId"] == source_id and "rollback step" in passage["excerpt"]
+    assert client.post(url, headers=headers, json={**payload, "mode": "compare"}).status_code == 503
+    assert client.post(url, headers=headers, json={**payload, "sourceIds": [source_id, "unavailable"]}).status_code == 404
+    assert client.post(url, json=payload).status_code == 403
+
+    settings = client.app.dependency_overrides[get_settings]()
+    client.app.dependency_overrides[get_settings] = lambda: Settings(
+        _env_file=None,
+        database_url=settings.database_url.get_secret_value(),
+        login_rate_limit_pepper=TEST_PEPPER,
+        gemini_api_key="unit-test-only",
+    )
+    seen = []
+    citation = passage["sourceChunkId"]
+
+    def compare(key, model, question, passages):
+        assert key == "unit-test-only"
+        assert question == payload["question"]
+        assert [item.source_chunk_id for item in passages] == [citation]
+        seen.append(model)
+        return DraftComparison.model_validate({
+            "outcome": "insufficient_evidence",
+            "stages": [
+                {"stage": "recommended", "claim": "The rollout review called for a fast rollback.", "chunkIds": [citation]},
+                {"stage": "implemented", "claim": "The team added a rollback step.", "chunkIds": [citation]},
+                {"stage": "later_finding", "claim": None, "chunkIds": []},
+            ],
+        })
+
+    monkeypatch.setattr(memory, "request_comparison", compare)
+    answer = client.post(url, headers=headers, json={**payload, "mode": "compare"})
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["stages"][0]["citations"] == [passage]
+    assert answer.json()["stages"][2]["citations"] == []
+    assert len(seen) == 1
+
+    empty = client.post(url, headers=headers, json={
+        **payload, "mode": "compare", "question": "quasars nebulae",
+    })
+    assert empty.status_code == 200 and empty.json()["outcome"] == "insufficient_evidence"
+    assert empty.json()["passages"] == [] and len(seen) == 1
+
+    def unknown_citation(*args):
+        draft = compare(*args)
+        draft.stages[0].chunk_ids = [citation + 50_000]
+        return draft
+
+    monkeypatch.setattr(memory, "request_comparison", unknown_citation)
+    assert client.post(url, headers=headers, json={**payload, "mode": "compare"}).status_code == 502
+
+    def timed_out(*_):
+        raise httpx.ReadTimeout("unit test")
+
+    monkeypatch.setattr(memory, "request_comparison", timed_out)
+    assert client.post(url, headers=headers, json={**payload, "mode": "compare"}).status_code == 504
