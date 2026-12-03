@@ -1,8 +1,7 @@
 import {
-  AskMemoryRequest,
-  AskMemoryResponse,
-  ChatMessage,
   Entity,
+  ComparisonRequest,
+  ComparisonResult,
   EntityDetailData,
   GraphData,
   MemoryInsight,
@@ -17,20 +16,13 @@ import {
   WorkspaceData,
 } from '../../types/memory';
 import { ApiClient } from './apiClient';
-import { MemoryApi, MemoryApiCapabilities } from './MemoryApi';
-
-type RawAskResponse = AskMemoryResponse | ChatMessage;
+import { MemoryApi } from './MemoryApi';
 
 /**
  * FastAPI HTTP implementation of MemoryApi.
  * Uses relative /api/v1 paths routed through Vite proxy in development.
  */
 export class HttpMemoryApi implements MemoryApi {
-  public readonly capabilities: MemoryApiCapabilities = {
-    askMemory: false,
-    uploadSource: true,
-  };
-
   private readonly client: ApiClient;
 
   constructor(client: ApiClient = new ApiClient()) {
@@ -105,24 +97,10 @@ export class HttpMemoryApi implements MemoryApi {
     return this.client.requestJson<Source>('/sources/upload', { method: 'POST', body: formData });
   }
 
-  public async askMemory(request: AskMemoryRequest): Promise<AskMemoryResponse> {
-    const payload = await this.client.requestJson<RawAskResponse>('/memory/ask', {
-      method: 'POST',
-      body: {
-        question: request.question,
-        conversationId: request.conversationId,
-        organizationId: request.organizationId,
-      },
+  public compareRecords(request: ComparisonRequest, signal: AbortSignal): Promise<ComparisonResult> {
+    return this.client.requestJson<ComparisonResult>('/memory/compare', {
+      method: 'POST', body: request, signal,
     });
-
-    if ('message' in payload) {
-      return payload;
-    }
-
-    return {
-      message: payload,
-      conversationId: request.conversationId,
-    };
   }
 
   public async getTimeline(

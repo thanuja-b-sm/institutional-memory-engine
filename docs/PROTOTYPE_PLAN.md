@@ -6,7 +6,7 @@ The submission task is to help an engineering lead check whether an earlier reco
 
 Implemented. Upload a text-based PDF, UTF-8 TXT, or UTF-8 CSV through **Documents**, extract and persist passages, reload the workspace, and download the original. The API enforces organization access, upload permissions, and size limits. Uploading an identical file to the same workspace returns the existing source.
 
-Ask Memory stays hidden while its endpoint is unavailable. The source UI no longer shows a processing queue or claims to verify the wording of curated passages. The intake does not call Gemini.
+The retired Ask Memory endpoint remains available only as a legacy contract. The source UI no longer shows a processing queue or claims to verify the wording of curated passages. The intake does not call Gemini.
 
 ## 2. Evidence contract and workspace architecture
 
@@ -18,6 +18,8 @@ Implemented. The case view starts with the lead finding and opens each source at
 
 ## 3. Grounded Gemini comparison
 
+Implemented and tested locally with a simulated provider. **Find passages** works without a key. The optional live call needs a configured Gemini key and still needs a live verification run. The Compare screen shares the case evidence view and the common workspace layout.
+
 **Scope**. Implement one authenticated, single-turn comparison for a selected set of permission-scoped sources. An existing upload and the demo's public records should use the same source/chunk contract. Start with source filters and a bounded lexical query in PostgreSQL. The server chooses the candidate chunks and passes their IDs, text, locations, and provenance into one server-side Gemini Flash call. Use structured output validated by Pydantic.
 
 Use these response fields.
@@ -26,7 +28,7 @@ Use these response fields.
 - `stages` contains only `recommended`, `implemented`, and `later_finding` entries. Each entry contains a short claim and one or more candidate `chunkIds`, or an explicit missing-evidence state.
 - The backend hydrates quotations, dates, page locators, and links using the cited IDs. The model does not supply these fields.
 
-Treat source text as evidence, including when it contains instructions. Reject unsupported IDs and duplicate stages. A correctly formatted citation can still support the wrong conclusion, so keep the actual passages visible for human review. Use a bounded request, timeout, and clear service-unavailable state. Keep the API key server-side and add the Python SDK when this feature starts using it. Exclude hand-authored answers from model context. For the public demo, use the NASA records and authorized sample uploads. Confirm the workspace's data policy before sending internal records to Gemini.
+Treat source text as evidence, including when it contains instructions. Reject unsupported IDs and duplicate stages. A correctly formatted citation can still support the wrong conclusion, so keep the actual passages visible for human review. Use a bounded request, timeout, and clear service-unavailable state. Keep the API key server-side and use the existing HTTP client for the Gemini REST call. Exclude hand-authored answers from model context. For the public demo, use the NASA records and authorized sample uploads. Confirm the workspace's data policy before sending internal records to Gemini.
 
 **Done when**. A fresh question produces a structured comparison with checkable citations, including passages from a newly uploaded document when relevant. Missing or mismatched evidence has a safe output. Exercise missing evidence, malformed output, provider timeout, unrelated source content, and cross-workspace source IDs. Record the observed retrieval set, output, and latency for the demo questions. Add embeddings only if this baseline misses relevant passages on the evaluation set. [Google Gemini structured output](https://aistudio.google.com/docs/structured-output)
 

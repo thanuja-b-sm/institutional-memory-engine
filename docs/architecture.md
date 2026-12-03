@@ -22,6 +22,12 @@ Application accounts are provisioned by the CLI. Passwords are hashed with Argon
 
 Uploads use the existing PostgreSQL service and no separate file store or queue. For any public deployment, set a request-body limit at the HTTP ingress as well as the application file limit.
 
-## Planned comparison
+## Evidence search and comparison
 
-The Ask Memory route currently returns `501`. The planned server-side Gemini comparison takes a bounded set of authorized chunks, validates returned citation IDs, and renders source text fetched from PostgreSQL. See the [prototype work plan](PROTOTYPE_PLAN.md) for scope and acceptance checks.
+**Find passages** runs a PostgreSQL full-text query limited to the selected workspace documents. It considers uploaded text and verified excerpts from the curated case, excludes curated summaries, and returns at most three passages per document and twelve passages overall. The browser can open any match through the same evidence view used by the case and connections.
+
+**Compare with Gemini** is a separate user action. The service sends the question and the retrieved passages in one bounded server-side HTTP call. Pydantic checks the three stages and rejects claims without citations. The server rejects citations outside the retrieved set and resolves all displayed passages and locations from PostgreSQL. A cited claim still needs human review. Live comparison needs a server-side `GEMINI_API_KEY`. Configure `GEMINI_MODEL` if using a different model from the default. Local search and tests use no Google credentials.
+
+## Workspace UI
+
+Case, Compare, Timeline, Documents, Connections, and Account share the workspace header, page headings, controls, row styles, and feedback states. The relationship map is optional and loads only when opened. Case evidence and comparison results use the same passage list and evidence dialog.

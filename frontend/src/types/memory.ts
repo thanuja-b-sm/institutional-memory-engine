@@ -68,6 +68,7 @@ export interface EvidenceReference {
   excerpt: string;
   evidenceClassification?: EvidenceClassification;
   capturedAt: string;
+  publicationDate?: string | null;
 }
 
 export interface Entity {
@@ -436,4 +437,22 @@ export interface SessionListResponse {
 export interface LogoutResponse {
   status: 'ok';
   revokedCount: number;
+}
+
+export interface ComparisonRequest {
+  organizationId: string;
+  question: string;
+  sourceIds: string[];
+  mode: 'find' | 'compare';
+}
+
+export interface ComparisonResult {
+  outcome: 'passages' | 'comparison' | 'insufficient_evidence';
+  passages: EvidenceReference[];
+  stages: {
+    stage: 'recommended' | 'implemented' | 'later_finding';
+    claim: string | null;
+    citations: EvidenceReference[];
+  }[];
+  canCompare: boolean;
 }

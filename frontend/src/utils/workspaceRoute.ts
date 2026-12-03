@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-export type WorkspacePage = 'case' | 'timeline' | 'documents' | 'connections' | 'account';
+export type WorkspacePage = 'case' | 'compare' | 'timeline' | 'documents' | 'connections' | 'account';
 
 export interface WorkspaceRoute {
   page: WorkspacePage;
@@ -10,7 +10,7 @@ export interface WorkspaceRoute {
 }
 
 const pages: ReadonlySet<string> = new Set<WorkspacePage>([
-  'case', 'timeline', 'documents', 'connections', 'account',
+  'case', 'compare', 'timeline', 'documents', 'connections', 'account',
 ]);
 
 function subscribe(listener: () => void) {

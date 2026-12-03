@@ -40,15 +40,15 @@ export function EvidenceModal({ evidence, source, onClose }: EvidenceModalProps)
     >
       <div className="p-5 sm:p-7">
         <div className="flex items-start justify-between gap-5">
-          <h2 id="evidence-title" className="text-xl font-semibold leading-snug">{evidence.documentTitle}</h2>
+          <h2 id="evidence-title" className="section-title">{evidence.documentTitle}</h2>
           <button type="button" onClick={close} aria-label="Close evidence" className="grid size-9 shrink-0 place-items-center rounded-md hover:bg-elevated">
             <X aria-hidden="true" className="size-5" />
           </button>
         </div>
-        {locator && <p className="mt-2 text-sm text-[#AAB7CA]">{locator}</p>}
+        {locator && <p className="mt-2 text-sm text-text-muted">{locator}</p>}
         {evidence.excerpt && (
           <div className="my-6 border-y border-border-subtle py-4">
-            <p className="text-sm font-semibold text-[#AAB7CA]">
+            <p className="text-sm font-semibold text-text-muted">
               {evidence.verbatim ? 'Source excerpt' : source?.hasOriginal ? 'Extracted text' : 'Summary'}
             </p>
             {evidence.verbatim ? (
@@ -59,7 +59,7 @@ export function EvidenceModal({ evidence, source, onClose }: EvidenceModalProps)
           </div>
         )}
         {sourceUrl && (
-          <a href={sourceUrl} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-2 text-sm text-[#A9C1FF] hover:underline">
+          <a href={sourceUrl} target="_blank" rel="noopener noreferrer" className="quiet-link mt-3">
             Open original document <ExternalLink aria-hidden="true" className="size-4" />
           </a>
         )}

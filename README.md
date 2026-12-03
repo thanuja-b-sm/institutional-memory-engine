@@ -9,7 +9,7 @@ A prototype for reviewing past decisions and the documents behind them. The samp
 - Upload a text-based PDF, UTF-8 TXT, or UTF-8 CSV in **Documents** as an owner, admin, or member. The app extracts text locally, stores the original and its passages, and displays them in the workspace. Re-uploading the same bytes in the same workspace returns the existing record. Viewers can read documents and download originals.
 - Use local accounts with organization-scoped authorization and persistent review status.
 
-Uploading indexes text for later use. It creates no graph records or analyst findings. Ask Memory is currently unavailable. See the [prototype work plan](docs/PROTOTYPE_PLAN.md) for the Gemini integration and the remaining cleanup.
+Uploading makes passages available to **Compare**. Choose documents and select **Find passages** to search locally. A server configured with `GEMINI_API_KEY` can run a draft comparison after you review the passages. Drafts remain separate from reviewed findings. See the [prototype work plan](docs/PROTOTYPE_PLAN.md).
 
 ## Run locally
 

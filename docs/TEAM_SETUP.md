@@ -135,8 +135,8 @@ Copy-Item .env.example .env
 | `TEST_DATABASE_URL` | Backend | Dedicated test PostgreSQL URL (`postgresql+psycopg://ime_user:URL_ENCODED_PASSWORD@127.0.0.1:5432/institutional_memory_test`). |
 | `LOGIN_RATE_LIMIT_PEPPER` | Backend | Stable, high-entropy HMAC secret key used to hash normalized email login rate-limit buckets. **Required in production; never expose to frontend.** |
 | `MAX_UPLOAD_SIZE_MB` | Backend | Maximum upload size in MB (`25`, valid range `1..500`). |
-| `GEMINI_API_KEY` | Backend | Placeholder (`CHANGE_ME`) reserved for Gemini integration; not exposed to browser. |
-| `GEMINI_MODEL` | Backend | Default Gemini model identifier (`gemini-3.8-flash`) for planned Gemini integration. |
+| `GEMINI_API_KEY` | Backend | Placeholder (`CHANGE_ME`) optional for live comparison; not exposed to browser. |
+| `GEMINI_MODEL` | Backend | Default Gemini model identifier (`gemini-3.8-flash`) for live comparison. |
 | `VITE_API_BASE_URL` | Frontend | Relative API prefix used by React (`HttpMemoryApi`) and proxied by Vite (`/api/v1`). |
 
 ### URL-Encode Your Database Password

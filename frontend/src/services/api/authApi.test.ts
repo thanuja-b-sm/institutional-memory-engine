@@ -10,7 +10,7 @@ import App from '../../App';
 import { AuthProvider } from '../../context/AuthContext';
 import { WorkspaceHeader } from '../../components/layout/WorkspaceHeader';
 import { CasePage } from '../../pages/CasePage';
-import { KnowledgeGraphPage } from '../../pages/KnowledgeGraphPage';
+import { RecordConnections } from '../../pages/ConnectionsPage';
 import { SettingsPage } from '../../pages/SettingsPage';
 import { SourcesPage } from '../../pages/SourcesPage';
 import { TimelinePage } from '../../pages/TimelinePage';
@@ -223,7 +223,7 @@ test('AuthController rejects login cleanly, enforces CSRF header, and blocks moc
       children: React.createElement(App),
     })
   );
-  assert.match(unauthHtml, /Sign In/);
+  assert.match(unauthHtml, /Sign in/i);
   assert.doesNotMatch(unauthHtml, /Demonstration Data/);
 
   await assert.rejects(
@@ -359,13 +359,9 @@ test('Empty workspace states render cleanly across all views without fabricated 
   assert.match(caseHtml, /There are no findings to review yet/);
 
   const graphHtml = renderToStaticMarkup(
-    React.createElement(KnowledgeGraphPage, {
-      entities: [],
-      relationships: [],
-      selectedEntityId: null,
-      selectedEdgeId: null,
-      onSelectEntity: () => {},
-      onSelectEdge: () => {},
+    React.createElement(RecordConnections, {
+      graph: { entities: [], relationships: [] },
+      organizationId: EMPTY_ORG.id,
       onOpenEvidence: () => {},
     })
   );

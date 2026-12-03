@@ -7,8 +7,6 @@ import { createMemoryApi } from './memoryApiFactory';
 test('createMemoryApi always returns API-backed HttpMemoryApi with zero client mock fallback', () => {
   const api = createMemoryApi({ baseUrl: '/api/v1' });
   assert.ok(api instanceof HttpMemoryApi);
-  assert.equal(api.capabilities.uploadSource, true);
-  assert.equal(api.capabilities.askMemory, false);
 });
 
 test('ApiClient passes credentials=include, Origin/CSRF headers in memory, and normalizes failures', async () => {

@@ -1,38 +1,41 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AuthUser, EvidenceReference, UploadSourceInput } from './types/memory';
 import { useAuth } from './context/AuthContext';
 import { WorkspaceHeader } from './components/layout/WorkspaceHeader';
 import { EvidenceModal } from './components/common/EvidenceModal';
 import { CasePage } from './pages/CasePage';
+import { ComparePage } from './pages/ComparePage';
+import { PageState } from './components/common/PageHeading';
 import { LoginPage } from './pages/LoginPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SourcesPage } from './pages/SourcesPage';
 import { TimelinePage } from './pages/TimelinePage';
+import ConnectionsPage from './pages/ConnectionsPage';
 import { useWorkspaceRoute, workspaceHref, type WorkspaceRoute } from './utils/workspaceRoute';
 import { useRequest } from './services/useRequest';
 import type { MemoryApi } from './services/api/MemoryApi';
 
-const ConnectionsPage = lazy(() => import('./pages/ConnectionsPage'));
+
 
 export default function App() {
   const auth = useAuth();
   const route = useWorkspaceRoute();
   if (auth.configError || auth.status === 'connection_error') {
-    return <Message error retry={auth.configError ? undefined : () => void auth.refreshSession()}>
+    return <PageState error retry={auth.configError ? undefined : () => void auth.refreshSession()}>
       Couldn’t connect to the app.
-    </Message>;
+    </PageState>;
   }
-  if (auth.status === 'loading') return <Message>Signing you in…</Message>;
+  if (auth.status === 'loading') return <PageState>Signing you in…</PageState>;
   if (auth.status === 'unauthenticated' || !auth.user) {
     return <LoginPage initialError={auth.authError} onLogin={auth.login} />;
   }
 
   const organizationId = route.workspace ?? auth.user.memberships[0]?.organizationId;
   if (!organizationId || !auth.user.memberships.some((item) => item.organizationId === organizationId)) {
-    return <Message error>
+    return <PageState error>
       You don’t have access to this workspace.
-      <a href={workspaceHref({ page: 'case' })} className="mt-3 block text-[#A9C1FF] underline">Return to my workspace</a>
-    </Message>;
+      <a href={workspaceHref({ page: 'case' })} className="mt-3 block text-link underline">Return to my workspace</a>
+    </PageState>;
   }
 
   return <Workspace key={organizationId} organizationId={organizationId} route={route} auth={auth} user={auth.user} />;
@@ -56,8 +59,8 @@ function Workspace({ organizationId, route, auth, user }: {
     setEvidence(undefined);
   }, [route.page, route.finding, route.record]);
 
-  if (failed) return <Message error retry={retry}>Couldn’t load the workspace.</Message>;
-  if (!data) return <Message>Loading the workspace…</Message>;
+  if (failed) return <PageState error retry={retry}>Couldn’t load the workspace.</PageState>;
+  if (!data) return <PageState>Loading the workspace…</PageState>;
   const { organization, organizations, insights, sources } = data;
   const role = user.memberships.find((member) => member.organizationId === organizationId)?.role;
   const canEdit = role === 'owner' || role === 'admin' || role === 'member';
@@ -94,7 +97,7 @@ function Workspace({ organizationId, route, auth, user }: {
   return (
     <div className="flex h-dvh min-w-0 flex-col overflow-hidden">
       <WorkspaceHeader route={route} organizations={organizations} activeOrg={organization} name={user.fullName} onLogout={() => void auth.logout()} />
-      {actionError && <p role="alert" className="px-5 pt-3 text-sm text-[#F28289]">{actionError}</p>}
+      {actionError && <p role="alert" className="px-5 pt-3 text-sm text-feedback">{actionError}</p>}
       <main ref={main} className="min-h-0 flex-1 overflow-y-auto">
         {route.page === 'case' && (
           <CasePage organization={organization} findings={insights} sources={sources}
@@ -111,9 +114,11 @@ function Workspace({ organizationId, route, auth, user }: {
           />
         )}
         {route.page === 'connections' && (
-          <Suspense fallback={<Message>Loading connections…</Message>}>
-            <ConnectionsPage organizationId={organizationId} record={route.record} api={memoryApi} onOpenEvidence={setEvidence} />
-          </Suspense>
+          <ConnectionsPage organizationId={organizationId} record={route.record} api={memoryApi} onOpenEvidence={setEvidence} />
+        )}
+        {route.page === 'compare' && (
+          <ComparePage key={route.finding ?? ''} workspace={organizationId} sources={sources} api={memoryApi}
+            finding={insights.find(({ id }) => id === route.finding)} onOpenEvidence={setEvidence} />
         )}
         {route.page === 'account' && (
           <SettingsPage onListSessions={auth.listSessions}
@@ -135,18 +140,7 @@ function WorkspaceTimeline({ api, organizationId, sources, onOpenEvidence }: {
 }) {
   const load = useCallback((signal: AbortSignal) => api.getTimeline({ organizationId }, signal), [api, organizationId]);
   const { data, failed, retry } = useRequest(load);
-  if (failed) return <Message error retry={retry}>Couldn’t load the timeline.</Message>;
-  if (!data) return <Message>Loading the timeline…</Message>;
+  if (failed) return <PageState error retry={retry}>Couldn’t load the timeline.</PageState>;
+  if (!data) return <PageState>Loading the timeline…</PageState>;
   return <TimelinePage workspace={organizationId} events={data} sources={sources} onOpenEvidence={onOpenEvidence} />;
-}
-
-function Message({ children, error, retry }: {
-  children: React.ReactNode;
-  error?: boolean;
-  retry?: () => void;
-}) {
-  return <div className="mx-auto max-w-4xl px-5 py-10 text-[#BCC8D8]" role={error ? 'alert' : 'status'}>
-    {children}
-    {retry && <button type="button" onClick={retry} className="mt-3 block text-[#A9C1FF] underline">Try again</button>}
-  </div>;
 }
