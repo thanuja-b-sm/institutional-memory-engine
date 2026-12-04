@@ -1,0 +1,25 @@
+import { useEffect, useState } from 'react';
+
+export function useRequest<T>(load: (signal: AbortSignal) => Promise<T>) {
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{ attempt: number; data?: T; failed?: boolean }>();
+  useEffect(() => {
+    const controller = new AbortController();
+    void load(controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setResult({ attempt, data });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setResult({ attempt, failed: true });
+      });
+    return () => controller.abort();
+  }, [attempt, load]);
+  return {
+    data: result?.attempt === attempt ? result.data : undefined,
+    failed: result?.attempt === attempt && result.failed === true,
+    retry: () => setAttempt((value) => value + 1),
+    update: (change: (data: T) => T) => setResult((previous) =>
+      previous?.data ? { ...previous, data: change(previous.data) } : previous
+    ),
+  };
+}

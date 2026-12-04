@@ -1,11 +1,15 @@
 """PostgreSQL-backed FastAPI business endpoint integration tests."""
 
 from collections.abc import Generator
+from hashlib import sha256
+from io import BytesIO
 from urllib.parse import urlparse, urlunparse
 
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
+from pypdf import PdfWriter
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
@@ -109,6 +113,7 @@ def seeded_client(
         _env_file=None,
         database_url=test_db_url,
         login_rate_limit_pepper=TEST_PEPPER,
+        max_upload_size_mb=1,
     )
     app = create_application(test_settings)
 
@@ -414,7 +419,7 @@ def test_organization_isolation_and_deferred_endpoints(
                     id="mem-owner-other",
                     user_id="usr-owner-alpha",
                     organization_id="org-other",
-                    role="owner",
+                    role="viewer",
                 )
             )
 
@@ -429,10 +434,235 @@ def test_organization_isolation_and_deferred_endpoints(
         ).status_code
         == 501
     )
-    assert (
-        client.post(
-            "/api/v1/sources/upload?organizationId=org-alpha-test",
-            headers=mutation_headers,
-        ).status_code
-        == 501
+    assert client.post(
+        "/api/v1/sources/upload?organizationId=org-other",
+        files={"file": ("note.txt", b"Record content")},
+        headers=mutation_headers,
+    ).status_code == 403
+
+
+def test_source_upload_persists_original_and_extracts_text(
+    seeded_client: tuple[TestClient, sessionmaker[Session], dict[str, str]],
+) -> None:
+    client, _, headers = seeded_client
+    original = "දත්ත\nSource record.\n".encode()
+    url = "/api/v1/sources/upload"
+
+    response = client.post(
+        url,
+        files={"file": ("review.txt", original, "text/plain")},
+        data={"department": "Engineering", "organizationId": "org-alpha-test"},
+        headers=headers,
     )
+    assert response.status_code == 201
+    uploaded = response.json()
+    assert uploaded["checksumSha256"] == sha256(original).hexdigest()
+    assert uploaded["department"] == "Engineering"
+    assert uploaded["uploadedBy"] == "Alex Taylor"
+    assert uploaded["hasOriginal"] is True
+    assert uploaded["status"] == "completed"
+    assert not uploaded["chunks"]
+
+    source_id = uploaded["id"]
+    detail = client.get(f"/api/v1/sources/{source_id}").json()
+    assert [chunk["content"] for chunk in detail["chunks"]] == ["දත්ත\nSource record."]
+    assert detail["chunks"][0]["pageNumber"] is None
+
+    download = client.get(f"/api/v1/sources/{source_id}/original")
+    assert download.status_code == 200
+    assert download.content == original
+    assert "attachment" in download.headers["Content-Disposition"]
+    assert client.get(f"/api/v1/sources/{source_id}/original?organizationId=other").status_code == 403
+
+    repeat = client.post(
+        url, files={"file": ("copy.txt", original)}, headers=headers,
+    )
+    assert repeat.status_code == 201
+    assert repeat.json()["id"] == source_id
+    assert repeat.json()["filename"] == "review.txt"
+    overview = client.get("/api/v1/overview").json()
+    uploads = [source for source in overview["sources"] if source["hasOriginal"]]
+    assert [source["id"] for source in uploads] == [source_id]
+    assert not uploads[0]["chunks"]
+    listed = next(source for source in client.get("/api/v1/sources").json() if source["id"] == source_id)
+    assert not listed["chunks"]
+
+
+def test_source_upload_reads_pdf_pages_and_preserves_csv_text(
+    seeded_client: tuple[TestClient, sessionmaker[Session], dict[str, str]],
+) -> None:
+    client, _, headers = seeded_client
+    writer = PdfWriter()
+    font = DictionaryObject(
+        {NameObject("/Type"): NameObject("/Font"), NameObject("/Subtype"): NameObject("/Type1"),
+         NameObject("/BaseFont"): NameObject("/Helvetica")}
+    )
+    for text in [b"First decision", b"Later review"]:
+        page = writer.add_blank_page(width=200, height=200)
+        page[NameObject("/Resources")] = DictionaryObject(
+            {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})}
+        )
+        stream = DecodedStreamObject()
+        stream.set_data(b"BT /F1 12 Tf 10 20 Td (" + text + b") Tj ET")
+        page[NameObject("/Contents")] = stream
+    buffer = BytesIO()
+    writer.write(buffer)
+
+    for name, contents, expected in [
+        ("notes.PDF", buffer.getvalue(), [(1, "First decision"), (2, "Later review")]),
+        ("records.csv", b"date,decision\n2026-12-03,proceed", [(None, "date,decision\n2026-12-03,proceed")]),
+    ]:
+        result = client.post("/api/v1/sources/upload", files={"file": (name, contents)}, headers=headers)
+        assert result.status_code == 201, result.text
+        source_id = result.json()["id"]
+        detail = client.get(f"/api/v1/sources/{source_id}").json()
+        assert [(chunk["pageNumber"], chunk["content"]) for chunk in detail["chunks"]] == expected
+
+
+def test_upload_errors_do_not_create_source_records(
+    seeded_client: tuple[TestClient, sessionmaker[Session], dict[str, str]],
+) -> None:
+    client, _, headers = seeded_client
+    url = "/api/v1/sources/upload"
+    for name, contents, expected in [
+        ("bad.docx", b"Unsupported file", 415),
+        ("empty.txt", b"    ", 422),
+        ("garbled.txt", b"\xff", 422),
+        ("broken.pdf", b"%PDF-invalid", 422),
+        ("oversized.txt", b"x" * (1024 * 1024 + 1), 413),
+    ]:
+        result = client.post(url, files={"file": (name, contents)}, headers=headers)
+        assert result.status_code == expected, result.text
+    assert client.post(url, files={"file": ("note.txt", b"Hello")}).status_code == 403
+    assert client.post(url, headers=headers).status_code == 422
+    sources = client.get("/api/v1/sources").json()
+    assert not any(source["hasOriginal"] for source in sources)
+
+
+def test_comparison_uses_scoped_uploads_and_validates_model_citations(seeded_client, monkeypatch):
+    import httpx
+    from app.api.v1 import memory
+    from app.schemas.comparison import DraftComparison
+
+    client, _, headers = seeded_client
+    upload = client.post("/api/v1/sources/upload", headers=headers, files={
+        "file": ("handover.txt", b"The rollout review recommended a fast rollback and the team added a rollback step."),
+    })
+    assert upload.status_code == 201
+    source_id = upload.json()["id"]
+    url = "/api/v1/memory/compare"
+    payload = {"question": "What was recommended for rollout rollback?", "sourceIds": [source_id]}
+
+    preview = client.post(url, headers=headers, json=payload)
+    assert preview.status_code == 200, preview.text
+    result = preview.json()
+    assert result["outcome"] == "passages" and not result["canCompare"]
+    [passage] = result["passages"]
+    assert passage["sourceId"] == source_id and "rollback step" in passage["excerpt"]
+    assert client.post(url, headers=headers, json={**payload, "mode": "compare"}).status_code == 503
+    assert client.post(url, headers=headers, json={**payload, "sourceIds": [source_id, "unavailable"]}).status_code == 404
+    assert client.post(url, json=payload).status_code == 403
+
+    settings = client.app.dependency_overrides[get_settings]()
+    client.app.dependency_overrides[get_settings] = lambda: Settings(
+        _env_file=None,
+        database_url=settings.database_url.get_secret_value(),
+        login_rate_limit_pepper=TEST_PEPPER,
+        gemini_api_key="unit-test-only",
+    )
+    seen = []
+    citation = passage["sourceChunkId"]
+
+    def compare(key, model, question, passages):
+        assert key == "unit-test-only"
+        assert question == payload["question"]
+        assert [item.source_chunk_id for item in passages] == [citation]
+        seen.append(model)
+        return DraftComparison.model_validate({
+            "outcome": "insufficient_evidence",
+            "stages": [
+                {"stage": "recommended", "claim": "The rollout review called for a fast rollback.", "chunkIds": [citation]},
+                {"stage": "implemented", "claim": "The team added a rollback step.", "chunkIds": [citation]},
+                {"stage": "later_finding", "claim": None, "chunkIds": []},
+            ],
+        })
+
+    monkeypatch.setattr(memory, "request_comparison", compare)
+    answer = client.post(url, headers=headers, json={**payload, "mode": "compare"})
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["stages"][0]["citations"] == [passage]
+    assert answer.json()["stages"][2]["citations"] == []
+    assert len(seen) == 1
+
+    empty = client.post(url, headers=headers, json={
+        **payload, "mode": "compare", "question": "quasars nebulae",
+    })
+    assert empty.status_code == 200 and empty.json()["outcome"] == "insufficient_evidence"
+    assert empty.json()["passages"] == [] and len(seen) == 1
+
+    def unknown_citation(*args):
+        draft = compare(*args)
+        draft.stages[0].chunk_ids = [citation + 50_000]
+        return draft
+
+    monkeypatch.setattr(memory, "request_comparison", unknown_citation)
+    assert client.post(url, headers=headers, json={**payload, "mode": "compare"}).status_code == 502
+
+    def timed_out(*_):
+        raise httpx.ReadTimeout("unit test")
+
+    monkeypatch.setattr(memory, "request_comparison", timed_out)
+    assert client.post(url, headers=headers, json={**payload, "mode": "compare"}).status_code == 504
+
+
+def test_document_and_finding_management_preserves_referenced_passages(seeded_client):
+    client, _, headers = seeded_client
+    uploaded = client.post("/api/v1/sources/upload", headers=headers, files={
+        "file": ("procedure.txt", b"Procedure: archive old records. " * 100),
+    }).json()
+    source_id = uploaded["id"]
+    source_url = f"/api/v1/sources/{source_id}"
+    chunks = client.get(source_url).json()["chunks"]
+    ids = [item["id"] for item in chunks]
+    assert len(ids) > 1
+
+    created = client.post("/api/v1/insights", headers=headers, json={
+        "title": "Review old records", "summary": "Archive old records.", "chunkIds": ids,
+    })
+    assert created.status_code == 201, created.text
+    finding_url = f"/api/v1/insights/{created.json()['id']}"
+    assert {item["sourceChunkId"] for item in created.json()["evidence"]} == set(ids)
+    invalid = client.put(finding_url, headers=headers, json={
+        "title": "Invalid source", "summary": "Must not write.", "chunkIds": [9999999],
+    })
+    assert invalid.status_code == 400
+    assert client.get(finding_url).json()["title"] == "Review old records"
+
+    assert client.patch(source_url, headers=headers, json={"title": "Records procedure"}).json()["title"] == "Records procedure"
+    archived = client.delete(source_url, headers=headers).json()
+    assert archived["archivedAt"]
+    assert source_id not in [item["id"] for item in client.get("/api/v1/sources").json()]
+    assert client.get(source_url).json()["chunks"][0]["id"] == ids[0]
+    assert client.get(finding_url).json()["evidence"][0]["sourceId"] == source_id
+    assert not client.post("/api/v1/memory/compare", headers=headers, json={
+        "question": "archive records", "sourceIds": [source_id],
+    }).json()["passages"]
+    assert client.patch(source_url, headers=headers, json={"archived": False}).json()["archivedAt"] is None
+    assert client.patch(finding_url, headers=headers, json={"status": "reviewed"}).json()["status"] == "reviewed"
+    edited = client.put(finding_url, headers=headers, json={
+        "title": "Records review", "summary": "Edited summary.", "chunkIds": ids,
+    }).json()
+    assert edited["status"] == "open"
+    assert client.delete(finding_url, headers=headers).json()["archivedAt"]
+    assert client.post(f"{finding_url}/restore", headers=headers).json()["archivedAt"] is None
+
+
+def test_browser_creates_multiple_workspaces_owned_by_requester(seeded_client):
+    client, _, headers = seeded_client
+    first = client.post("/api/v1/organization", headers=headers, json={"name": "Operations"})
+    second = client.post("/api/v1/organization", headers=headers, json={"name": "Operations"})
+    assert first.status_code == second.status_code == 201
+    assert first.json()["id"] != second.json()["id"]
+    user = client.get("/api/v1/auth/me").json()["user"]
+    owner_ids = {m["organizationId"] for m in user["memberships"] if m["role"] == "owner"}
+    assert first.json()["id"] in owner_ids and second.json()["id"] in owner_ids

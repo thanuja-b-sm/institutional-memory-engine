@@ -7,9 +7,6 @@ import { createMemoryApi } from './memoryApiFactory';
 test('createMemoryApi always returns API-backed HttpMemoryApi with zero client mock fallback', () => {
   const api = createMemoryApi({ baseUrl: '/api/v1' });
   assert.ok(api instanceof HttpMemoryApi);
-  assert.equal(api.capabilities.uploadSource, false);
-  assert.equal(api.capabilities.reprocessSource, false);
-  assert.equal(api.capabilities.askMemory, false);
 });
 
 test('ApiClient passes credentials=include, Origin/CSRF headers in memory, and normalizes failures', async () => {
@@ -121,8 +118,8 @@ test('HttpMemoryApi routes requests to /api/v1 endpoints and preserves provenanc
 
     if (url.endsWith('/sources/upload')) {
       return new Response(
-        JSON.stringify({ detail: 'Document upload is disabled until Phase 5.' }),
-        { status: 501, headers: { 'Content-Type': 'application/json' } }
+        JSON.stringify({ id: 'uploaded-note', status: 'completed', hasOriginal: true }),
+        { status: 201, headers: { 'Content-Type': 'application/json' } }
       );
     }
 
@@ -146,17 +143,21 @@ test('HttpMemoryApi routes requests to /api/v1 endpoints and preserves provenanc
   assert.ok(sources[0].sourceUrl?.endsWith('CAIBreportv1.pdf'));
 
   const file = new File(['hello'], 'note.txt', { type: 'text/plain' });
-  await assert.rejects(
-    () =>
-      api.uploadSource({
-        file,
-        filename: 'note.txt',
-        fileSizeBytes: 5,
-        department: 'Safety Oversight',
-      }),
-    (err: unknown) => err instanceof ApiError && err.status === 501
-  );
+  const uploaded = await api.uploadSource({
+    file,
+    department: 'Safety Oversight',
+    organizationId: 'demo-org',
+  });
+  assert.equal(uploaded.id, 'uploaded-note');
+  assert.equal(uploaded.hasOriginal, true);
   const uploadHeaders = (calls[3].init?.headers ?? {}) as Record<string, string>;
   assert.equal(uploadHeaders['Content-Type'], undefined);
-  assert.ok(calls[3].init?.body instanceof FormData);
+  const uploadBody = calls[3].init?.body;
+  assert.ok(uploadBody instanceof FormData);
+  assert.equal(uploadBody.get('organizationId'), 'demo-org');
+  assert.equal(uploadBody.get('department'), 'Safety Oversight');
+  const uploadedFile = uploadBody.get('file');
+  assert.ok(uploadedFile instanceof File);
+  assert.equal(uploadedFile.name, 'note.txt');
+  assert.equal(api.getSourceDownloadUrl('uploaded-note', 'demo-org'), '/api/v1/sources/uploaded-note/original?organizationId=demo-org');
 });

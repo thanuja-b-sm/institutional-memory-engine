@@ -103,6 +103,7 @@ def test_alembic_creates_all_expected_tables(test_db_url: str) -> None:
         "relationships",
         "sources",
         "source_chunks",
+        "source_originals",
         "relationship_evidence",
         "events",
         "event_entities",

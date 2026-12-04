@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -393,9 +394,13 @@ def seed_test_workspace(
     ]
     for iev in insight_evidence:
         if (
-            session.get(
-                InsightEvidence,
-                (iev.insight_id, iev.source_id, iev.evidence_role),
+            session.scalar(
+                select(InsightEvidence.id).filter_by(
+                    insight_id=iev.insight_id,
+                    source_id=iev.source_id,
+                    source_chunk_id=iev.source_chunk_id,
+                    evidence_role=iev.evidence_role,
+                )
             )
             is None
         ):

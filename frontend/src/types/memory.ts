@@ -61,11 +61,14 @@ export interface EvidenceReference {
   documentCode: string;
   documentTitle: string;
   pageNumber?: number | null;
+  pdfPage?: number | null;
+  verbatim?: boolean;
   section?: string | null;
   heading?: string | null;
   excerpt: string;
   evidenceClassification?: EvidenceClassification;
   capturedAt: string;
+  publicationDate?: string | null;
 }
 
 export interface Entity {
@@ -125,12 +128,15 @@ export interface SourceChunk {
   id: number;
   chunkIndex: number;
   pageNumber?: number | null;
+  pdfPage?: number | null;
+  verbatim?: boolean;
   chapterSection?: string | null;
   heading?: string | null;
   content: string;
 }
 
 export interface Source {
+  archivedAt?: string | null;
   id: string;
   code: string;
   filename: string;
@@ -150,6 +156,7 @@ export interface Source {
   retrievedAt?: string | null;
   pageCount?: number | null;
   errorMessage?: string | null;
+  hasOriginal?: boolean;
   extractedEntities: ExtractedEntityPreview[];
   proposedRelationships: ProposedRelationshipPreview[];
   chunks?: SourceChunk[];
@@ -186,12 +193,15 @@ export interface InsightEvidenceItem {
   evidenceRole: 'supports' | 'challenges' | 'contextual';
   evidenceClassification?: EvidenceClassification;
   pageNumber?: number | null;
+  pdfPage?: number | null;
+  verbatim?: boolean;
   chapterSection?: string | null;
   heading?: string | null;
   excerpt?: string | null;
 }
 
 export interface MemoryInsight {
+  archivedAt?: string | null;
   id: string;
   code: string;
   title: string;
@@ -339,14 +349,17 @@ export interface OverviewStats {
   openInsights: number;
 }
 
-export interface OverviewData {
+export interface WorkspaceData {
   organization: Organization;
   organizations: Organization[];
+  sources: Source[];
+  insights: MemoryInsight[];
+}
+
+export interface OverviewData extends WorkspaceData {
   entities: Entity[];
   relationships: Relationship[];
-  sources: Source[];
   events: OrganizationalEvent[];
-  insights: MemoryInsight[];
   conversations: ChatConversation[];
   notifications: AppNotification[];
   stats?: OverviewStats;
@@ -355,10 +368,8 @@ export interface OverviewData {
 }
 
 export interface UploadSourceInput {
-  file?: File;
-  filename: string;
-  fileSizeBytes: number;
-  department: Department;
+  file: File;
+  department?: Department;
   organizationId?: string;
 }
 
@@ -428,4 +439,34 @@ export interface SessionListResponse {
 export interface LogoutResponse {
   status: 'ok';
   revokedCount: number;
+}
+
+export interface ComparisonRequest {
+  organizationId: string;
+  question: string;
+  sourceIds: string[];
+  mode: 'find' | 'compare';
+}
+
+export interface ComparisonResult {
+  outcome: 'passages' | 'comparison' | 'insufficient_evidence';
+  passages: EvidenceReference[];
+  stages: {
+    stage: 'recommended' | 'implemented' | 'later_finding';
+    claim: string | null;
+    citations: EvidenceReference[];
+  }[];
+  canCompare: boolean;
+}
+
+export interface DocumentUpdate {
+  title?: string;
+  department?: string | null;
+  archived?: boolean;
+}
+
+export interface FindingWrite {
+  title: string;
+  summary: string;
+  chunkIds?: number[];
 }

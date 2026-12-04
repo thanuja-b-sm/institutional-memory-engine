@@ -1,5 +1,7 @@
 """Organization-scoped PostgreSQL repository and serialization helpers."""
 
+from collections.abc import Sequence
+from uuid import uuid4
 from datetime import datetime, timezone
 from typing import Any
 
@@ -35,6 +37,7 @@ from app.schemas.memory import (
     EvidenceReferenceSchema,
     ExtractedEntityPreviewSchema,
     GraphResponse,
+    FindingWriteRequest,
     InsightAssumptionSideSchema,
     InsightEvidenceItemSchema,
     InsightSchema,
@@ -47,6 +50,8 @@ from app.schemas.memory import (
     RelationshipSchema,
     SourceChunkSchema,
     SourceSchema,
+    SourceUpdateRequest,
+    WorkspaceResponse,
 )
 
 ALLOWED_INSIGHT_TRANSITIONS: dict[str, set[str]] = {
@@ -160,6 +165,13 @@ def _batch_load_relationship_evidence(
     return available_by_rel, sources_by_id, chunks_by_id
 
 
+def _linked_chunk(
+    evidence: RelationshipEvidence | InsightEvidence, chunks: dict[int, SourceChunk]
+) -> SourceChunk | None:
+    chunk = chunks.get(evidence.source_chunk_id) if evidence.source_chunk_id is not None else None
+    return chunk if chunk is not None and chunk.source_id == evidence.source_id else None
+
+
 def _serialize_relationship(
     rel: Relationship,
     evidence_by_rel: dict[str, RelationshipEvidence],
@@ -170,8 +182,8 @@ def _serialize_relationship(
     ev = evidence_by_rel.get(rel.id)
     evidence_ref: EvidenceReferenceSchema | None = None
     if ev is not None:
-        chunk = chunks_by_id.get(ev.source_chunk_id) if ev.source_chunk_id is not None else None
-        resolved_excerpt = ev.excerpt or (chunk.content if chunk is not None else None)
+        chunk = _linked_chunk(ev, chunks_by_id)
+        resolved_excerpt = chunk.content if chunk is not None else ev.excerpt
         if resolved_excerpt:
             src = sources_by_id.get(ev.source_id)
             ev_meta = ev.metadata_ or {}
@@ -184,11 +196,13 @@ def _serialize_relationship(
             evidence_ref = EvidenceReferenceSchema(
                 id=str(ev_meta.get("evidenceRefId") or f"rel-ev-{ev.id}"),
                 source_id=ev.source_id,
-                source_chunk_id=ev.source_chunk_id,
+                source_chunk_id=chunk.id if chunk is not None else None,
                 document_code=doc_code,
                 document_title=doc_title,
-                page_number=ev.page_number if ev.page_number is not None else (chunk.page_number if chunk is not None else None),
-                section=ev_meta.get("section") or (chunk.chapter_section if chunk is not None else None),
+                page_number=chunk.page_number if chunk is not None else ev.page_number,
+                pdf_page=chunk.pdf_page if chunk is not None else None,
+                verbatim=chunk.verbatim if chunk is not None else False,
+                section=chunk.chapter_section if chunk is not None else ev_meta.get("section"),
                 heading=chunk.heading if chunk is not None else None,
                 excerpt=resolved_excerpt,
                 evidence_classification=ev.evidence_classification,  # type: ignore[arg-type]
@@ -492,10 +506,14 @@ def list_sources(
     status: str | None = None,
     department: str | None = None,
     file_type: str | None = None,
+    include_curated_text: bool = True,
+    include_archived: bool = False,
 ) -> list[SourceSchema]:
     """List source documents scoped to an authorized organization with optional filters."""
     org = require_organization(db, auth=auth, organization_id=organization_id)
     stmt = select(Source).where(Source.organization_id == org.id)
+    if not include_archived:
+        stmt = stmt.where(Source.archived_at.is_(None))
     if status:
         stmt = stmt.where(Source.status == status.strip().lower())
     if department:
@@ -505,77 +523,133 @@ def list_sources(
 
     stmt = stmt.order_by(Source.uploaded_at.desc(), Source.id.asc())
     sources = list(db.scalars(stmt).all())
-    if not sources:
-        return []
+    if not include_curated_text:
+        return [_serialize_source(source, []) for source in sources]
 
-    source_ids = [s.id for s in sources]
+    # Keep the curated passages used by existing case views. Read user uploads on demand.
+    source_ids = [source.id for source in sources if not source.metadata_.get("hasOriginal")]
     chunk_rows = db.scalars(
         select(SourceChunk)
         .where(SourceChunk.source_id.in_(source_ids))
         .order_by(SourceChunk.source_id.asc(), SourceChunk.chunk_index.asc())
-    ).all()
+    ).all() if source_ids else []
 
     chunks_by_source: dict[str, list[SourceChunk]] = {}
     for chunk in chunk_rows:
         chunks_by_source.setdefault(chunk.source_id, []).append(chunk)
 
-    results: list[SourceSchema] = []
-    for src in sources:
-        meta = src.metadata_ or {}
-        extracted = [
-            ExtractedEntityPreviewSchema.model_validate(item)
-            for item in meta.get("extractedEntities", [])
-            if isinstance(item, dict)
-        ]
-        proposed = [
-            ProposedRelationshipPreviewSchema.model_validate(item)
-            for item in meta.get("proposedRelationships", [])
-            if isinstance(item, dict)
-        ]
-        src_chunks = chunks_by_source.get(src.id, [])
-        raw_excerpt = "\n\n".join(c.content for c in src_chunks)
-        results.append(
-            SourceSchema(
-                id=src.id,
-                code=str(meta.get("code") or src.id),
-                filename=src.original_filename or src.name,
-                title=src.name,
-                file_type=src.file_type,
-                file_size_kb=max(0, round((src.file_size_bytes or 0) / 1024)),
-                department=src.department or "Public Record",
-                uploaded_by=str(meta.get("uploadedBy") or "Public Record Ingestion"),
-                uploaded_at=_format_iso(src.uploaded_at),
-                status=src.status,  # type: ignore[arg-type]
-                extraction_summary=str(meta.get("extractionSummary") or ""),
-                source_url=src.source_url,
-                publisher=src.publisher,
-                publication_date=src.publication_date,
-                citation_text=src.citation_text,
-                checksum_sha256=src.checksum_sha256,
-                retrieved_at=(
-                    _format_iso(src.retrieved_at)
-                    if src.retrieved_at is not None
-                    else None
-                ),
-                page_count=meta.get("pageCount"),
-                error_message=src.error_message,
-                extracted_entities=extracted,
-                proposed_relationships=proposed,
-                chunks=[
-                    SourceChunkSchema(
-                        id=chunk.id,
-                        chunk_index=chunk.chunk_index,
-                        page_number=chunk.page_number,
-                        chapter_section=chunk.chapter_section,
-                        heading=chunk.heading,
-                        content=chunk.content,
-                    )
-                    for chunk in src_chunks
-                ],
-                raw_excerpt=raw_excerpt,
+    return [_serialize_source(src, chunks_by_source.get(src.id, [])) for src in sources]
+
+
+def get_source_record(
+    db: Session,
+    *,
+    auth: AuthContext,
+    source_id: str,
+    organization_id: str | None,
+    write: bool = False,
+) -> Source:
+    org = require_organization(
+        db, auth=auth, organization_id=organization_id,
+        allowed_roles=WRITE_ROLES if write else READ_ROLES,
+    )
+    stmt = select(Source).where(Source.id == source_id, Source.organization_id == org.id)
+    source = db.scalar(stmt.with_for_update() if write else stmt)
+    if source is None:
+        raise NotFoundError("Source not found in this workspace.")
+    return source
+
+
+def update_source(
+    db: Session, *, auth: AuthContext, source_id: str, organization_id: str | None,
+    payload: SourceUpdateRequest,
+) -> SourceSchema:
+    source = get_source_record(db, auth=auth, source_id=source_id, organization_id=organization_id, write=True)
+    if payload.title is not None:
+        source.name = payload.title
+    if "department" in payload.model_fields_set:
+        source.department = payload.department or None
+    if payload.archived is not None:
+        source.archived_at = (source.archived_at or utc_now()) if payload.archived else None
+    db.commit()
+    return _serialize_source(source, [])
+
+
+def get_source(
+    db: Session,
+    *,
+    auth: AuthContext,
+    source_id: str,
+    organization_id: str | None,
+    include_chunks: bool = True,
+) -> SourceSchema:
+    source = get_source_record(db, auth=auth, source_id=source_id, organization_id=organization_id)
+    chunks: Sequence[SourceChunk] = []
+    if include_chunks:
+        chunks = db.scalars(
+            select(SourceChunk)
+            .where(SourceChunk.source_id == source.id)
+            .order_by(SourceChunk.chunk_index.asc())
+        ).all()
+    return _serialize_source(source, chunks)
+
+
+def _serialize_source(src: Source, src_chunks: Sequence[SourceChunk]) -> SourceSchema:
+    meta = src.metadata_ or {}
+    extracted = [
+        ExtractedEntityPreviewSchema.model_validate(item)
+        for item in meta.get("extractedEntities", [])
+        if isinstance(item, dict)
+    ]
+    proposed = [
+        ProposedRelationshipPreviewSchema.model_validate(item)
+        for item in meta.get("proposedRelationships", [])
+        if isinstance(item, dict)
+    ]
+    has_original = meta.get("hasOriginal", False)
+    return SourceSchema(
+        id=src.id,
+        code=str(meta.get("code") or src.id),
+        filename=src.original_filename or src.name,
+        title=src.name,
+        file_type=src.file_type,
+        file_size_kb=max(0, round((src.file_size_bytes or 0) / 1024)),
+        department=src.department or "Unassigned",
+        uploaded_by=str(meta.get("uploadedBy") or "Unknown"),
+        uploaded_at=_format_iso(src.uploaded_at),
+        status=src.status,  # type: ignore[arg-type]
+        extraction_summary=str(meta.get("extractionSummary") or ""),
+        source_url=src.source_url,
+        publisher=src.publisher,
+        publication_date=src.publication_date,
+        citation_text=src.citation_text,
+        checksum_sha256=src.checksum_sha256,
+        retrieved_at=(
+            _format_iso(src.retrieved_at)
+            if src.retrieved_at is not None
+            else None
+        ),
+        page_count=meta.get("pageCount"),
+        error_message=src.error_message,
+        has_original=has_original,
+        archived_at=_format_iso(src.archived_at) if src.archived_at is not None else None,
+        extracted_entities=extracted,
+        proposed_relationships=proposed,
+        chunks=[
+            SourceChunkSchema(
+                id=chunk.id,
+                chunk_index=chunk.chunk_index,
+                page_number=chunk.page_number,
+                pdf_page=chunk.pdf_page,
+                verbatim=chunk.verbatim,
+                chapter_section=chunk.chapter_section,
+                heading=chunk.heading,
+                content=chunk.content,
             )
-        )
-    return results
+            for chunk in src_chunks
+        ],
+        raw_excerpt="" if has_original else "\n\n".join(chunk.content for chunk in src_chunks),
+    )
 
 
 def list_timeline_events(
@@ -691,21 +765,19 @@ def _serialize_insight(
     chunk_map = chunks_by_id or {}
     evidence_items: list[InsightEvidenceItemSchema] = []
     for ev in evidence_rows:
-        chunk = chunk_map.get(ev.source_chunk_id) if ev.source_chunk_id is not None else None
+        chunk = _linked_chunk(ev, chunk_map)
         evidence_items.append(
             InsightEvidenceItemSchema(
                 source_id=ev.source_id,
-                source_chunk_id=ev.source_chunk_id,
+                source_chunk_id=chunk.id if chunk is not None else None,
                 evidence_role=ev.evidence_role,  # type: ignore[arg-type]
                 evidence_classification=ev.evidence_classification,  # type: ignore[arg-type]
-                page_number=(
-                    ev.page_number
-                    if ev.page_number is not None
-                    else (chunk.page_number if chunk is not None else None)
-                ),
+                page_number=chunk.page_number if chunk is not None else ev.page_number,
+                pdf_page=chunk.pdf_page if chunk is not None else None,
+                verbatim=chunk.verbatim if chunk is not None else False,
                 chapter_section=chunk.chapter_section if chunk is not None else None,
                 heading=chunk.heading if chunk is not None else None,
-                excerpt=ev.excerpt or (chunk.content if chunk is not None else None),
+                excerpt=chunk.content if chunk is not None else ev.excerpt,
             )
         )
     supporting_source_ids = [ev.source_id for ev in evidence_rows]
@@ -716,6 +788,7 @@ def _serialize_insight(
         title=insight.title,
         category=insight.type,
         evidence_classification=insight.evidence_classification,  # type: ignore[arg-type]
+        archived_at=_format_iso(insight.archived_at) if insight.archived_at is not None else None,
         severity=insight.severity,  # type: ignore[arg-type]
         status=insight.status,  # type: ignore[arg-type]
         detected_at=str(meta.get("detectedAt") or _format_iso(insight.created_at)),
@@ -761,10 +834,13 @@ def list_insights(
     auth: AuthContext,
     organization_id: str | None = None,
     status: str | None = None,
+    include_archived: bool = False,
 ) -> list[InsightSchema]:
     """List memory insights scoped to an authorized organization with optional status filter."""
     org = require_organization(db, auth=auth, organization_id=organization_id)
     stmt = select(MemoryInsight).where(MemoryInsight.organization_id == org.id)
+    if not include_archived:
+        stmt = stmt.where(MemoryInsight.archived_at.is_(None))
     if status and status.lower() != "all":
         stmt = stmt.where(MemoryInsight.status == status.strip().lower())
     stmt = stmt.order_by(MemoryInsight.id.asc())
@@ -802,24 +878,9 @@ def update_insight_status(
     organization_id: str | None = None,
 ) -> InsightSchema:
     """Persist a validated review status transition on a MemoryInsight."""
-    org = require_organization(
-        db,
-        auth=auth,
-        organization_id=organization_id,
-        allowed_roles=WRITE_ROLES,
-    )
-    insight = db.scalar(
-        select(MemoryInsight).where(
-            and_(
-                MemoryInsight.id == insight_id,
-                MemoryInsight.organization_id == org.id,
-            )
-        )
-    )
-    if insight is None:
-        raise NotFoundError(
-            f"Insight '{insight_id}' was not found in organization '{org.id}'."
-        )
+    insight = _get_insight(db, auth=auth, insight_id=insight_id, organization_id=organization_id, write=True)
+    if insight.archived_at is not None:
+        raise InvalidStateTransitionError("Restore this finding before reviewing it.")
 
     allowed = ALLOWED_INSIGHT_TRANSITIONS.get(insight.status, set())
     if payload.status not in allowed:
@@ -838,17 +899,105 @@ def update_insight_status(
 
     insight.metadata_ = updated_meta
     db.commit()
-    db.refresh(insight)
+    return _insight_response(db, insight)
 
-    ev_rows = list(
-        db.scalars(
-            select(InsightEvidence)
-            .where(InsightEvidence.insight_id == insight.id)
-            .order_by(InsightEvidence.source_id.asc())
-        ).all()
+
+def _get_insight(
+    db: Session, *, auth: AuthContext, insight_id: str, organization_id: str | None, write: bool = False,
+) -> MemoryInsight:
+    org = require_organization(
+        db, auth=auth, organization_id=organization_id,
+        allowed_roles=WRITE_ROLES if write else READ_ROLES,
     )
-    chunks_by_id = _batch_load_insight_chunks(db, ev_rows)
-    return _serialize_insight(insight, ev_rows, chunks_by_id)
+    stmt = select(MemoryInsight).where(MemoryInsight.id == insight_id, MemoryInsight.organization_id == org.id)
+    insight = db.scalar(stmt.with_for_update() if write else stmt)
+    if insight is None:
+        raise NotFoundError("Finding not found in this workspace.")
+    return insight
+
+
+def _insight_response(db: Session, insight: MemoryInsight) -> InsightSchema:
+    evidence = db.scalars(
+        select(InsightEvidence)
+        .where(InsightEvidence.insight_id == insight.id)
+        .order_by(InsightEvidence.source_id, InsightEvidence.id)
+    ).all()
+    return _serialize_insight(insight, list(evidence), _batch_load_insight_chunks(db, evidence))
+
+
+def get_insight(
+    db: Session, *, auth: AuthContext, insight_id: str, organization_id: str | None,
+) -> InsightSchema:
+    return _insight_response(db, _get_insight(db, auth=auth, insight_id=insight_id, organization_id=organization_id))
+
+
+def write_finding(
+    db: Session, *, auth: AuthContext, organization_id: str | None, payload: FindingWriteRequest,
+    insight_id: str | None = None,
+) -> InsightSchema:
+    if insight_id is None:
+        org = require_organization(db, auth=auth, organization_id=organization_id, allowed_roles=WRITE_ROLES)
+        insight = MemoryInsight(
+            id=f"finding-{uuid4().hex}", organization_id=org.id, type="Finding",
+            title=payload.title, description=payload.summary,
+        )
+    else:
+        insight = _get_insight(db, auth=auth, insight_id=insight_id, organization_id=organization_id, write=True)
+        if insight.archived_at is not None:
+            raise InvalidStateTransitionError("Restore this finding before editing it.")
+
+    links = db.scalars(select(InsightEvidence).where(InsightEvidence.insight_id == insight.id)).all()
+    current_ids = {link.source_chunk_id for link in links if link.source_chunk_id is not None}
+    requested_ids = set(payload.chunk_ids) if payload.chunk_ids is not None else current_ids
+    additions = requested_ids - current_ids
+    chunks = db.scalars(
+        select(SourceChunk).join(Source, Source.id == SourceChunk.source_id).where(
+            Source.organization_id == insight.organization_id, Source.archived_at.is_(None), SourceChunk.id.in_(additions),
+        )
+    ).all() if additions else []
+    if {chunk.id for chunk in chunks} != additions:
+        raise ValueError("Choose available passages from this workspace.")
+
+    changed = payload.title != insight.title or payload.summary != insight.description or requested_ids != current_ids
+    if changed and insight.status == "reviewed":
+        insight.status = "open"
+        insight.reviewed_at = None
+        insight.metadata_ = {k: v for k, v in (insight.metadata_ or {}).items() if k != "reviewedBy"}
+    insight.title = payload.title
+    insight.description = payload.summary
+    db.add(insight)
+    db.flush()
+    for link in links:
+        if link.source_chunk_id is not None and link.source_chunk_id not in requested_ids:
+            db.delete(link)
+    for chunk in chunks:
+        db.add(InsightEvidence(
+            insight_id=insight.id, source_id=chunk.source_id, source_chunk_id=chunk.id,
+            evidence_role="contextual",
+        ))
+    db.commit()
+    return _insight_response(db, insight)
+
+
+def archive_finding(
+    db: Session, *, auth: AuthContext, insight_id: str, organization_id: str | None, archived: bool,
+) -> InsightSchema:
+    insight = _get_insight(db, auth=auth, insight_id=insight_id, organization_id=organization_id, write=True)
+    insight.archived_at = (insight.archived_at or utc_now()) if archived else None
+    db.commit()
+    return _insight_response(db, insight)
+
+
+def get_workspace(
+    db: Session, *, auth: AuthContext, organization_id: str | None = None
+) -> WorkspaceResponse:
+    organization = get_organization(db, auth=auth, organization_id=organization_id)
+    return WorkspaceResponse(
+        organization=organization,
+        organizations=list_organizations_for_auth(db, auth=auth),
+        sources=list_sources(db, auth=auth, organization_id=organization.id, include_curated_text=False, include_archived=True),
+        insights=list_insights(db, auth=auth, organization_id=organization.id, include_archived=True),
+    )
 
 
 def get_overview(

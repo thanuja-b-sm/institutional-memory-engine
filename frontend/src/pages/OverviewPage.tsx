@@ -1,427 +1,220 @@
-import React from 'react';
-import {
-  ArrowUpRight,
-  AlertTriangle,
-  Network,
-  MessageSquareText,
-  FileText,
-  Clock,
-} from 'lucide-react';
-import {
-  Entity,
-  MemoryInsight,
-  NavPage,
-  Organization,
-  OrganizationalEvent,
-  OverviewStats,
-  Relationship,
-  Source,
-} from '../types/memory';
-import { KnowledgeGraphCanvas } from '../components/graph/KnowledgeGraphCanvas';
-import { getEntityPalette } from '../utils/semantics';
+import { RouteLink } from '../components/common/RouteLink';
+import { useState } from 'react';
+import { FindingEditor } from '../components/common/FindingEditor';
+import { ArrowRight } from 'lucide-react';
+import { EvidenceList, stageLabels } from '../components/common/EvidenceList';
+import { PageHeading } from '../components/common/PageHeading';
+import type { EvidenceReference, FindingWrite, InsightEvidenceItem, MemoryInsight, Organization, Source } from '../types/memory';
+import { workspaceHref } from '../utils/workspaceRoute';
 
 interface OverviewPageProps {
-  activeOrg: Organization;
-  stats?: OverviewStats | null;
-  entities: Entity[];
-  relationships: Relationship[];
+  organization: Organization;
+  findings: MemoryInsight[];
   sources: Source[];
-  events: OrganizationalEvent[];
-  insights: MemoryInsight[];
-  onNavigate: (page: NavPage) => void;
-  onInspectEntityInGraph: (entityId: string) => void;
-  onOpenAskWithQuestion: (question: string) => void;
+  selectedId?: string;
+  canReview: boolean;
+  reviewing?: boolean;
+  onReview: (id: string) => void;
+  onSaveFinding?: (input: FindingWrite, id?: string) => Promise<void>;
+  onArchiveFinding?: (id: string, archived: boolean) => Promise<void>;
+  onOpenEvidence: (reference: EvidenceReference) => void;
+}
+
+function evidenceLabel(item: InsightEvidenceItem) {
+  switch (item.evidenceClassification) {
+    case 'formal_recommendation': return stageLabels.recommended;
+    case 'documented_implementation': return stageLabels.implemented;
+    case 'investigation_finding': return stageLabels.later_finding;
+    default: return 'Supporting document';
+  }
+}
+
+function FindingsList({ findings, workspace, selectedId }: {
+  findings: MemoryInsight[];
+  workspace: string;
+  selectedId?: string;
+}) {
+  return (
+    <section className="workspace-panel" aria-labelledby="workspace-findings">
+      <h2 id="workspace-findings" className="section-title">Findings</h2>
+      {findings.length === 0 ? (
+        <p className="mt-3 text-sm text-copy">There are no saved findings to review.</p>
+      ) : (
+        <ul className="record-list mt-4">
+          {findings.map((item) => (
+            <li key={item.id}>
+              <RouteLink
+                href={workspaceHref({ page: 'overview', workspace, finding: item.id })}
+                aria-current={item.id === selectedId ? 'true' : undefined}
+                className="record-button justify-between"
+              >
+                <span className="min-w-0">
+                  <span className="block font-semibold">{item.title}</span>
+                  <span className="mt-1 block text-text-muted">
+                    {item.archivedAt ? 'Archived' : item.status === 'reviewed' ? 'Reviewed' : item.status === 'monitoring' ? 'Monitoring' : 'Needs review'}
+                  </span>
+                </span>
+                <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-link" />
+              </RouteLink>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
 }
 
 export function OverviewPage({
-  activeOrg,
-  stats,
-  entities,
-  relationships,
-  sources,
-  events,
-  insights,
-  onNavigate,
-  onInspectEntityInGraph,
-  onOpenAskWithQuestion,
+  organization, findings, sources, selectedId, canReview, reviewing, onReview, onOpenEvidence, onSaveFinding, onArchiveFinding,
 }: OverviewPageProps) {
-  if (activeOrg.isEmpty || entities.length === 0) {
+  const workspace = organization.id;
+  const finding = selectedId ? findings.find(({ id }) => id === selectedId) : undefined;
+  const activeSources = sources.filter(({ archivedAt }) => !archivedAt);
+  const hasDocuments = activeSources.length > 0;
+  const canSearch = activeSources.some(({ status }) => status === 'completed');
+  const visibleFindings = findings.filter(({ archivedAt }) => !archivedAt);
+  const archivedFindings = findings.filter(({ archivedAt }) => archivedAt);
+  const [writing, setWriting] = useState(false);
+  const [archiveError, setArchiveError] = useState('');
+  const [working, setWorking] = useState(false);
+  async function changeArchive(item: MemoryInsight) {
+    if (!onArchiveFinding || working) return;
+    setArchiveError('');
+    setWorking(true);
+    try {
+      await onArchiveFinding(item.id, !item.archivedAt);
+    } catch {
+      setArchiveError('Couldn’t update this finding. Try again.');
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  if (selectedId && !finding) {
     return (
-      <div className="p-6 lg:p-8 max-w-4xl mx-auto space-y-4">
-        {activeOrg.disclaimer && (
-          <div
-            role="note"
-            className="rounded-xl bg-[#121821] border border-[#273244] px-4 py-3 text-[12.5px] text-[#B9C4D6]"
-          >
-            {activeOrg.disclaimer}
-          </div>
-        )}
-        <div className="rounded-xl bg-[#121821] border border-[#273244] p-10 text-center">
-          <div className="w-12 h-12 rounded-xl bg-[#171E29] border border-[#273244] flex items-center justify-center mx-auto text-[#648DFF]">
-            <Network className="w-6 h-6" />
-          </div>
-          <h2 className="text-[20px] font-semibold text-[#E7ECF4] mt-4">
-            {activeOrg.name} has no indexed memory records yet
-          </h2>
-          <p className="text-[14px] text-[#8995A8] mt-2 max-w-md mx-auto leading-relaxed">
-            PostgreSQL currently contains zero knowledge entities for this workspace. Run the source ingestion pipeline or inspect Sources once documents are loaded.
-          </p>
-          <div className="mt-6 flex items-center justify-center gap-3">
-            <button
-              type="button"
-              onClick={() => onNavigate('sources')}
-              className="px-4 py-2 rounded-lg bg-[#648DFF] hover:bg-[#547DF0] text-[13px] font-medium text-white transition-colors whitespace-nowrap"
-            >
-              View Sources
-            </button>
-          </div>
-        </div>
+      <div className="page">
+        <PageHeading title="Finding unavailable">This finding could not be found in the current workspace.</PageHeading>
+        <RouteLink href={workspaceHref({ page: 'overview', workspace })} className="quiet-link mt-5">Back to overview</RouteLink>
       </div>
     );
   }
 
-  const evidenceSupportedCount =
-    stats?.evidenceSupportedRelationships ??
-    relationships.filter(
-      (r) => r.evidenceStatus === 'supported' || Boolean(r.evidenceRef)
-    ).length;
-  const completedSources = sources.filter((s) => s.status === 'completed').length;
-  const openInsights = insights.filter((i) => i.status === 'open');
-  const primaryInsight = insights[0];
-  const primaryDecision = primaryInsight
-    ? entities.find((e) => e.id === primaryInsight.relatedDecisionId)
-    : undefined;
-  const departmentCount = new Set(entities.map((e) => e.department)).size;
-  const recentDecisions = entities.filter(
-    (e) => e.type === 'decision' || e.type === 'recommendation' || e.type === 'implementation'
-  );
-  const recentEvents = events.slice(0, 4);
+  if (!finding) {
+    return (
+      <div className="page">
+        <PageHeading title={organization.name} actions={onSaveFinding && (
+          <button type="button" className="action" onClick={() => setWriting(true)}>New finding</button>
+        )}>
+          Add your team’s documents, find the relevant passages, and review saved findings.
+        </PageHeading>
+        <div className="workspace-columns workspace-landing section-space">
+          <section className="workspace-panel" aria-labelledby="workspace-documents">
+            <h2 id="workspace-documents" className="section-title">Documents</h2>
+            <p className="mt-3 text-sm leading-relaxed text-copy">
+              {hasDocuments
+                ? `${activeSources.length} ${activeSources.length === 1 ? 'document' : 'documents'} in this workspace.`
+                : canReview ? 'Start by uploading a policy, procedure, report, or other team document.' : 'There are no documents in this workspace yet.'}
+            </p>
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              {canSearch && <RouteLink className="action action-primary" href={workspaceHref({ page: 'compare', workspace })}>Search documents</RouteLink>}
+              <RouteLink className={`action ${canSearch ? '' : 'action-primary'}`} href={workspaceHref({ page: 'documents', workspace })}>
+                {hasDocuments || !canReview ? 'Open documents' : 'Add a document'}
+              </RouteLink>
+            </div>
+          </section>
+          <FindingsList findings={visibleFindings} workspace={workspace} />
+        </div>
+        {archivedFindings.length > 0 && (
+          <details className="section-space">
+            <summary className="cursor-pointer text-sm font-semibold">Archived findings</summary>
+            <div className="mt-3"><FindingsList findings={archivedFindings} workspace={workspace} /></div>
+          </details>
+        )}
+        {writing && onSaveFinding && (
+          <FindingEditor onSave={onSaveFinding} onClose={() => setWriting(false)} />
+        )}
+        {organization.disclaimer && <p className="mt-8 max-w-[70ch] text-sm leading-relaxed text-text-muted">{organization.disclaimer}</p>}
+      </div>
+    );
+  }
 
-  const previewEntities = entities.slice(0, 10);
-  const previewIds = new Set(previewEntities.map((e) => e.id));
-  const previewRelationships = relationships.filter(
-    (r) => previewIds.has(r.sourceId) && previewIds.has(r.targetId)
-  );
+  const evidence = (finding.evidence ?? []).flatMap((item) => {
+    const source = sources.find(({ id }) => id === item.sourceId);
+    if (!source || item.sourceChunkId == null) return [];
+    return [{
+      label: evidenceLabel(item),
+      reference: {
+        id: `${item.sourceChunkId}-${item.evidenceRole}`,
+        sourceId: source.id,
+        sourceChunkId: item.sourceChunkId,
+        documentTitle: source.title,
+        documentCode: source.code,
+        publicationDate: source.publicationDate,
+        pageNumber: item.pageNumber,
+        pdfPage: item.pdfPage,
+        section: item.chapterSection,
+        heading: item.heading,
+        verbatim: item.verbatim,
+        excerpt: item.excerpt ?? '',
+        capturedAt: source.uploadedAt,
+      },
+    }];
+  });
 
   return (
-    <div className="p-5 lg:p-8 max-w-[1320px] mx-auto space-y-8">
-      {activeOrg.disclaimer && (
-        <div
-          role="note"
-          className="rounded-xl bg-[#121821] border border-[#273244] px-4 py-3 text-[12.5px] text-[#B9C4D6] leading-relaxed"
-        >
-          {activeOrg.disclaimer}
-        </div>
+    <div className="page">
+      <RouteLink href={workspaceHref({ page: 'overview', workspace })} className="quiet-link mb-4">Back to overview</RouteLink>
+      <PageHeading title={finding.title}>{finding.summary}</PageHeading>
+      <div className="workspace-columns workspace-detail section-space">
+        <article className="min-w-0" aria-labelledby="finding-evidence">
+          <h2 id="finding-evidence" className="section-title">Supporting documents</h2>
+          {evidence.length > 0 ? (
+            <div className="mt-4">
+              <EvidenceList items={evidence} label="Evidence for this finding" onOpen={onOpenEvidence} />
+            </div>
+          ) : (
+            <p className="mt-3 text-sm text-copy">No passages are linked to this finding.</p>
+          )}
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            {evidence.length > 0 && (
+              <RouteLink className="action action-primary" href={workspaceHref({ page: 'compare', workspace, finding: finding.id })}>
+                Search these documents
+              </RouteLink>
+            )}
+            {canReview && !finding.archivedAt && (
+              <button type="button" onClick={() => onReview(finding.id)} disabled={reviewing} className="action">
+                {finding.status === 'reviewed' ? 'Reopen review' : 'Mark as reviewed'}
+              </button>
+            )}
+            {onSaveFinding && !finding.archivedAt && (
+              <button type="button" className="action" onClick={() => setWriting(true)}>Edit finding</button>
+            )}
+            {onArchiveFinding && (
+              <button type="button" className="action" disabled={working}
+                onClick={() => void changeArchive(finding)}>
+                {finding.archivedAt ? 'Restore finding' : 'Archive finding'}
+              </button>
+            )}
+            {finding.archivedAt && <span role="status" className="text-sm text-copy">Archived</span>}
+            {finding.status === 'reviewed' && (
+              <span role="status" className="text-sm text-[#9DDACE]">
+                Reviewed{finding.reviewedBy && ` by ${finding.reviewedBy}`}
+              </span>
+            )}
+          </div>
+          {archiveError && <p role="alert" className="mt-3 text-sm text-feedback">{archiveError}</p>}
+        </article>
+        {visibleFindings.length > 1 && <FindingsList findings={visibleFindings} workspace={workspace} selectedId={finding.id} />}
+      </div>
+      {writing && onSaveFinding && (
+        <FindingEditor editing title={finding.title} summary={finding.summary}
+          passages={Array.from(new Map(evidence.flatMap(({ reference }) => reference.sourceChunkId != null ? [[
+            reference.sourceChunkId,
+            { id: reference.sourceChunkId, label: reference.documentTitle, excerpt: reference.excerpt },
+          ] as const] : [])).values())}
+          onSave={(input) => onSaveFinding(input, finding.id)} onClose={() => setWriting(false)} />
       )}
-
-      {/* Welcome & Organization Context */}
-      <section className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-[#273244]">
-        <div className="space-y-1.5">
-          <div className="text-[12.5px] text-[#8995A8]">
-            {activeOrg.name} · PostgreSQL Knowledge Graph
-          </div>
-          <h2 className="text-[24px] lg:text-[28px] font-semibold tracking-tight text-[#E7ECF4]">
-            Institutional Memory Workspace
-          </h2>
-          <p className="text-[14px] text-[#8995A8] max-w-2xl leading-relaxed">
-            {activeOrg.subtitle}
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2.5 shrink-0">
-          <button
-            type="button"
-            onClick={() =>
-              primaryInsight
-                ? onOpenAskWithQuestion(primaryInsight.title)
-                : onNavigate('ask')
-            }
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#171E29] border border-[#273244] hover:border-[#36455E] text-[13px] font-medium text-[#E7ECF4] transition-colors whitespace-nowrap"
-          >
-            <MessageSquareText className="w-4 h-4 text-[#9A83F5]" />
-            Ask Memory
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('graph')}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#648DFF] hover:bg-[#547DF0] text-[13px] font-medium text-white transition-colors whitespace-nowrap"
-          >
-            <Network className="w-4 h-4" />
-            Explore Knowledge Graph
-          </button>
-        </div>
-      </section>
-
-      {/* Quiet Structural Memory Metrics Row */}
-      <section
-        aria-label="Organizational memory summary"
-        className="grid grid-cols-2 lg:grid-cols-4 gap-4"
-      >
-        <div className="rounded-xl bg-[#121821] border border-[#273244] p-4">
-          <div className="text-[12.5px] text-[#8995A8]">Knowledge Entities</div>
-          <div className="font-mono text-[26px] font-semibold text-[#E7ECF4] mt-1.5 tabular-nums">
-            {entities.length}
-          </div>
-          <div className="text-[12px] text-[#8995A8] mt-1">
-            Across {departmentCount} {departmentCount === 1 ? 'department' : 'departments'}
-          </div>
-        </div>
-        <div className="rounded-xl bg-[#121821] border border-[#273244] p-4">
-          <div className="text-[12.5px] text-[#8995A8]">Evidence-Supported Relationships</div>
-          <div className="font-mono text-[26px] font-semibold text-[#E7ECF4] mt-1.5 tabular-nums">
-            {evidenceSupportedCount}
-          </div>
-          <div className="text-[12px] text-[#4CD6BA] mt-1">
-            Of {relationships.length} recorded relationships
-          </div>
-        </div>
-        <div className="rounded-xl bg-[#121821] border border-[#273244] p-4">
-          <div className="text-[12.5px] text-[#8995A8]">Indexed Documents</div>
-          <div className="font-mono text-[26px] font-semibold text-[#E7ECF4] mt-1.5 tabular-nums">
-            {completedSources}
-            <span className="text-[14px] text-[#8995A8] font-normal">
-              /{sources.length}
-            </span>
-          </div>
-          <div className="text-[12px] text-[#8995A8] mt-1">
-            Official HTML &amp; PDF sources
-          </div>
-        </div>
-        <div className="rounded-xl bg-[#121821] border border-[#273244] p-4">
-          <div className="text-[12.5px] text-[#8995A8]">Memory Insights</div>
-          <div className="font-mono text-[26px] font-semibold text-[#E5A93C] mt-1.5 tabular-nums">
-            {openInsights.length}
-          </div>
-          <div className="text-[12px] text-[#8995A8] mt-1">
-            Analytical syntheses open
-          </div>
-        </div>
-      </section>
-
-      {/* Primary Focal Row: Interactive Graph Preview + Active Memory Insight */}
-      <section className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
-        {/* Interactive Organizational Graph Preview (Dominant Anchor) */}
-        <div className="xl:col-span-7 rounded-xl bg-[#121821] border border-[#273244] overflow-hidden flex flex-col">
-          <div className="px-5 py-3.5 border-b border-[#273244] flex items-center justify-between gap-3">
-            <div>
-              <h3 className="text-[14.5px] font-semibold text-[#E7ECF4]">
-                Active Knowledge Subgraph Preview
-              </h3>
-              <p className="text-[12px] text-[#8995A8] mt-0.5">
-                Click any node to open it in the full Knowledge Graph inspector
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('graph')}
-              className="inline-flex items-center gap-1 text-[12.5px] font-medium text-[#648DFF] hover:text-[#89ABFF] whitespace-nowrap shrink-0"
-            >
-              Open Full Graph
-              <ArrowUpRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-          <div className="h-[340px] w-full flex-1">
-            <KnowledgeGraphCanvas
-              entities={previewEntities}
-              relationships={previewRelationships}
-              selectedEntityId={null}
-              selectedEdgeId={null}
-              compact
-              onSelectNode={(id) => onInspectEntityInGraph(id)}
-            />
-          </div>
-        </div>
-
-        {/* Potential Memory Insight Spotlight */}
-        {primaryInsight && (
-          <div className="xl:col-span-5 rounded-xl bg-[#121821] border border-[#273244] p-5 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between gap-2 text-[12px]">
-                <span className="inline-flex items-center gap-1.5 font-medium text-[#F28289]">
-                  <AlertTriangle className="w-3.5 h-3.5" />
-                  {primaryInsight.category}
-                </span>
-                <span className="font-mono text-[#8995A8] tabular-nums">
-                  {primaryInsight.code}
-                </span>
-              </div>
-
-              <h3 className="text-[16px] font-semibold text-[#E7ECF4] mt-3 leading-snug">
-                {primaryInsight.title}
-              </h3>
-
-              <p className="text-[13.5px] text-[#A8B3C5] mt-2.5 leading-relaxed">
-                {primaryInsight.summary}
-              </p>
-
-              {/* Assumption vs New Evidence Comparison */}
-              <div className="mt-5 grid grid-cols-2 gap-3 pt-4 border-t border-[#273244]">
-                <div className="rounded-lg bg-[#171E29] border border-[#273244] p-3">
-                  <div className="text-[11.5px] text-[#8995A8]">
-                    Original Assumption
-                  </div>
-                  <div className="font-mono text-[16px] font-semibold text-[#F0BD5E] mt-1 tabular-nums">
-                    {primaryInsight.originalAssumption.value}
-                  </div>
-                  <div className="text-[11.5px] text-[#8995A8] mt-1">
-                    {primaryInsight.originalAssumption.sourceCode} ·{' '}
-                    {primaryInsight.originalAssumption.date}
-                  </div>
-                </div>
-
-                <div className="rounded-lg bg-[#171E29] border border-[#273244] p-3">
-                  <div className="text-[11.5px] text-[#8995A8]">
-                    Observed Evidence
-                  </div>
-                  <div className="font-mono text-[16px] font-semibold text-[#F28289] mt-1 tabular-nums">
-                    {primaryInsight.newEvidence.value}
-                  </div>
-                  <div className="text-[11.5px] text-[#8995A8] mt-1">
-                    {primaryInsight.newEvidence.sourceCode} ·{' '}
-                    {primaryInsight.newEvidence.date}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-5 pt-4 border-t border-[#273244] flex items-center justify-between gap-3">
-              <button
-                type="button"
-                onClick={() => onInspectEntityInGraph(primaryInsight.relatedDecisionId)}
-                className="text-[12.5px] font-medium text-[#B3A1F8] hover:text-[#C8BCFA] transition-colors whitespace-nowrap"
-              >
-                Inspect {primaryDecision ? primaryDecision.name : primaryInsight.relatedDecisionId}
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('insights')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#171E29] border border-[#273244] hover:border-[#648DFF] text-[12.5px] font-medium text-[#E7ECF4] transition-colors whitespace-nowrap"
-              >
-                Review Insight
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-        )}
-      </section>
-
-      {/* Secondary Row: Recent Decisions + Recent Organizational Events & Activity Feed */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Recent Important Decisions */}
-        <div className="lg:col-span-5 rounded-xl bg-[#121821] border border-[#273244] overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-[#273244] flex items-center justify-between">
-            <h3 className="text-[14.5px] font-semibold text-[#E7ECF4]">
-              Recent Decisions
-            </h3>
-            <button
-              type="button"
-              onClick={() => onNavigate('graph')}
-              className="text-[12px] text-[#8995A8] hover:text-[#E7ECF4] transition-colors"
-            >
-              View in Graph
-            </button>
-          </div>
-          <div className="divide-y divide-[#273244]/70">
-            {recentDecisions.map((dec) => {
-              const palette = getEntityPalette(dec.type);
-              return (
-                <button
-                  key={dec.id}
-                  type="button"
-                  onClick={() => onInspectEntityInGraph(dec.id)}
-                  className="w-full px-5 py-4 text-left hover:bg-[#171E29]/70 transition-colors block"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className="w-2 h-2 rounded-full shrink-0"
-                        style={{ backgroundColor: palette.hex }}
-                        aria-hidden="true"
-                      />
-                      <span className="text-[13.5px] font-medium text-[#E7ECF4] truncate">
-                        {dec.name}
-                      </span>
-                    </div>
-                    <span className="font-mono text-[11.5px] text-[#B3A1F8] shrink-0">
-                      {dec.code}
-                    </span>
-                  </div>
-                  <p className="text-[12.5px] text-[#8995A8] mt-1.5 line-clamp-2 leading-relaxed">
-                    {dec.description}
-                  </p>
-                  <div className="text-[11.5px] text-[#8995A8] mt-2">
-                    {dec.department} · {dec.status ?? 'Recorded'}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Recent Organizational Events & Activity Feed */}
-        <div className="lg:col-span-7 rounded-xl bg-[#121821] border border-[#273244] overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-[#273244] flex items-center justify-between">
-            <h3 className="text-[14.5px] font-semibold text-[#E7ECF4]">
-              Recent Organizational Events & Activity
-            </h3>
-            <button
-              type="button"
-              onClick={() => onNavigate('timeline')}
-              className="inline-flex items-center gap-1 text-[12px] text-[#648DFF] hover:text-[#89ABFF] transition-colors"
-            >
-              Full Timeline
-              <ArrowUpRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-          <div className="divide-y divide-[#273244]/70">
-            {recentEvents.map((evt) => (
-              <div
-                key={evt.id}
-                className="px-5 py-3.5 hover:bg-[#171E29]/50 transition-colors flex flex-col sm:flex-row sm:items-start justify-between gap-3"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 text-[11.5px] text-[#8995A8]">
-                    <Clock className="w-3 h-3 shrink-0" />
-                    <span className="font-mono tabular-nums">
-                      {evt.displayDate} · {evt.displayTime}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span>{evt.department}</span>
-                    {evt.evidenceCode && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-mono text-[#4CD6BA]">
-                          {evt.evidenceCode}
-                        </span>
-                      </>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onInspectEntityInGraph(evt.primaryEntityId)}
-                    className="text-[13.5px] font-medium text-[#E7ECF4] hover:text-[#648DFF] text-left mt-1 transition-colors"
-                  >
-                    {evt.title}
-                  </button>
-                  <p className="text-[12.5px] text-[#8995A8] mt-1 leading-relaxed line-clamp-2">
-                    {evt.summary}
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => onInspectEntityInGraph(evt.primaryEntityId)}
-                  aria-label={`Inspect ${evt.primaryEntityId} in Knowledge Graph`}
-                  className="self-start shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#171E29] border border-[#273244] hover:border-[#648DFF] text-[11.5px] font-mono text-[#D3DCE8] transition-colors whitespace-nowrap"
-                >
-                  <FileText className="w-3 h-3 text-[#8995A8]" />
-                  {evt.primaryEntityId}
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
+      {organization.disclaimer && <p className="mt-8 max-w-[70ch] text-sm leading-relaxed text-text-muted">{organization.disclaimer}</p>}
     </div>
   );
 }

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "institutional-memory-engine"
 version = "0.1.0"
-description = "AI-powered Organizational Business Intelligence and Memory Layer"
+description = "A workspace for source documents and decision records"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
 dependencies = [
@@ -16,7 +16,7 @@ dependencies = [
     "sqlalchemy",
     "psycopg[binary]",
     "alembic",
-    "google-genai",
+    "httpx",
     "python-multipart",
     "pwdlib[argon2]",
     "pypdf",
@@ -25,7 +25,6 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest",
-    "httpx",
 ]
 
 [tool.setuptools.packages.find]

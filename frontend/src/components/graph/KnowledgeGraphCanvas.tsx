@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import cytoscape, { Core, ElementDefinition } from 'cytoscape';
 import { Maximize2, Minus, Plus, RotateCcw } from 'lucide-react';
 import { Entity, Relationship } from '../../types/memory';
-import { getEntityPalette, SEMANTIC_PALETTES } from '../../utils/semantics';
+import { getEntityPalette } from '../../utils/semantics';
 
 interface KnowledgeGraphCanvasProps {
   entities: Entity[];
@@ -328,10 +328,11 @@ export function KnowledgeGraphCanvas({
       cy.resize();
       cy.fit(undefined, compact ? 24 : 44);
     };
-    window.addEventListener('resize', handleResize);
+    const observer = new ResizeObserver(handleResize);
+    observer.observe(containerRef.current);
 
     return () => {
-      window.removeEventListener('resize', handleResize);
+      observer.disconnect();
       cy.destroy();
       cyRef.current = null;
     };
@@ -401,26 +402,21 @@ export function KnowledgeGraphCanvas({
       data-node-count={entities.length}
       data-edge-count={relationships.length}
       className="relative w-full h-full bg-[#0D1117] overflow-hidden select-none"
-      style={{
-        backgroundImage:
-          'radial-gradient(rgba(137, 149, 168, 0.14) 1px, transparent 1px)',
-        backgroundSize: '24px 24px',
-      }}
     >
       <div
         ref={containerRef}
         className="w-full h-full cursor-grab active:cursor-grabbing"
-        aria-label="Interactive organizational knowledge graph"
+        aria-label="Map of connected records"
       />
 
       {/* Empty state if filters yield zero nodes */}
       {entities.length === 0 && (
         <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-[#0D1117]/90">
           <p className="text-[14px] font-medium text-[#E7ECF4]">
-            No graph entities match the active filters
+            There are no connected records to show.
           </p>
           <p className="text-[12.5px] text-[#8995A8] mt-1 max-w-sm">
-            Adjust your entity type, department, or relationship filters to restore visible memory connections.
+            Choose another record to see its connections.
           </p>
         </div>
       )}
@@ -438,7 +434,7 @@ export function KnowledgeGraphCanvas({
           <button
             type="button"
             onClick={handleZoomIn}
-            aria-label="Zoom in graph"
+            aria-label="Zoom in on map"
             title="Zoom in"
             className="w-8 h-8 rounded-md flex items-center justify-center text-[#8995A8] hover:text-[#E7ECF4] hover:bg-[#171E29] transition-colors"
           >
@@ -447,7 +443,7 @@ export function KnowledgeGraphCanvas({
           <button
             type="button"
             onClick={handleZoomOut}
-            aria-label="Zoom out graph"
+            aria-label="Zoom out on map"
             title="Zoom out"
             className="w-8 h-8 rounded-md flex items-center justify-center text-[#8995A8] hover:text-[#E7ECF4] hover:bg-[#171E29] transition-colors"
           >
@@ -457,7 +453,7 @@ export function KnowledgeGraphCanvas({
           <button
             type="button"
             onClick={handleFit}
-            aria-label="Fit graph to view"
+            aria-label="Fit map to view"
             title="Fit to screen"
             className="w-8 h-8 rounded-md flex items-center justify-center text-[#8995A8] hover:text-[#E7ECF4] hover:bg-[#171E29] transition-colors"
           >
@@ -466,8 +462,8 @@ export function KnowledgeGraphCanvas({
           <button
             type="button"
             onClick={handleReset}
-            aria-label="Reset graph view"
-            title="Reset graph"
+            aria-label="Reset map view"
+            title="Reset map"
             className="w-8 h-8 rounded-md flex items-center justify-center text-[#8995A8] hover:text-[#E7ECF4] hover:bg-[#171E29] transition-colors"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -475,31 +471,6 @@ export function KnowledgeGraphCanvas({
         </div>
       )}
 
-      {/* Semantic Color Legend */}
-      {!compact && (
-        <div className="hidden md:flex absolute bottom-4 left-4 items-center gap-4 px-3.5 py-2 rounded-lg bg-[#121821]/95 border border-[#273244] text-[11.5px] text-[#8995A8]">
-          {Object.values(SEMANTIC_PALETTES).map((p) => (
-            <div key={p.group} className="flex items-center gap-1.5 whitespace-nowrap">
-              <span
-                className="w-2 h-2 rounded-full shrink-0"
-                style={{ backgroundColor: p.hex }}
-                aria-hidden="true"
-              />
-              <span>
-                {p.group === 'people'
-                  ? 'People / Depts'
-                  : p.group === 'evidence'
-                  ? 'Evidence'
-                  : p.group === 'decision'
-                  ? 'Decisions'
-                  : p.group === 'event'
-                  ? 'Ops / Assumptions'
-                  : 'Risks / Conflicts'}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
     </div>
   );
 }

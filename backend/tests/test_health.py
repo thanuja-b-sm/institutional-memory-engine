@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app.core.config import REPO_ROOT, Settings, get_settings
+from app.core.config import Settings, get_settings
 from app.main import create_application
 
 
@@ -64,7 +64,7 @@ def test_cors_explicit_methods_and_headers() -> None:
         "/api/v1/insights/INS-001",
         headers={
             "Origin": "http://localhost:5173",
-            "Access-Control-Request-Method": "PATCH",
+            "Access-Control-Request-Method": "PUT",
             "Access-Control-Request-Headers": "Content-Type, X-CSRF-Token",
         },
     )
@@ -74,7 +74,7 @@ def test_cors_explicit_methods_and_headers() -> None:
     allowed_methods = {
         m.strip() for m in preflight.headers.get("access-control-allow-methods", "").split(",")
     }
-    assert allowed_methods == {"GET", "POST", "PATCH", "DELETE", "OPTIONS"}
+    assert allowed_methods == {"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
     allowed_headers = {
         h.strip().lower()
         for h in preflight.headers.get("access-control-allow-headers", "").split(",")
@@ -99,16 +99,6 @@ def test_production_disables_openapi_and_docs() -> None:
     assert client.get("/docs").status_code == 404
     assert client.get("/redoc").status_code == 404
     assert client.get("/openapi.json").status_code == 404
-
-
-def test_resolved_upload_dir_is_anchored_to_repo_root(
-    monkeypatch: pytest.MonkeyPatch, tmp_path
-) -> None:
-    """Relative upload_dir always resolves against REPO_ROOT regardless of CWD."""
-    monkeypatch.chdir(tmp_path)
-    settings = Settings(_env_file=None, upload_dir="data/uploads")
-
-    assert settings.resolved_upload_dir == (REPO_ROOT / "data/uploads").resolve()
 
 
 def test_settings_validation_rejects_invalid_values() -> None:

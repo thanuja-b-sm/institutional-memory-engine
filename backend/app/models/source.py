@@ -9,6 +9,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -80,6 +81,7 @@ class Source(TimestampMixin, Base):
         default=utc_now,
         nullable=False,
     )
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     processed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
@@ -121,3 +123,22 @@ class SourceChunk(Base):
         default=utc_now,
         nullable=False,
     )
+
+    @property
+    def pdf_page(self) -> int | None:
+        return self.metadata_.get("pdfPage")
+
+    @property
+    def verbatim(self) -> bool:
+        return self.metadata_.get("verbatim") is True
+
+
+class SourceOriginal(Base):
+    """Original bytes of a user upload, loaded only for explicit downloads."""
+
+    __tablename__ = "source_originals"
+
+    source_id: Mapped[str] = mapped_column(
+        ForeignKey("sources.id", ondelete="CASCADE"), primary_key=True
+    )
+    content: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)

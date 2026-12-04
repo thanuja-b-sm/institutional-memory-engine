@@ -291,6 +291,22 @@ def test_real_dataset_api_endpoints_authority_chain_and_rbac(
     assert all(i["evidenceClassification"] == "analyst_synthesis" for i in insights)
     assert any("100" in (i["newEvidence"].get("pageRef") or "") for i in insights)
 
+    workspace = client.get("/api/v1/workspace").json()
+    assert set(workspace) == {"organization", "organizations", "sources", "insights"}
+    assert all(not source["chunks"] and not source["rawExcerpt"] for source in workspace["sources"])
+    main_finding = next(finding for finding in workspace["insights"] if finding["id"] == "INS-001")
+    assert [item["evidenceClassification"] for item in main_finding["evidence"]] == [
+        "formal_recommendation", "documented_implementation", "investigation_finding",
+    ]
+    for item in main_finding["evidence"]:
+        source = client.get(f"/api/v1/sources/{item['sourceId']}").json()
+        passage = next(chunk for chunk in source["chunks"] if chunk["id"] == item["sourceChunkId"])
+        assert item["excerpt"] == passage["content"]
+        assert item["verbatim"] and passage["verbatim"]
+    assert main_finding["evidence"][-1]["pageNumber"] == 100
+    assert main_finding["evidence"][-1]["pdfPage"] == 101
+    assert client.get("/api/v1/workspace?organizationId=org-isolated-secondary").status_code == 403
+
     # Authorized owner updates insight status; attribution recorded server-side
     patch_res = client.patch(
         "/api/v1/insights/INS-001",
@@ -359,3 +375,19 @@ def test_dev_database_has_real_case_study_and_zero_nexora_rows() -> None:
             assert ins_bad_class == 0
     finally:
         engine.dispose()
+
+
+def test_find_passages_in_public_records_without_a_model(
+    case_study_client: tuple[TestClient, sessionmaker[Session], dict[str, str]],
+) -> None:
+    client, _, headers = case_study_client
+    response = client.post("/api/v1/memory/compare", headers=headers, json={
+        "question": "Did NASA’s new safety office get the authority it was meant to have?",
+        "sourceIds": ["SRC-002", "SRC-003", "SRC-004"],
+    })
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["outcome"] == "passages"
+    assert {passage["sourceId"] for passage in result["passages"]} == {"SRC-002", "SRC-003", "SRC-004"}
+    assert all(passage["verbatim"] for passage in result["passages"])
+    assert result["stages"] == []

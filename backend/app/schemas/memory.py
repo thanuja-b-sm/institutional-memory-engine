@@ -1,8 +1,8 @@
 """Canonical camelCase Pydantic schemas aligned with frontend TypeScript contracts."""
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import Field
+from pydantic import Field, StringConstraints
 
 from app.schemas.base import CamelModel
 
@@ -44,10 +44,13 @@ class EvidenceReferenceSchema(CamelModel):
     document_code: str
     document_title: str
     page_number: int | None = None
+    pdf_page: int | None = None
+    verbatim: bool = False
     section: str | None = None
     heading: str | None = None
     excerpt: str
     evidence_classification: EvidenceClassificationLiteral = "unknown"
+    publication_date: str | None = None
     captured_at: str
 
 
@@ -138,6 +141,8 @@ class SourceChunkSchema(CamelModel):
     id: int
     chunk_index: int
     page_number: int | None = None
+    pdf_page: int | None = None
+    verbatim: bool = False
     chapter_section: str | None = None
     heading: str | None = None
     content: str
@@ -165,6 +170,8 @@ class SourceSchema(CamelModel):
     retrieved_at: str | None = None
     page_count: int | None = None
     error_message: str | None = None
+    archived_at: str | None = None
+    has_original: bool = False
     extracted_entities: list[ExtractedEntityPreviewSchema] = Field(default_factory=list)
     proposed_relationships: list[ProposedRelationshipPreviewSchema] = Field(
         default_factory=list
@@ -217,6 +224,8 @@ class InsightEvidenceItemSchema(CamelModel):
     evidence_role: Literal["supports", "challenges", "contextual"]
     evidence_classification: EvidenceClassificationLiteral = "unknown"
     page_number: int | None = None
+    pdf_page: int | None = None
+    verbatim: bool = False
     chapter_section: str | None = None
     heading: str | None = None
     excerpt: str | None = None
@@ -231,6 +240,7 @@ class InsightSchema(CamelModel):
     category: str
     evidence_classification: EvidenceClassificationLiteral = "analyst_synthesis"
     severity: Literal["high", "medium", "low"]
+    archived_at: str | None = None
     status: Literal["open", "monitoring", "reviewed"]
     detected_at: str
     department: str
@@ -254,6 +264,22 @@ class InsightStatusUpdateRequest(CamelModel):
     reviewed_by: str | None = None
 
 
+Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
+DepartmentName = Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)]
+
+
+class SourceUpdateRequest(CamelModel):
+    title: Title | None = None
+    department: DepartmentName | None = None
+    archived: bool | None = None
+
+
+class FindingWriteRequest(CamelModel):
+    title: Title
+    summary: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)]
+    chunk_ids: list[Annotated[int, Field(gt=0)]] | None = Field(default=None, max_length=24)
+
+
 class OverviewStatsSchema(CamelModel):
     """Database-computed workspace overview metrics."""
 
@@ -265,16 +291,20 @@ class OverviewStatsSchema(CamelModel):
     open_insights: int
 
 
-class OverviewResponse(CamelModel):
-    """Full workspace overview payload matching frontend OverviewData plus stats."""
-
+class WorkspaceResponse(CamelModel):
+    """Findings and document summaries needed to open a case."""
     organization: OrganizationSchema
     organizations: list[OrganizationSchema]
+    sources: list[SourceSchema]
+    insights: list[InsightSchema]
+
+
+class OverviewResponse(WorkspaceResponse):
+    """Full workspace overview for existing API clients."""
+
     entities: list[EntitySchema]
     relationships: list[RelationshipSchema]
-    sources: list[SourceSchema]
     events: list[EventSchema]
-    insights: list[InsightSchema]
     conversations: list[Any] = Field(default_factory=list)
     notifications: list[Any] = Field(default_factory=list)
     stats: OverviewStatsSchema

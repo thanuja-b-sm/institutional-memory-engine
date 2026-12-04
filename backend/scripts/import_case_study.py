@@ -87,13 +87,13 @@ def verify_chunks_against_raw_sources(
         )
 
     html_texts: dict[str, str] = {}
-    pdf_pages: dict[int, str] = {}
+    pdf_pages: dict[str, dict[int, str]] = {}
     for src in sources_meta:
         sid = str(src["id"])
         fpath = RAW_SOURCES_DIR / str(src["filename"])
         if src["file_type"] == "PDF":
             reader = PdfReader(str(fpath))
-            pdf_pages = {
+            pdf_pages[sid] = {
                 idx + 1: re.sub(r"\s+", " ", page.extract_text() or "")
                 for idx, page in enumerate(reader.pages)
             }
@@ -103,9 +103,9 @@ def verify_chunks_against_raw_sources(
     for chunk in chunks:
         sid = str(chunk["source_id"])
         sub = str(chunk["verify_substring"])
-        if sid == "SRC-004":
+        if sid in pdf_pages:
             pno = int(chunk.get("pdf_page") or chunk["page_number"])  # type: ignore[arg-type]
-            haystack = pdf_pages.get(pno, "")
+            haystack = pdf_pages[sid].get(pno, "")
         else:
             haystack = html_texts.get(sid, "")
         if sub not in haystack:
@@ -113,6 +113,8 @@ def verify_chunks_against_raw_sources(
                 f"Evidence verification failed for {sid} chunk {chunk['chunk_index']}: "
                 f"substring {sub!r} not found in raw document."
             )
+        if chunk.get("verbatim") and re.sub(r"\s+", " ", str(chunk["content"])) not in haystack:
+            raise ValueError(f"Full excerpt does not match {sid} chunk {chunk['chunk_index']}.")
 
 
 def import_case_study(
@@ -244,6 +246,11 @@ def import_case_study(
                 SourceChunk.chunk_index == cidx,
             )
         )
+        metadata = {}
+        if ch_item.get("pdf_page") is not None:
+            metadata["pdfPage"] = ch_item["pdf_page"]
+        if ch_item.get("verbatim"):
+            metadata["verbatim"] = True
         if existing_chunk is None:
             existing_chunk = SourceChunk(
                 source_id=sid,
@@ -252,11 +259,7 @@ def import_case_study(
                 page_number=ch_item.get("page_number"),  # type: ignore[arg-type]
                 chapter_section=str(ch_item["chapter_section"]),
                 heading=str(ch_item["heading"]),
-                metadata_=(
-                    {"pdfPage": ch_item["pdf_page"]}
-                    if ch_item.get("pdf_page") is not None
-                    else {}
-                ),
+                metadata_=metadata,
             )
             db.add(existing_chunk)
             db.flush()
@@ -265,11 +268,7 @@ def import_case_study(
             existing_chunk.page_number = ch_item.get("page_number")  # type: ignore[arg-type]
             existing_chunk.chapter_section = str(ch_item["chapter_section"])
             existing_chunk.heading = str(ch_item["heading"])
-            existing_chunk.metadata_ = (
-                {"pdfPage": ch_item["pdf_page"]}
-                if ch_item.get("pdf_page") is not None
-                else {}
-            )
+            existing_chunk.metadata_ = metadata
             db.flush()
         chunk_by_key[(sid, cidx)] = existing_chunk
 

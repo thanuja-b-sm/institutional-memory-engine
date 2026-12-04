@@ -134,10 +134,9 @@ Copy-Item .env.example .env
 | `DATABASE_URL` | Backend | Runtime PostgreSQL URL (`postgresql+psycopg://ime_user:URL_ENCODED_PASSWORD@127.0.0.1:5432/institutional_memory`). |
 | `TEST_DATABASE_URL` | Backend | Dedicated test PostgreSQL URL (`postgresql+psycopg://ime_user:URL_ENCODED_PASSWORD@127.0.0.1:5432/institutional_memory_test`). |
 | `LOGIN_RATE_LIMIT_PEPPER` | Backend | Stable, high-entropy HMAC secret key used to hash normalized email login rate-limit buckets. **Required in production; never expose to frontend.** |
-| `UPLOAD_DIR` | Backend | Directory for uploads (`data/uploads`); relative paths resolve cleanly against repository root. |
 | `MAX_UPLOAD_SIZE_MB` | Backend | Maximum upload size in MB (`25`, valid range `1..500`). |
-| `GEMINI_API_KEY` | Backend | Placeholder (`CHANGE_ME`) reserved for deferred Phase 5 Gemini endpoints; not exposed to browser. |
-| `GEMINI_MODEL` | Backend | Default Gemini model identifier (`gemini-3.8-flash`) for deferred Phase 5 AI orchestration. |
+| `GEMINI_API_KEY` | Backend | Placeholder (`CHANGE_ME`) optional for live comparison; not exposed to browser. |
+| `GEMINI_MODEL` | Backend | Default Gemini model identifier (`gemini-3.8-flash`) for live comparison. |
 | `VITE_API_BASE_URL` | Frontend | Relative API prefix used by React (`HttpMemoryApi`) and proxied by Vite (`/api/v1`). |
 
 ### URL-Encode Your Database Password
@@ -195,7 +194,9 @@ Expected final line: `No new upgrade operations detected.`
 
 ---
 
-## Section H — Import the Space Shuttle Case Study Dataset
+## Section H — Import the Space Shuttle Case Study Dataset (Optional Sample Data)
+
+For an empty workspace with your own documents, follow the [user guide](USER_GUIDE.md#start-with-your-own-workspace) and skip the sample import.
 
 The repository ships curated source metadata (`data/source_registry/space_shuttle_sources.json`) and structured case-study records (`data/source_registry/space_shuttle_case_study.json`), plus ingestion scripts under `backend/scripts/`.
 
@@ -213,7 +214,7 @@ backend\.venv\Scripts\python.exe backend\scripts\fetch_sources.py
 backend\.venv\Scripts\python.exe backend\scripts\extract_sources.py
 ```
 
-3. **Import curated case-study records into PostgreSQL** (verifies every chunk substring verbatim against `data/raw_sources/`, then idempotently upserts `org-space-shuttle-case-study`, `5` sources, `14` source chunks, `23` entities, `27` relationships, `27` relationship evidence rows, `7` events, `27` event-entity links, `4` insights, and `10` insight evidence links):
+3. **Import curated case-study records into PostgreSQL** (verifies a short string for each curated chunk against `data/raw_sources/`, then idempotently upserts `org-space-shuttle-case-study`, `5` sources, `14` source chunks, `23` entities, `27` relationships, `27` relationship evidence rows, `7` events, `27` event-entity links, `4` insights, and `10` insight evidence links):
 
 ```powershell
 backend\.venv\Scripts\python.exe backend\scripts\import_case_study.py
@@ -267,12 +268,13 @@ Open **`http://127.0.0.1:5173`** in your browser:
 - Vite proxies all `/api` requests from `http://127.0.0.1:5173` to `http://127.0.0.1:8000` (so cookies and `Origin` match cleanly on localhost).
 - You will see the **Sign In** screen first (`GET /api/v1/auth/me` returns `401` before login).
 - Sign in with the email and password you created in Section I. FastAPI sets the `HttpOnly` `ime_session` cookie and returns the in-memory `csrfToken` for `PATCH` / `POST` / `DELETE` actions.
+- Open **Documents** and upload a text-based PDF, UTF-8 TXT, or UTF-8 CSV to check your setup. The original and passages are saved in PostgreSQL.
 
 ---
 
 ## Section K — Running Tests & Checks
 
-All automated backend tests run strictly against **`institutional_memory_test`** (`TEST_DATABASE_URL`) and leave `institutional_memory` untouched:
+Database test setup and cleanup use **`institutional_memory_test`** (`TEST_DATABASE_URL`). One case-study check also reads the seeded database configured in `DATABASE_URL`.
 
 ```powershell
 # 1. Backend integration & unit tests (from repository root)
@@ -310,7 +312,7 @@ Set-Location ..
 ### How Evidence & Provenance Connect
 
 1. **`Source` (`sources`):** Represents a primary public document with `source_url`, `publisher`, `publication_date`, `citation_text`, `checksum_sha256`, and `retrieved_at`.
-2. **`SourceChunk` (`source_chunks`):** Stores verified verbatim text passages anchored to `page_number`, `chapter_section`, and `heading`.
+2. **`SourceChunk` (`source_chunks`):** Stores text extracted from uploads or curated passages from the sample case. Page and section fields describe the source location. The case import checks selected strings, which does not establish that a full curated passage is verbatim.
 3. **Evidence Links (`relationship_evidence`, `insight_evidence`):** Reference `source_id` + `source_chunk_id` directly by foreign key without duplicating text, tagged with `evidence_classification` (`documented_fact`, `investigation_finding`, `formal_recommendation`, `documented_implementation`, `analyst_synthesis`, `unknown`).
 4. **Insights (`memory_insights`):** Always stored with `evidence_classification = 'analyst_synthesis'` to distinguish analyst-curated syntheses from primary historical facts, with confidence kept `NULL` unless formally established.
 

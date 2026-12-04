@@ -12,7 +12,13 @@
   --color-accent: #648DFF;
   --color-accent-secondary: #9A83F5;
   --color-text-main: #E7ECF4;
-  --color-text-muted: #8995A8;
+  --color-text-muted: #AAB7CA;
+  --color-copy: #BCC8D8;
+  --color-link: #ABC2FF;
+  --color-action: #BBCDFF;
+  --color-action-hover: #D3DFFF;
+  --color-action-ink: #111D35;
+  --color-feedback: #F9A4AA;
 }
 
 @layer base {
@@ -38,7 +44,8 @@
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible,
-  a:focus-visible {
+  a:focus-visible,
+  summary:focus-visible {
     outline: 2px solid #648DFF;
     outline-offset: 2px;
   }
@@ -70,5 +77,76 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+@layer components {
+  .page,
+  .workspace-frame {
+    @apply mx-auto w-full max-w-[96rem] px-5 sm:px-8 2xl:px-10;
+  }
+
+  .page {
+    @apply pb-14 pt-8 sm:pt-11;
+  }
+
+  .page-title {
+    @apply max-w-[32ch] text-[clamp(1.85rem,4.5vw,2.75rem)] font-semibold leading-[1.14] tracking-[-0.03em];
+  }
+
+  .page-intro {
+    @apply mt-4 max-w-[64ch] text-base leading-relaxed text-copy;
+  }
+
+  .section-title {
+    @apply text-lg font-semibold leading-snug;
+  }
+
+  .section-space {
+    @apply mt-8 sm:mt-10;
+  }
+
+  .action {
+    @apply inline-flex min-h-10 w-fit items-center justify-center gap-2 rounded-lg border border-border-subtle px-3.5 py-2 text-sm font-semibold leading-snug text-text-main hover:bg-elevated disabled:cursor-not-allowed disabled:opacity-55;
+  }
+
+  .action-primary {
+    @apply border-transparent bg-action text-action-ink hover:bg-action-hover;
+  }
+
+  .quiet-link {
+    @apply inline-flex w-fit items-center gap-1.5 rounded-sm text-sm font-medium text-link hover:underline underline-offset-4;
+  }
+
+  .field {
+    @apply rounded-lg border border-border-subtle bg-surface px-3 py-2 text-sm leading-relaxed text-text-main placeholder:text-text-muted disabled:opacity-60;
+  }
+
+  .record-list {
+    @apply divide-y divide-border-subtle border-y border-border-subtle;
+  }
+
+  .record-button {
+    @apply flex min-h-11 w-full min-w-0 items-center gap-3 rounded-md px-3 py-3 text-left text-sm leading-snug hover:bg-surface aria-[current=true]:bg-elevated aria-[current=true]:font-semibold;
+  }
+
+  .workspace-columns {
+    @apply grid items-start gap-6 lg:grid-cols-[minmax(15rem,0.9fr)_minmax(0,1.75fr)] lg:gap-9;
+  }
+
+  .workspace-columns > * {
+    min-width: 0;
+  }
+
+  .workspace-landing {
+    @apply items-stretch lg:grid-cols-2;
+  }
+
+  .workspace-detail {
+    @apply lg:grid-cols-[minmax(0,1.75fr)_minmax(15rem,0.9fr)];
+  }
+
+  .workspace-panel {
+    @apply min-w-0 rounded-xl border border-border-subtle bg-surface p-5 sm:p-6;
   }
 }
