@@ -1,12 +1,6 @@
 import { ChevronRight } from 'lucide-react';
 import type { EvidenceReference } from '../../types/memory';
 
-export const stageLabels = {
-  recommended: 'What was recommended',
-  implemented: 'What changed',
-  later_finding: 'What the later review found',
-} as const;
-
 export function EvidenceList({ items, label, onOpen, preview = false }: {
   items: { reference: EvidenceReference; label?: string }[];
   label: string;

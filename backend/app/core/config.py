@@ -32,9 +32,6 @@ class Settings(BaseSettings):
     database_url: SecretStr | None = None
     test_database_url: SecretStr | None = None
 
-    gemini_api_key: SecretStr | None = None
-    gemini_model: str = "gemini-3.8-flash"
-
     login_rate_limit_pepper: SecretStr | None = None
     session_cookie_name: str = "ime_session"
     session_idle_hours: int = Field(default=12, ge=1)
@@ -44,7 +41,7 @@ class Settings(BaseSettings):
 
     max_upload_size_mb: int = Field(default=25, ge=1, le=500)
 
-    @field_validator("gemini_model", "app_public_origin")
+    @field_validator("app_public_origin")
     @classmethod
     def _validate_non_empty(cls, value: str) -> str:
         cleaned = value.strip()

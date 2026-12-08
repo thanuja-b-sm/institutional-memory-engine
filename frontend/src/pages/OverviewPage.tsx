@@ -2,7 +2,7 @@ import { RouteLink } from '../components/common/RouteLink';
 import { useState } from 'react';
 import { FindingEditor } from '../components/common/FindingEditor';
 import { ArrowRight } from 'lucide-react';
-import { EvidenceList, stageLabels } from '../components/common/EvidenceList';
+import { EvidenceList } from '../components/common/EvidenceList';
 import { PageHeading } from '../components/common/PageHeading';
 import type { EvidenceReference, FindingWrite, InsightEvidenceItem, MemoryInsight, Organization, Source } from '../types/memory';
 import { workspaceHref } from '../utils/workspaceRoute';
@@ -22,9 +22,9 @@ interface OverviewPageProps {
 
 function evidenceLabel(item: InsightEvidenceItem) {
   switch (item.evidenceClassification) {
-    case 'formal_recommendation': return stageLabels.recommended;
-    case 'documented_implementation': return stageLabels.implemented;
-    case 'investigation_finding': return stageLabels.later_finding;
+    case 'formal_recommendation': return 'Recommendation';
+    case 'documented_implementation': return 'Implementation';
+    case 'investigation_finding': return 'Investigation finding';
     default: return 'Supporting document';
   }
 }
@@ -116,7 +116,7 @@ export function OverviewPage({
                 : canReview ? 'Start by uploading a policy, procedure, report, or other team document.' : 'There are no documents in this workspace yet.'}
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-3">
-              {canSearch && <RouteLink className="action action-primary" href={workspaceHref({ page: 'compare', workspace })}>Search documents</RouteLink>}
+              {canSearch && <RouteLink className="action action-primary" href={workspaceHref({ page: 'search', workspace })}>Search documents</RouteLink>}
               <RouteLink className={`action ${canSearch ? '' : 'action-primary'}`} href={workspaceHref({ page: 'documents', workspace })}>
                 {hasDocuments || !canReview ? 'Open documents' : 'Add a document'}
               </RouteLink>
@@ -177,7 +177,7 @@ export function OverviewPage({
           )}
           <div className="mt-5 flex flex-wrap items-center gap-3">
             {evidence.length > 0 && (
-              <RouteLink className="action action-primary" href={workspaceHref({ page: 'compare', workspace, finding: finding.id })}>
+              <RouteLink className="action action-primary" href={workspaceHref({ page: 'search', workspace, finding: finding.id })}>
                 Search these documents
               </RouteLink>
             )}

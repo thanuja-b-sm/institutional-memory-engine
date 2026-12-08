@@ -1,33 +1,30 @@
 import { useSyncExternalStore } from 'react';
 
-export type WorkspacePage = 'overview' | 'compare' | 'timeline' | 'documents' | 'connections' | 'account';
+export type WorkspacePage = 'overview' | 'search' | 'documents' | 'account';
 
 export interface WorkspaceRoute {
   page: WorkspacePage;
   workspace?: string;
   finding?: string;
-  record?: string;
   document?: string;
 }
 
 const segments: Record<WorkspacePage, string> = {
   overview: '',
-  compare: 'search',
-  timeline: 'timeline',
+  search: 'search',
   documents: 'documents',
-  connections: 'graph',
   account: 'account',
 };
 const pages = Object.keys(segments) as WorkspacePage[];
 
 function readLegacyRoute(hash: string): WorkspaceRoute {
   const params = new URLSearchParams(hash.slice(1));
-  const page = pages.find((item) => item === params.get('view')) ?? 'overview';
+  const view = params.get('view');
+  const page = view === 'compare' ? 'search' : pages.find((item) => item === view) ?? 'overview';
   return {
     page,
     workspace: params.get('workspace') || undefined,
     finding: params.get('finding') || undefined,
-    record: params.get('record') || undefined,
     document: params.get('document') || undefined,
   };
 }
@@ -53,8 +50,7 @@ export function readWorkspaceRoute(href: string): WorkspaceRoute {
   if (section === 'findings') return { page: 'overview', workspace, finding: detail };
   const page = pages.find((item) => segments[item] === section) ?? 'overview';
   if (page === 'documents') return { page, workspace, document: detail };
-  if (page === 'connections') return { page, workspace, record: detail };
-  if (page === 'compare') {
+  if (page === 'search') {
     return {
       page, workspace,
       finding: url.searchParams.get('finding') || undefined,
@@ -64,14 +60,13 @@ export function readWorkspaceRoute(href: string): WorkspaceRoute {
   return { page, workspace };
 }
 
-export function workspaceHref({ page, workspace, finding, record, document }: WorkspaceRoute): string {
+export function workspaceHref({ page, workspace, finding, document }: WorkspaceRoute): string {
   if (!workspace) return '/';
   const root = `/workspaces/${encodeURIComponent(workspace)}`;
   if (page === 'overview') return finding ? `${root}/findings/${encodeURIComponent(finding)}` : root;
   const path = `${root}/${segments[page]}`;
   if (page === 'documents' && document) return `${path}/${encodeURIComponent(document)}`;
-  if (page === 'connections' && record) return `${path}/${encodeURIComponent(record)}`;
-  if (page === 'compare') {
+  if (page === 'search') {
     const query = new URLSearchParams();
     if (document) query.set('document', document);
     else if (finding) query.set('finding', finding);

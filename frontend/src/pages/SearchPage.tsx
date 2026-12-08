@@ -1,25 +1,25 @@
 import { RouteLink } from '../components/common/RouteLink';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { FindingEditor } from '../components/common/FindingEditor';
-import { EvidenceList, stageLabels } from '../components/common/EvidenceList';
+import { EvidenceList } from '../components/common/EvidenceList';
 import { PageHeading } from '../components/common/PageHeading';
 import type { MemoryApi } from '../services/api/MemoryApi';
-import type { ComparisonRequest, ComparisonResult, EvidenceReference, FindingWrite, MemoryInsight, Source } from '../types/memory';
+import type { EvidenceSearchResult, EvidenceReference, FindingWrite, MemoryInsight, Source } from '../types/memory';
 import { workspaceHref } from '../utils/workspaceRoute';
 
 const SOURCE_LIMIT = 8;
 
-interface ComparePageProps {
+interface SearchPageProps {
   workspace: string;
   finding?: MemoryInsight;
   documentId?: string;
   sources: Source[];
-  api: Pick<MemoryApi, 'compareRecords'>;
+  api: Pick<MemoryApi, 'searchEvidence'>;
   onOpenEvidence: (reference: EvidenceReference) => void;
   onSaveFinding?: (input: FindingWrite) => Promise<void>;
 }
 
-export function ComparePage({ workspace, finding, documentId, sources, api, onOpenEvidence, onSaveFinding }: ComparePageProps) {
+export function SearchPage({ workspace, finding, documentId, sources, api, onOpenEvidence, onSaveFinding }: SearchPageProps) {
   const available = sources.filter(({ status, archivedAt }) => status === 'completed' && !archivedAt);
   const [question, setQuestion] = useState(finding?.title ?? '');
   const [sourceIds, setSourceIds] = useState(() => {
@@ -28,8 +28,8 @@ export function ComparePage({ workspace, finding, documentId, sources, api, onOp
     return available.filter(({ id }) => cited.has(id) || (!finding && available.length === 1))
       .map(({ id }) => id).slice(0, SOURCE_LIMIT);
   });
-  const [result, setResult] = useState<ComparisonResult>();
-  const [pending, setPending] = useState<ComparisonRequest['mode']>();
+  const [result, setResult] = useState<EvidenceSearchResult>();
+  const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [writing, setWriting] = useState(false);
   const request = useRef<AbortController>(null);
@@ -45,32 +45,28 @@ export function ComparePage({ workspace, finding, documentId, sources, api, onOp
     setError('');
   }
 
-  async function run(mode: ComparisonRequest['mode']) {
+  async function run() {
     if (request.current || !sourceIds.length || question.trim().length < 3) return;
     const controller = new AbortController();
     request.current = controller;
-    setPending(mode);
+    setPending(true);
     setError('');
     try {
-      const response = await api.compareRecords({
-        organizationId: workspace, question: question.trim(), sourceIds, mode,
+      const response = await api.searchEvidence({
+        organizationId: workspace, question: question.trim(), sourceIds,
       }, controller.signal);
       if (!controller.signal.aborted) setResult(response);
-    } catch (failure) {
-      if (!controller.signal.aborted) {
-        const detail = failure instanceof Error ? failure.message : '';
-        const plainMessage = detail.match(/^HTTP (502|503|504): (.+)$/)?.[2];
-        setError(plainMessage ?? (mode === 'find' ? 'Couldn’t find passages. Try again.' : 'Couldn’t compare the records. Try again.'));
-      }
+    } catch {
+      if (!controller.signal.aborted) setError("Couldn’t find passages. Try again.");
     } finally {
-      if (!controller.signal.aborted) setPending(undefined);
+      if (!controller.signal.aborted) setPending(false);
       request.current = null;
     }
   }
 
   function find(event: FormEvent) {
     event.preventDefault();
-    void run('find');
+    void run();
   }
 
   return (
@@ -92,14 +88,14 @@ export function ComparePage({ workspace, finding, documentId, sources, api, onOp
                   className="field min-h-24 w-full resize-y font-normal"
                   value={question}
                   onChange={(event) => { setQuestion(event.target.value); resetResults(); }}
-                  disabled={Boolean(pending)}
+                  disabled={pending}
                   required
                   minLength={3}
                   maxLength={500}
                   placeholder="For example, evening handover procedure"
                 />
               </label>
-              <fieldset className="min-w-0" disabled={Boolean(pending)}>
+              <fieldset className="min-w-0" disabled={pending}>
                 <legend className="mb-2 text-sm font-semibold">Documents to search</legend>
                 <ul className="grid gap-2 sm:grid-cols-2 2xl:grid-cols-3">
                   {available.map((source) => {
@@ -127,71 +123,31 @@ export function ComparePage({ workspace, finding, documentId, sources, api, onOp
                   <p className="mt-2 text-sm text-text-muted">Choose up to {SOURCE_LIMIT} documents.</p>
                 )}
               </fieldset>
-              <button type="submit" className="action action-primary" disabled={Boolean(pending) || !sourceIds.length || question.trim().length < 3}>
+              <button type="submit" className="action action-primary" disabled={pending || !sourceIds.length || question.trim().length < 3}>
                 Find passages
               </button>
             </form>
 
             {pending && <p className="mt-4 text-sm text-copy" role="status">
-              {pending === 'find' ? 'Searching the selected documents…' : 'Comparing the passages…'}
+              Searching the selected documents…
             </p>}
             {error && <p className="mt-4 text-sm text-feedback" role="alert">{error}</p>}
           </div>
 
           {result && (
-            <section className="min-w-0 border-t border-border-subtle pt-6" aria-labelledby="comparison-result">
-              <h2 id="comparison-result" ref={resultHeading} tabIndex={-1} className="section-title">
-                {result.outcome === 'passages' ? 'Matching passages' : 'Comparison'}
+            <section className="min-w-0 border-t border-border-subtle pt-6" aria-labelledby="search-result">
+              <h2 id="search-result" ref={resultHeading} tabIndex={-1} className="section-title">
+                Matching passages
               </h2>
-              {result.outcome === 'insufficient_evidence' && (
-                <p className="mt-3 text-sm text-copy">The selected passages don’t support a complete comparison.</p>
-              )}
-              {result.stages.length > 0 && (
-                <>
-                  <p className="mt-2 text-sm text-text-muted">Gemini draft. Check each claim against its sources.</p>
-                  <ol className="record-list mt-4">
-                    {result.stages.map(({ stage, claim, citations }) => (
-                      <li key={stage} className="py-4">
-                        <h3 className="text-sm font-semibold">{stageLabels[stage]}</h3>
-                        <p className="mt-2 max-w-[66ch] text-sm leading-relaxed text-copy">{claim ?? 'No supporting passage found.'}</p>
-                        {citations.length > 0 && (
-                          <div className="mt-3">
-                            <EvidenceList
-                              items={citations.map((reference) => ({ reference }))}
-                              label={stageLabels[stage]}
-                              onOpen={onOpenEvidence}
-                            />
-                          </div>
-                        )}
-                      </li>
-                    ))}
-                  </ol>
-                </>
-              )}
-              {result.outcome === 'passages' && (result.passages.length ? (
-                <>
-                  <div className="mt-4">
-                    <EvidenceList items={result.passages.map((reference) => ({ reference }))} label="Matching passages" onOpen={onOpenEvidence} preview />
-                  </div>
-                  {result.canCompare ? (
-                    <div className="mt-4 space-y-2">
-                      <p className="text-sm text-copy" id="comparison-disclosure">
-                        Compare a recommendation, what changed, and a later review. This sends your question and the matching passages to Google.
-                      </p>
-                      <button className="action" type="button" disabled={Boolean(pending)} onClick={() => void run('compare')}
-                        aria-describedby="comparison-disclosure">
-                        Compare with Gemini
-                      </button>
-                    </div>
-                  ) : (
-                    <p className="mt-4 text-sm text-text-muted">Gemini comparison is unavailable here. Open a passage to read it.</p>
-                  )}
-                </>
+              {result.passages.length > 0 ? (
+                <div className="mt-4">
+                  <EvidenceList items={result.passages.map((reference) => ({ reference }))} label="Matching passages" onOpen={onOpenEvidence} preview />
+                </div>
               ) : (
                 <p className="mt-3 text-sm text-copy">No matching passages. Try a specific term from the documents or choose different documents.</p>
-              ))}
+              )}
               {onSaveFinding && result.passages.length > 0 && (
-                <button type="button" className="action mt-4" onClick={() => setWriting(true)} disabled={Boolean(pending)}>
+                <button type="button" className="action mt-4" onClick={() => setWriting(true)} disabled={pending}>
                   Save as finding
                 </button>
               )}
@@ -201,7 +157,6 @@ export function ComparePage({ workspace, finding, documentId, sources, api, onOp
       )}
       {writing && result && onSaveFinding && (
         <FindingEditor title={question.slice(0, 255)}
-          summary={result.stages.flatMap(({ claim }) => claim ? [claim] : []).join('\n\n')}
           passages={result.passages.flatMap((reference) => reference.sourceChunkId != null ? [{
             id: reference.sourceChunkId,
             label: reference.documentTitle + (reference.pageNumber ? ` · Page ${reference.pageNumber}` : ''),

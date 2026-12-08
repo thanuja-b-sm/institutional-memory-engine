@@ -40,11 +40,8 @@ logs/
 *.dump
 *.bak
 
-# Uploaded organizational documents (preserve directory via .gitkeep)
-data/uploads/*
-!data/uploads/.gitkeep
-
-# Retrieved raw public source documents (downloaded locally via fetch_sources.py)
+# Local document files and caches from earlier checkouts
+data/uploads/
 data/raw_sources/
 
 # IDE and OS files

@@ -10,9 +10,7 @@ import { WorkspaceDialog } from '../common/WorkspaceDialog';
 const pages: { page: WorkspacePage; label: string }[] = [
   { page: 'overview', label: 'Overview' },
   { page: 'documents', label: 'Documents' },
-  { page: 'compare', label: 'Search' },
-  { page: 'connections', label: 'Graph' },
-  { page: 'timeline', label: 'Timeline' },
+  { page: 'search', label: 'Search' },
 ];
 
 interface WorkspaceHeaderProps {

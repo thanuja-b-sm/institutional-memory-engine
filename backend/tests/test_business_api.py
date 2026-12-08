@@ -18,18 +18,8 @@ from app.core.config import REPO_ROOT, Settings, get_settings
 from app.core.database import get_db
 from app.core.security import hash_password
 from app.main import create_application
-from app.models import (
-    Entity,
-    Event,
-    EventEntity,
-    MemoryInsight,
-    Organization,
-    OrganizationMembership,
-    Relationship,
-    Source,
-    User,
-)
-from app.models.base import utc_now
+from app.models import Organization, OrganizationMembership, User
+from app.services.source_ingestion import save_source_upload
 from tests.fixtures import seed_test_workspace
 
 TEST_ORIGIN = "http://127.0.0.1:5173"
@@ -144,7 +134,7 @@ def seeded_client(
     engine.dispose()
 
 
-def test_organization_and_overview_endpoints(
+def test_organization_and_workspace_endpoints(
     seeded_client: tuple[TestClient, sessionmaker[Session], dict[str, str]],
 ) -> None:
     client, _, _ = seeded_client
@@ -160,74 +150,31 @@ def test_organization_and_overview_endpoints(
     missing_org = client.get("/api/v1/organization?organizationId=org-unknown")
     assert missing_org.status_code == 403
 
-    ov_res = client.get("/api/v1/overview")
-    assert ov_res.status_code == 200
-    ov = ov_res.json()
-    assert ov["organization"]["id"] == "org-alpha-test"
-    assert ov["stats"] == {
-        "totalEntities": 4,
-        "totalRelationships": 3,
-        "evidenceSupportedRelationships": 1,
-        "totalSources": 2,
-        "totalEvents": 2,
-        "openInsights": 1,
-    }
-    assert len(ov["entities"]) == 4
-    assert len(ov["relationships"]) == 3
-    assert len(ov["sources"]) == 2
-    assert len(ov["events"]) == 2
-    assert len(ov["insights"]) == 2
+    response = client.get("/api/v1/workspace")
+    assert response.status_code == 200
+    workspace = response.json()
+    assert workspace["organization"]["id"] == "org-alpha-test"
+    assert set(workspace) == {"organization", "organizations", "sources", "insights"}
+    assert len(workspace["sources"]) == 2
+    assert all(not source["chunks"] for source in workspace["sources"])
+    assert len(workspace["insights"]) == 2
 
 
-def test_graph_entity_detail_neighborhood_and_evidence_serialization(
-    seeded_client: tuple[TestClient, sessionmaker[Session], dict[str, str]],
-) -> None:
-    client, _, _ = seeded_client
-
-    graph_res = client.get("/api/v1/graph")
-    assert graph_res.status_code == 200
-    graph = graph_res.json()
-    assert len(graph["entities"]) == 4
-    assert len(graph["relationships"]) == 3
-
-    ent_1 = next(e for e in graph["entities"] if e["id"] == "ENT-1")
-    assert ent_1["layoutHint"] == {"x": 200.0, "y": 150.0}
-    assert len(ent_1["evidenceRefs"]) >= 1
-    assert "evidenceRefs" not in ent_1["metadata"]
-
-    rels_by_id = {r["id"]: r for r in graph["relationships"]}
-    rel_1 = rels_by_id["REL-1"]
-    assert rel_1["sourceId"] == "ENT-1"
-    assert rel_1["targetId"] == "ENT-2"
-    assert rel_1["reviewStatus"] == "verified"
-    assert rel_1["evidenceStatus"] == "supported"
-    assert rel_1["confidence"] is None
-    assert rel_1["evidenceRef"] is not None
-    assert rel_1["evidenceRef"]["evidenceClassification"] == "documented_fact"
-    assert rel_1["evidenceRef"]["pageNumber"] == 14
-
-    assert rels_by_id["REL-2"]["evidenceStatus"] == "missing"
-    assert rels_by_id["REL-2"]["evidenceRef"] is None
-    assert rels_by_id["REL-3"]["evidenceStatus"] == "unavailable"
-    assert rels_by_id["REL-3"]["evidenceRef"] is None
-
-    detail_res = client.get("/api/v1/graph/ENT-1")
-    assert detail_res.status_code == 200
-    detail = detail_res.json()
-    assert detail["entity"]["id"] == "ENT-1"
-    assert any(
-        c["entity"]["id"] == "ENT-2" and c["direction"] == "outgoing"
-        for c in detail["connectedEntities"]
-    )
-    assert any(d["id"] == "ENT-4" for d in detail["supportingDocuments"])
-
-    assert client.get("/api/v1/graph/NON-EXISTENT").status_code == 404
-    assert client.get("/api/v1/graph/NON-EXISTENT/neighborhood").status_code == 404
-
-    nb_res = client.get("/api/v1/graph/ENT-1/neighborhood")
-    assert nb_res.status_code == 200
-    nb_ids = {e["id"] for e in nb_res.json()["entities"]}
-    assert {"ENT-1", "ENT-2", "ENT-4"}.issubset(nb_ids)
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("GET", "/api/v1/overview"),
+        ("GET", "/api/v1/graph"),
+        ("GET", "/api/v1/graph/ENT-1"),
+        ("GET", "/api/v1/graph/ENT-1/neighborhood"),
+        ("GET", "/api/v1/timeline"),
+        ("POST", "/api/v1/memory/compare"),
+        ("POST", "/api/v1/memory/ask"),
+    ],
+)
+def test_retired_routes_are_unregistered(method, path):
+    with TestClient(create_application(Settings(_env_file=None))) as client:
+        assert client.request(method, path).status_code == 404
 
 
 def test_sources_listing_and_filters(
@@ -251,26 +198,6 @@ def test_sources_listing_and_filters(
     assert completed[0]["id"] == "SRC-T1"
     assert len(completed[0]["chunks"]) == 2
     assert completed[0]["chunks"][0]["pageNumber"] == 14
-
-
-def test_timeline_ordering_and_filtering(
-    seeded_client: tuple[TestClient, sessionmaker[Session], dict[str, str]],
-) -> None:
-    client, _, _ = seeded_client
-
-    res = client.get("/api/v1/timeline")
-    assert res.status_code == 200
-    events = res.json()
-    assert len(events) == 2
-    assert events[0]["id"] == "EVT-2"
-    assert events[-1]["id"] == "EVT-1"
-
-    filtered = client.get("/api/v1/timeline?department=Audit&eventType=assumption&search=Dual")
-    assert filtered.status_code == 200
-    f_events = filtered.json()
-    assert len(f_events) == 1
-    assert f_events[0]["primaryEntityId"] == "ENT-3"
-    assert "ENT-2" in f_events[0]["relatedEntityIds"]
 
 
 def test_insights_listing_and_persistent_status_update(
@@ -318,126 +245,52 @@ def test_insights_listing_and_persistent_status_update(
     )
 
 
-def test_organization_isolation_and_deferred_endpoints(
-    seeded_client: tuple[TestClient, sessionmaker[Session], dict[str, str]],
-) -> None:
-    client, session_factory, mutation_headers = seeded_client
-    now = utc_now()
-    with session_factory() as session:
-        with session.begin():
-            session.add(
-                Organization(
-                    id="org-other",
-                    name="Other Org",
-                    slug="other-org",
-                    description="Isolated tenant",
-                    metadata_={"region": "Berlin, DE"},
-                )
-            )
-            session.flush()
-            session.add(
-                Entity(
-                    id="OTH-1",
-                    organization_id="org-other",
-                    type="decision",
-                    name="Other Decision",
-                    code="OTH-1",
-                    department="Engineering",
-                    metadata_={},
-                )
-            )
-            session.add(
-                Source(
-                    id="OTH-SRC-1",
-                    organization_id="org-other",
-                    name="Other Doc",
-                    file_type="TXT",
-                    department="Engineering",
-                    status="completed",
-                    metadata_={},
-                    uploaded_at=now,
-                )
-            )
-            session.add(
-                Event(
-                    id="OTH-EVT-1",
-                    organization_id="org-other",
-                    type="event",
-                    title="Other Event",
-                    description="Isolated event",
-                    occurred_at=now,
-                    recorded_at=now,
-                    department="Engineering",
-                    metadata_={},
-                )
-            )
-            session.add(
-                MemoryInsight(
-                    id="OTH-INS-1",
-                    organization_id="org-other",
-                    type="Audit Check",
-                    evidence_classification="analyst_synthesis",
-                    status="open",
-                    severity="low",
-                    title="Other Insight",
-                    description="Isolated insight",
-                    metadata_={},
-                )
-            )
-            session.flush()
-            session.add(EventEntity(event_id="OTH-EVT-1", entity_id="OTH-1", role="primary"))
-            session.add(
-                Relationship(
-                    id="OTH-REL-1",
-                    organization_id="org-other",
-                    source_entity_id="OTH-1",
-                    target_entity_id="OTH-1",
-                    type="IMPACTS",
-                    review_status="proposed",
-                    evidence_status="missing",
-                    metadata_={},
-                )
-            )
+def test_search_and_evidence_access_are_workspace_scoped(seeded_client):
+    client, session_factory, headers = seeded_client
+    with session_factory.begin() as session:
+        session.add(Organization(id="org-other", name="Other workspace", slug="other"))
+        session.flush()
+        source_id = save_source_upload(
+            session,
+            organization_id="org-other",
+            uploaded_by="usr-owner-alpha",
+            filename="inspection.txt",
+            department=None,
+            content=b"Inspect the loading gate before dispatch.",
+        )
 
-    alpha_graph = client.get("/api/v1/graph?organizationId=org-alpha-test").json()
-    assert all(e["id"] != "OTH-1" for e in alpha_graph["entities"])
-    assert client.get("/api/v1/graph/OTH-1?organizationId=org-alpha-test").status_code == 404
-    assert (
-        client.patch(
-            "/api/v1/insights/OTH-INS-1?organizationId=org-alpha-test",
-            json={"status": "reviewed"},
-            headers=mutation_headers,
-        ).status_code
-        == 404
-    )
-    assert client.get("/api/v1/graph?organizationId=org-other").status_code == 403
+    search_url = "/api/v1/memory/search"
+    payload = {"question": "loading gate", "sourceIds": [source_id]}
+    assert client.post(search_url, headers=headers, json={
+        **payload, "organizationId": "org-alpha-test",
+    }).status_code == 404
+    assert client.post(search_url, headers=headers, json={
+        **payload, "organizationId": "org-other",
+    }).status_code == 403
+    source_url = f"/api/v1/sources/{source_id}"
+    assert client.get(source_url + "/original?organizationId=org-alpha-test").status_code == 404
+    assert client.get(source_url + "?organizationId=org-other").status_code == 403
 
-    with session_factory() as session:
-        with session.begin():
-            session.add(
-                OrganizationMembership(
-                    id="mem-owner-other",
-                    user_id="usr-owner-alpha",
-                    organization_id="org-other",
-                    role="viewer",
-                )
-            )
+    with session_factory.begin() as session:
+        session.add(OrganizationMembership(
+            id="mem-owner-other",
+            user_id="usr-owner-alpha",
+            organization_id="org-other",
+            role="viewer",
+        ))
 
-    other_graph = client.get("/api/v1/graph?organizationId=org-other").json()
-    assert [e["id"] for e in other_graph["entities"]] == ["OTH-1"]
-
-    assert (
-        client.post(
-            "/api/v1/memory/ask?organizationId=org-alpha-test",
-            json={"question": "Summarize oversight history."},
-            headers=mutation_headers,
-        ).status_code
-        == 501
-    )
+    response = client.post(search_url, headers=headers, json={
+        **payload, "organizationId": "org-other",
+    })
+    assert response.status_code == 200
+    [passage] = response.json()["passages"]
+    assert passage["sourceId"] == source_id
+    assert client.get(source_url + "/original?organizationId=org-other").content == b"Inspect the loading gate before dispatch."
     assert client.post(
-        "/api/v1/sources/upload?organizationId=org-other",
+        "/api/v1/sources/upload",
+        data={"organizationId": "org-other"},
         files={"file": ("note.txt", b"Record content")},
-        headers=mutation_headers,
+        headers=headers,
     ).status_code == 403
 
 
@@ -480,8 +333,8 @@ def test_source_upload_persists_original_and_extracts_text(
     assert repeat.status_code == 201
     assert repeat.json()["id"] == source_id
     assert repeat.json()["filename"] == "review.txt"
-    overview = client.get("/api/v1/overview").json()
-    uploads = [source for source in overview["sources"] if source["hasOriginal"]]
+    workspace = client.get("/api/v1/workspace").json()
+    uploads = [source for source in workspace["sources"] if source["hasOriginal"]]
     assert [source["id"] for source in uploads] == [source_id]
     assert not uploads[0]["chunks"]
     listed = next(source for source in client.get("/api/v1/sources").json() if source["id"] == source_id)
@@ -539,80 +392,32 @@ def test_upload_errors_do_not_create_source_records(
     assert not any(source["hasOriginal"] for source in sources)
 
 
-def test_comparison_uses_scoped_uploads_and_validates_model_citations(seeded_client, monkeypatch):
-    import httpx
-    from app.api.v1 import memory
-    from app.schemas.comparison import DraftComparison
-
+def test_search_returns_citations_for_new_uploads(seeded_client):
     client, _, headers = seeded_client
     upload = client.post("/api/v1/sources/upload", headers=headers, files={
-        "file": ("handover.txt", b"The rollout review recommended a fast rollback and the team added a rollback step."),
+        "file": ("handover.txt", b"The closing checklist requires a signed handover."),
     })
     assert upload.status_code == 201
     source_id = upload.json()["id"]
-    url = "/api/v1/memory/compare"
-    payload = {"question": "What was recommended for rollout rollback?", "sourceIds": [source_id]}
+    url = "/api/v1/memory/search"
+    payload = {"question": "closing handover", "sourceIds": [source_id]}
 
-    preview = client.post(url, headers=headers, json=payload)
-    assert preview.status_code == 200, preview.text
-    result = preview.json()
-    assert result["outcome"] == "passages" and not result["canCompare"]
-    [passage] = result["passages"]
-    assert passage["sourceId"] == source_id and "rollback step" in passage["excerpt"]
-    assert client.post(url, headers=headers, json={**payload, "mode": "compare"}).status_code == 503
-    assert client.post(url, headers=headers, json={**payload, "sourceIds": [source_id, "unavailable"]}).status_code == 404
+    response = client.post(url, headers=headers, json=payload)
+    assert response.status_code == 200, response.text
+    assert set(response.json()) == {"passages"}
+    [passage] = response.json()["passages"]
+    source = client.get(f"/api/v1/sources/{source_id}").json()
+    [chunk] = source["chunks"]
+    assert passage["sourceId"] == source_id
+    assert passage["sourceChunkId"] == chunk["id"]
+    assert passage["excerpt"] == chunk["content"]
+    assert client.post(url, headers=headers, json={
+        **payload, "question": "quasars nebulae",
+    }).json() == {"passages": []}
+    assert client.post(url, headers=headers, json={
+        **payload, "sourceIds": [source_id] * 9,
+    }).status_code == 422
     assert client.post(url, json=payload).status_code == 403
-
-    settings = client.app.dependency_overrides[get_settings]()
-    client.app.dependency_overrides[get_settings] = lambda: Settings(
-        _env_file=None,
-        database_url=settings.database_url.get_secret_value(),
-        login_rate_limit_pepper=TEST_PEPPER,
-        gemini_api_key="unit-test-only",
-    )
-    seen = []
-    citation = passage["sourceChunkId"]
-
-    def compare(key, model, question, passages):
-        assert key == "unit-test-only"
-        assert question == payload["question"]
-        assert [item.source_chunk_id for item in passages] == [citation]
-        seen.append(model)
-        return DraftComparison.model_validate({
-            "outcome": "insufficient_evidence",
-            "stages": [
-                {"stage": "recommended", "claim": "The rollout review called for a fast rollback.", "chunkIds": [citation]},
-                {"stage": "implemented", "claim": "The team added a rollback step.", "chunkIds": [citation]},
-                {"stage": "later_finding", "claim": None, "chunkIds": []},
-            ],
-        })
-
-    monkeypatch.setattr(memory, "request_comparison", compare)
-    answer = client.post(url, headers=headers, json={**payload, "mode": "compare"})
-    assert answer.status_code == 200, answer.text
-    assert answer.json()["stages"][0]["citations"] == [passage]
-    assert answer.json()["stages"][2]["citations"] == []
-    assert len(seen) == 1
-
-    empty = client.post(url, headers=headers, json={
-        **payload, "mode": "compare", "question": "quasars nebulae",
-    })
-    assert empty.status_code == 200 and empty.json()["outcome"] == "insufficient_evidence"
-    assert empty.json()["passages"] == [] and len(seen) == 1
-
-    def unknown_citation(*args):
-        draft = compare(*args)
-        draft.stages[0].chunk_ids = [citation + 50_000]
-        return draft
-
-    monkeypatch.setattr(memory, "request_comparison", unknown_citation)
-    assert client.post(url, headers=headers, json={**payload, "mode": "compare"}).status_code == 502
-
-    def timed_out(*_):
-        raise httpx.ReadTimeout("unit test")
-
-    monkeypatch.setattr(memory, "request_comparison", timed_out)
-    assert client.post(url, headers=headers, json={**payload, "mode": "compare"}).status_code == 504
 
 
 def test_document_and_finding_management_preserves_referenced_passages(seeded_client):
@@ -631,6 +436,7 @@ def test_document_and_finding_management_preserves_referenced_passages(seeded_cl
     })
     assert created.status_code == 201, created.text
     finding_url = f"/api/v1/insights/{created.json()['id']}"
+    assert created.json()["department"] == "Unassigned"
     assert {item["sourceChunkId"] for item in created.json()["evidence"]} == set(ids)
     invalid = client.put(finding_url, headers=headers, json={
         "title": "Invalid source", "summary": "Must not write.", "chunkIds": [9999999],
@@ -644,7 +450,7 @@ def test_document_and_finding_management_preserves_referenced_passages(seeded_cl
     assert source_id not in [item["id"] for item in client.get("/api/v1/sources").json()]
     assert client.get(source_url).json()["chunks"][0]["id"] == ids[0]
     assert client.get(finding_url).json()["evidence"][0]["sourceId"] == source_id
-    assert not client.post("/api/v1/memory/compare", headers=headers, json={
+    assert not client.post("/api/v1/memory/search", headers=headers, json={
         "question": "archive records", "sourceIds": [source_id],
     }).json()["passages"]
     assert client.patch(source_url, headers=headers, json={"archived": False}).json()["archivedAt"] is None

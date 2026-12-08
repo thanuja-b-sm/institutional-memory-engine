@@ -1,4 +1,4 @@
-"""Bounded lexical retrieval and citation binding for one comparison."""
+"""Workspace-scoped lexical search over stored source passages."""
 
 import re
 
@@ -6,7 +6,6 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.source import Source, SourceChunk, SourceStatus
-from app.schemas.comparison import STAGES, ComparisonResponse, ComparisonStage, DraftComparison
 from app.schemas.memory import EvidenceReferenceSchema
 from app.services.memory_repository import NotFoundError
 
@@ -79,23 +78,3 @@ def find_passages(
             publication_date=source.publication_date,
         ))
     return passages
-
-
-def bind_comparison(draft: DraftComparison, passages: list[EvidenceReferenceSchema]) -> ComparisonResponse:
-    by_id = {passage.source_chunk_id: passage for passage in passages}
-    by_stage = {item.stage: item for item in draft.stages}
-    if any(chunk_id not in by_id for item in draft.stages for chunk_id in item.chunk_ids):
-        raise ValueError("Comparison used a citation outside the search results.")
-    return ComparisonResponse(
-        outcome=draft.outcome,
-        passages=passages,
-        can_compare=True,
-        stages=[
-            ComparisonStage(
-                stage=stage,
-                claim=by_stage[stage].claim,
-                citations=[by_id[chunk_id] for chunk_id in by_stage[stage].chunk_ids],
-            )
-            for stage in STAGES
-        ],
-    )

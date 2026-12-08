@@ -121,7 +121,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--org",
         required=True,
-        help="Target organization ID (e.g. org-space-shuttle-case-study)",
+        help="Target organization ID (e.g. org-operations)",
     )
     parser.add_argument(
         "--role",

@@ -3,9 +3,8 @@
 - **Base URL (Local Development):** `http://127.0.0.1:8000/api/v1` (relative `/api/v1` from the frontend)
 - **Interactive Swagger UI:** `http://127.0.0.1:8000/docs` (disabled alongside `/redoc` and `/openapi.json` when `APP_ENV=production`)
 - **Frontend Proxy Path:** Vite dev server (`http://127.0.0.1:5173`) proxies `/api` requests to `http://127.0.0.1:8000`.
-- **JSON & Query Parameter Convention:** All `/api/v1` Pydantic response models inherit `CamelModel` (`backend/app/schemas/base.py`), using `alias_generator=to_camel` and `populate_by_name=True` to match frontend TypeScript interfaces in `frontend/src/types/memory.ts`. *(Legacy `/api/v1/health` preserves `api_prefix` for backward compatibility.)* Query parameters standardize on camelCase names (for example `organizationId`, `fileType`, `eventType`, `startDate`, `endDate`), while backend endpoints also accept snake_case aliases (`organization_id`, `file_type`, `start_date`, `end_date`) for compatibility.
-- **Timestamp Serialization:** Timestamp fields such as `Source.uploadedAt` and `OrganizationalEvent.timestamp` are serialized as UTC ISO-8601 strings (for example `2026-11-30T09:15:00Z`).
-- **Unavailable feature:** `POST /api/v1/memory/ask` returns HTTP `501`.
+- JSON response fields use camelCase except for the existing health endpoint. Unless specified otherwise, use `organizationId` to select a workspace. With multiple memberships, supply the workspace ID explicitly.
+- Source and session timestamps use ISO-8601.
 
 ---
 
@@ -13,7 +12,7 @@
 
 ### `GET /api/v1/health`
 
-Verifies FastAPI application liveness without requiring a PostgreSQL connection or Gemini API key.
+Verifies FastAPI application liveness without requiring a PostgreSQL connection.
 
 **Response (`200 OK`):**
 
@@ -60,8 +59,8 @@ Returns basic service metadata and endpoint pointers.
 ## Implemented Business Endpoints (`/api/v1`, camelCase JSON)
 
 ### `GET /api/v1/organization`
-- **Query:** `organizationId?: string` (alias: `organization_id`, defaults to the authenticated user's primary organization such as `org-space-shuttle-case-study`)
-- **Response (`200 OK`):** `Organization` (`{ id, name, subtitle, disclaimer?, isEmpty?, region }`), `404` if missing.
+- **Query:** `organizationId?: string` (alias: `organization_id`, may be omitted with one membership)
+- **Response (`200 OK`):** `Organization` (`{ id, name, subtitle, disclaimer?, isEmpty?, region }`), `403` if unauthorized.
 
 ### `POST /api/v1/organization`
 
@@ -69,26 +68,7 @@ An account that owns or administers a workspace can create a new empty workspace
 
 ### `GET /api/v1/workspace`
 
-Returns the authorized workspace, accessible workspaces, findings with evidence references, and document summaries. Source text, timeline, and graph data are read through their own endpoints. Accepts `organizationId`.
-
-### `GET /api/v1/overview`
-- **Query:** `organizationId?: string` (alias: `organization_id`, defaults to the authenticated user's primary organization)
-- **Response (`200 OK`):** `OverviewData` (`{ organization, organizations, entities, relationships, sources, events, insights, conversations, notifications, stats, recentDecisions, recentEvents }`) where `stats` includes `totalEntities`, `totalRelationships`, `evidenceSupportedRelationships` (actual `evidence_status == "supported"` count), `totalSources`, `totalEvents`, `openInsights`.
-
-### `GET /api/v1/graph`
-- **Query:** `organizationId?: string` (alias: `organization_id`)
-- **Response (`200 OK`):** `GraphData` (`{ entities: Entity[], relationships: Relationship[] }`)
-  - `Relationship` preserves `sourceId`, `targetId`, `sourceEntityId`, `targetEntityId`, `verified`, `reviewStatus` (`proposed | verified | rejected`), `evidenceStatus` (`supported | missing | unavailable`), nullable `confidence` (`number | null`), `metadata`, and `evidenceRef` (only when available).
-
-### `GET /api/v1/graph/{entity_id}`
-- **Path:** `entity_id`
-- **Query:** `organizationId?: string` (alias: `organization_id`)
-- **Response (`200 OK`):** `EntityDetailData` (`{ entity, connectedEntities: [{ entity, relationship, direction }], relatedDecisions, supportingDocuments }`), `404` if unknown.
-
-### `GET /api/v1/graph/{entity_id}/neighborhood`
-- **Path:** `entity_id`
-- **Query:** `organizationId?: string` (alias: `organization_id`)
-- **Response (`200 OK`):** `GraphData` (`{ entities: Entity[], relationships: Relationship[] }`), 1-hop neighborhood preserving edge direction, `404` if unknown.
+Returns the authorized workspace, accessible workspaces, findings with evidence references, and document summaries. Open a document to fetch its passages. Accepts `organizationId`.
 
 ### `GET /api/v1/sources`
 - **Query:** `organizationId?: string` (alias: `organization_id`), `status?: SourceStatus`, `department?: string`, `fileType?: string` (alias: `file_type`)
@@ -104,7 +84,7 @@ Returns the authorized workspace, accessible workspaces, findings with evidence 
 
 ### `GET /api/v1/sources/{source_id}`
 
-Returns one authorized source with its text chunks ordered by chunk index. For a curated PDF, `pageNumber` is the printed page and `pdfPage` is the one-based page used to open the PDF. Uploaded PDF page numbers are one-based file positions. A curated chunk has `verbatim: true` when the entire seeded excerpt is checked against its source. Accepts `organizationId`.
+Returns one authorized source with its text chunks ordered by chunk index. For a curated PDF, `pageNumber` is the printed page and `pdfPage` is the one-based page used to open the PDF. Uploaded PDF page numbers are one-based file positions. Existing verified excerpts carry `verbatim: true`. Accepts `organizationId`.
 
 ### `GET /api/v1/sources/{source_id}/original`
 
@@ -113,10 +93,6 @@ Returns the original uploaded bytes as an attachment. Accepts `organizationId`. 
 ### `PATCH /api/v1/sources/{source_id}` and `DELETE /api/v1/sources/{source_id}`
 
 Workspace owners, admins, and members may update the title or department with `PATCH`. Set `archived: false` to restore a document. `DELETE` archives it and returns the updated source. Archived sources leave the default listing and search results. Workspace members can still access the original and its cited passages.
-
-### `GET /api/v1/timeline`
-- **Query:** `organizationId?: string` (alias: `organization_id`), `department?: string`, `eventType?: string` (alias: `category`), `search?: string` (alias: `q`), `startDate?: datetime` (alias: `start_date`), `endDate?: datetime` (alias: `end_date`)
-- **Response (`200 OK`):** `OrganizationalEvent[]` ordered descending by `occurredAt` (`timestamp` in UTC ISO-8601).
 
 ### `GET /api/v1/insights`
 - **Query:** `organizationId?: string` (alias: `organization_id`), `status?: InsightStatus`
@@ -154,14 +130,11 @@ All `/api/v1/auth/*` responses set `Cache-Control: no-store`. Server sessions ar
 
 ---
 
-## Evidence search and comparison
+## Evidence search
 
-### `POST /api/v1/memory/compare`
+### `POST /api/v1/memory/search`
 
-- **Request**. `{ question, organizationId?, sourceIds, mode? }`. Supply a question of 3–500 characters and 1–8 document IDs. The default mode is `find`.
-- **Access**. The endpoint checks the session, Origin, CSRF, and organization membership. All supplied document IDs must belong to that workspace. Find mode works for viewers. Compare mode requires a role with write access.
-- **Find mode**. Returns `outcome: "passages"`, a bounded list of matching source passages with citation details, and `canCompare`. It runs locally in PostgreSQL. A search with no matches returns an empty list.
-- **Compare mode**. Requires a configured Gemini key. Uses one request with the question and the matching passages. Returns `comparison` or `insufficient_evidence`, with stage claims and citations populated from the local records. No matches return insufficient evidence without calling the provider.
-- **Errors**. `404` for unavailable document selections, `502` for malformed or unknown model citations, `503` for unavailable comparison, and `504` for a provider timeout.
-
-The legacy `/api/v1/memory/ask` route still returns `501`.
+- Body uses `{ organizationId?, question, sourceIds }`. Supply 3–500 characters and 1–8 document IDs.
+- The endpoint checks the session, trusted Origin, CSRF token, and workspace membership. Viewers can search.
+- The response is `{ passages }` with up to three matches per document and twelve overall. Each match includes its source ID, chunk ID, excerpt, and available page or section locators. A search with zero matches returns `{ "passages": [] }`.
+- An unavailable document ID returns `404`. An unauthorized workspace returns `403`. Archived documents are excluded from matches.

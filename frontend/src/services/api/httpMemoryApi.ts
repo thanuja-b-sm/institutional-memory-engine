@@ -1,18 +1,11 @@
 import {
-  Entity,
-  ComparisonRequest,
-  ComparisonResult,
+  EvidenceSearchRequest,
+  EvidenceSearchResult,
   DocumentUpdate,
-  EntityDetailData,
   FindingWrite,
-  GraphData,
   MemoryInsight,
   Organization,
-  OrganizationalEvent,
-  OverviewData,
-  Relationship,
   Source,
-  TimelineFilters,
   UpdateInsightStatusRequest,
   UploadSourceInput,
   WorkspaceData,
@@ -41,36 +34,11 @@ export class HttpMemoryApi implements MemoryApi {
     });
   }
 
-  public async getOverview(organizationId?: string): Promise<OverviewData> {
-    return this.client.requestJson<OverviewData>('/overview', {
-      query: { organizationId },
-    });
-  }
-
   public getWorkspace(organizationId: string, signal: AbortSignal): Promise<WorkspaceData> {
     return this.client.requestJson<WorkspaceData>('/workspace', {
       query: { organizationId },
       signal,
     });
-  }
-
-  public getGraph(organizationId?: string, signal?: AbortSignal): Promise<GraphData> {
-    return this.client.requestJson<GraphData>('/graph', {
-      query: { organizationId },
-      signal,
-    });
-  }
-
-  public getEntity(entityId: string, organizationId?: string): Promise<EntityDetailData> {
-    return this.client.requestJson<EntityDetailData>(
-      `/graph/${encodeURIComponent(entityId)}`, { query: { organizationId } }
-    );
-  }
-
-  public getEntityNeighborhood(entityId: string, organizationId?: string): Promise<GraphData> {
-    return this.client.requestJson<GraphData>(
-      `/graph/${encodeURIComponent(entityId)}/neighborhood`, { query: { organizationId } }
-    );
   }
 
   public async getSources(organizationId?: string): Promise<Source[]> {
@@ -128,25 +96,9 @@ export class HttpMemoryApi implements MemoryApi {
     return this.client.requestJson<Source>('/sources/upload', { method: 'POST', body: formData });
   }
 
-  public compareRecords(request: ComparisonRequest, signal: AbortSignal): Promise<ComparisonResult> {
-    return this.client.requestJson<ComparisonResult>('/memory/compare', {
+  public searchEvidence(request: EvidenceSearchRequest, signal: AbortSignal): Promise<EvidenceSearchResult> {
+    return this.client.requestJson<EvidenceSearchResult>('/memory/search', {
       method: 'POST', body: request, signal,
-    });
-  }
-
-  public async getTimeline(
-    filters?: TimelineFilters,
-    signal?: AbortSignal
-  ): Promise<OrganizationalEvent[]> {
-    return this.client.requestJson<OrganizationalEvent[]>('/timeline', {
-      signal,
-      query: {
-        organizationId: filters?.organizationId,
-        category: filters?.category && filters.category !== 'all' ? filters.category : undefined,
-        department:
-          filters?.department && filters.department !== 'all' ? filters.department : undefined,
-        q: filters?.searchQuery,
-      },
     });
   }
 

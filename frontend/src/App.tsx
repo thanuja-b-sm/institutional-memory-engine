@@ -5,16 +5,13 @@ import { useAuth } from './context/AuthContext';
 import { WorkspaceHeader } from './components/layout/WorkspaceHeader';
 import { EvidenceModal } from './components/common/EvidenceModal';
 import { OverviewPage } from './pages/OverviewPage';
-import { ComparePage } from './pages/ComparePage';
+import { SearchPage } from './pages/SearchPage';
 import { PageState } from './components/common/PageHeading';
 import { LoginPage } from './pages/LoginPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SourcesPage } from './pages/SourcesPage';
-import { TimelinePage } from './pages/TimelinePage';
-import ConnectionsPage from './pages/ConnectionsPage';
 import { loginHref, navigate, readWorkspaceRoute, useWorkspaceLocation, workspaceHref, type WorkspaceRoute } from './utils/workspaceRoute';
 import { useRequest } from './services/useRequest';
-import type { MemoryApi } from './services/api/MemoryApi';
 export default function App() {
   const auth = useAuth();
   const href = useWorkspaceLocation();
@@ -140,20 +137,14 @@ function Workspace({ organizationId, route, auth, user }: {
             onSaveFinding={canEdit ? saveFinding : undefined} onArchiveFinding={canEdit ? changeFindingArchive : undefined}
           />
         )}
-        {route.page === 'timeline' && (
-          <WorkspaceTimeline api={memoryApi} organizationId={organizationId} sources={sources} onOpenEvidence={setEvidence} />
-        )}
         {route.page === 'documents' && (
           <SourcesPage activeOrg={organization} isUploadAvailable={canEdit} sourceApi={memoryApi}
             sources={sources} selectedId={route.document} onUploadSource={onUpload}
             onChangeDocument={canEdit ? changeDocument : undefined}
           />
         )}
-        {route.page === 'connections' && (
-          <ConnectionsPage organizationId={organizationId} record={route.record} api={memoryApi} onOpenEvidence={setEvidence} />
-        )}
-        {route.page === 'compare' && (
-          <ComparePage key={route.document ?? route.finding ?? ''} documentId={route.document} workspace={organizationId} sources={sources} api={memoryApi}
+        {route.page === 'search' && (
+          <SearchPage key={route.document ?? route.finding ?? ''} documentId={route.document} workspace={organizationId} sources={sources} api={memoryApi}
             finding={insights.find(({ id }) => id === route.finding)} onOpenEvidence={setEvidence}
             onSaveFinding={canEdit ? saveFinding : undefined} />
         )}
@@ -167,17 +158,4 @@ function Workspace({ organizationId, route, auth, user }: {
       {evidence && <EvidenceModal evidence={evidence} source={sources.find(({ id }) => id === evidence.sourceId)} onClose={() => setEvidence(undefined)} />}
     </div>
   );
-}
-
-function WorkspaceTimeline({ api, organizationId, sources, onOpenEvidence }: {
-  api: MemoryApi;
-  organizationId: string;
-  sources: React.ComponentProps<typeof TimelinePage>['sources'];
-  onOpenEvidence: (reference: EvidenceReference) => void;
-}) {
-  const load = useCallback((signal: AbortSignal) => api.getTimeline({ organizationId }, signal), [api, organizationId]);
-  const { data, failed, retry } = useRequest(load);
-  if (failed) return <PageState error retry={retry}>Couldn’t load the timeline.</PageState>;
-  if (!data) return <PageState>Loading the timeline…</PageState>;
-  return <TimelinePage workspace={organizationId} events={data} sources={sources} onOpenEvidence={onOpenEvidence} />;
 }

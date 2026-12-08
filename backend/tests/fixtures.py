@@ -1,4 +1,4 @@
-"""Minimal test-only PostgreSQL workspace fixtures (no demonstration/Nexora fixtures)."""
+"""Minimal test-only PostgreSQL workspace fixtures."""
 
 from dataclasses import dataclass
 from datetime import datetime, timezone

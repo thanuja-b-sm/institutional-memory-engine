@@ -10,10 +10,9 @@ import App from '../../App';
 import { AuthProvider } from '../../context/AuthContext';
 import { WorkspaceHeader } from '../../components/layout/WorkspaceHeader';
 import { OverviewPage } from '../../pages/OverviewPage';
-import { RecordConnections } from '../../pages/ConnectionsPage';
 import { SettingsPage } from '../../pages/SettingsPage';
 import { SourcesPage } from '../../pages/SourcesPage';
-import { TimelinePage } from '../../pages/TimelinePage';
+import { SearchPage } from '../../pages/SearchPage';
 import { loginHref, readWorkspaceRoute, workspaceHref, type WorkspaceRoute } from '../../utils/workspaceRoute';
 import { AuthController } from './authController';
 import { ApiError, FetchLike } from './apiClient';
@@ -21,7 +20,6 @@ import { HttpMemoryApi } from './httpMemoryApi';
 import { createMemoryApi } from './memoryApiFactory';
 import {
   AuthUser,
-  Entity,
   MemoryInsight,
   Organization,
   SessionRecord,
@@ -29,12 +27,11 @@ import {
 } from '../../types/memory';
 
 const SAMPLE_ORG: Organization = {
-  id: 'org-space-shuttle-case-study',
-  name: 'Space Shuttle Safety Case Study',
-  subtitle: 'Historical NASA Challenger & Columbia Organisational Safety Archive',
-  disclaimer: 'Historical case study compiled solely from published NASA Commission and CAIB reports.',
+  id: 'org-operations',
+  name: 'Operations',
+  subtitle: 'Team procedures',
   isEmpty: false,
-  region: 'Historical Archive (1986-2003)',
+  region: 'Colombo',
 };
 
 const EMPTY_ORG: Organization = {
@@ -46,9 +43,9 @@ const EMPTY_ORG: Organization = {
 };
 
 const SAMPLE_USER: AuthUser = {
-  id: 'usr-case-owner',
-  email: 'researcher@case.test',
-  fullName: 'Case Researcher',
+  id: 'usr-operations-owner',
+  email: 'operator@operations.test',
+  fullName: 'Morgan Lee',
   isActive: true,
   memberships: [
     {
@@ -118,7 +115,6 @@ test('AuthController session restoration, loading gate, and zero browser storage
     })
   );
   assert.match(loadingHtml, /Signing you in/);
-  assert.doesNotMatch(loadingHtml, /Knowledge Graph/);
 
   const restored = await controller.restoreSession();
   assert.equal(restored?.email, SAMPLE_USER.email);
@@ -191,9 +187,9 @@ test('AuthController rejects login cleanly, enforces CSRF header, and blocks moc
           },
           newEvidence: {
             label: 'Assessment',
-            value: 'CAIB Finding',
-            sourceCode: 'CAIB-V1',
-            sourceTitle: 'CAIB Report',
+            value: 'Closing check',
+            sourceCode: 'OPS-01',
+            sourceTitle: 'Shift handover checklist',
             date: 'Aug 2003',
           },
           relatedDecisionId: 'ENT-IMPL-SRM-QA',
@@ -225,7 +221,6 @@ test('AuthController rejects login cleanly, enforces CSRF header, and blocks moc
     })
   );
   assert.match(unauthHtml, /Sign in/i);
-  assert.doesNotMatch(unauthHtml, /Demonstration Data/);
 
   await assert.rejects(
     () => controller.login(SAMPLE_USER.email, 'wrong-password'),
@@ -233,7 +228,7 @@ test('AuthController rejects login cleanly, enforces CSRF header, and blocks moc
   );
 
   const loggedIn = await controller.login(SAMPLE_USER.email, 'valid-secret-password');
-  assert.equal(loggedIn.fullName, 'Case Researcher');
+  assert.equal(loggedIn.fullName, 'Morgan Lee');
   await controller.memoryApi.updateInsightStatus('INS-001', { status: 'reviewed' });
   assert.equal(capturedPatchHeaders['X-CSRF-Token'], 'csrf-from-login-999');
 
@@ -255,7 +250,6 @@ test('AuthController rejects login cleanly, enforces CSRF header, and blocks moc
   );
   assert.match(errorHtml, /Couldn’t connect to the app/);
   assert.match(errorHtml, /Try again/);
-  assert.doesNotMatch(errorHtml, /Demonstration Data/);
   failingController.dispose();
 });
 
@@ -328,7 +322,7 @@ test('AuthController session management, Sidebar identity, and SettingsPage cont
       onLogout: () => {},
     })
   );
-  assert.match(sidebarHtml, /Case Researcher/);
+  assert.match(sidebarHtml, /Morgan Lee/);
   assert.match(sidebarHtml, /Documents/);
   assert.match(sidebarHtml, /Sign out/);
 
@@ -341,13 +335,12 @@ test('AuthController session management, Sidebar identity, and SettingsPage cont
   );
   assert.match(settingsHtml, /Where you’re signed in/);
   assert.match(settingsHtml, /Sign out everywhere/);
-  assert.doesNotMatch(settingsHtml, /Reset Demo Data/);
 
   controller.dispose();
 });
 
 test('Empty workspace states render cleanly across all views without fabricated sample records', () => {
-  const caseHtml = renderToStaticMarkup(
+  const landingHtml = renderToStaticMarkup(
     React.createElement(OverviewPage, {
       organization: EMPTY_ORG,
       findings: [],
@@ -357,17 +350,8 @@ test('Empty workspace states render cleanly across all views without fabricated 
       onOpenEvidence: () => {},
     })
   );
-  assert.match(caseHtml, /Add a document|Open documents/);
-  assert.match(caseHtml, /There are no saved findings to review/);
-
-  const graphHtml = renderToStaticMarkup(
-    React.createElement(RecordConnections, {
-      graph: { entities: [], relationships: [] },
-      organizationId: EMPTY_ORG.id,
-      onOpenEvidence: () => {},
-    })
-  );
-  assert.match(graphHtml, /There are no connected records yet/);
+  assert.match(landingHtml, /Add a document|Open documents/);
+  assert.match(landingHtml, /There are no saved findings to review/);
 
   const sourcesHtml = renderToStaticMarkup(
     React.createElement(SourcesPage, {
@@ -384,147 +368,99 @@ test('Empty workspace states render cleanly across all views without fabricated 
     })
   );
   assert.match(sourcesHtml, /There are no documents in this workspace yet/);
-  assert.doesNotMatch(sourcesHtml, /Simulate Sample Upload/);
 
-  const timelineHtml = renderToStaticMarkup(
-    React.createElement(TimelinePage, {
+  const searchHtml = renderToStaticMarkup(
+    React.createElement(SearchPage, {
       workspace: EMPTY_ORG.id,
-      events: [],
       sources: [],
+      api: { searchEvidence: async () => ({ passages: [] }) },
       onOpenEvidence: () => {},
     })
   );
-  assert.match(timelineHtml, /There are no events in this workspace yet/);
+  assert.match(searchHtml, /Add a document before searching/);
 });
 
-test('Case preserves evidence links and documents keep technical details in a disclosure', () => {
-  const sampleEntity: Entity = {
-    id: 'ENT-FIND-CAIB-5-1',
-    code: 'FIND-CAIB-5.1',
-    name: 'CAIB Sec. 5.1 Assessment of Post-Challenger Safety Authority',
-    type: 'finding',
-    department: 'External Investigation',
-    description: 'HQ safety lacked direct authority over center safety units.',
-    createdAt: '2003-08-26',
-    updatedAt: '2003-08-26',
-    metadata: {},
-    evidenceRefs: [],
-  };
-  const sampleSource: Source = {
+test('Finding evidence retains its source locator and search link', () => {
+  const document: Source = {
     id: 'SRC-004',
-    code: 'CAIB-V1',
-    filename: 'CAIBreportv1.pdf',
-    title: 'Columbia Accident Investigation Board Report, Volume I',
+    code: 'OPS-01',
+    filename: 'handover.pdf',
+    title: 'Shift handover checklist',
     fileType: 'PDF',
-    fileSizeKb: 8036,
-    department: 'External Investigation',
-    uploadedBy: 'Official NASA Primary Archive',
-    uploadedAt: '2003-08-26',
+    fileSizeKb: 12,
+    department: 'Operations',
+    uploadedBy: 'Operations team',
+    uploadedAt: '2026-11-30',
     status: 'completed',
-    extractionSummary: 'Verified official report',
-    sourceUrl: 'https://www.nasa.gov/wp-content/uploads/static/history/columbia/reports/CAIBreportv1.pdf',
-    publisher: 'NASA / CAIB',
-    publicationDate: '2003-08-26',
-    checksumSha256: '2f1aca1' + '0'.repeat(57),
-    extractedEntities: [],
-    proposedRelationships: [],
-    chunks: [
-      {
-        id: 8,
-        chunkIndex: 1,
-        pageNumber: 100,
-        chapterSection: 'Chapter 5, Section 5.1',
-        heading: 'The Shuttle Program After Return to Flight',
-        content: 'NASA also established an Office of Safety, Reliability, and Quality Assurance...',
-      },
-    ],
-    rawExcerpt: 'Verified excerpt',
+    extractionSummary: '',
+    hasOriginal: true,
+    rawExcerpt: '',
+    chunks: [{
+      id: 42,
+      chunkIndex: 0,
+      pageNumber: 2,
+      chapterSection: 'Closing checks',
+      content: 'Sign the dispatch log before handing over the shift.',
+    }],
   };
-  const sampleInsight: MemoryInsight = {
+  const finding: MemoryInsight = {
     id: 'INS-001',
-    code: 'SYN-001',
-    title: 'Independent Safety Oversight Drift',
-    category: 'Institutional Oversight Drift',
-    evidenceClassification: 'analyst_synthesis',
-    severity: 'high',
+    code: 'FIND-01',
+    title: 'Confirm sign-off at shift handover',
+    category: 'Finding',
+    severity: 'low',
     status: 'open',
-    detectedAt: 'Aug 2003',
-    department: 'Safety Oversight',
-    summary: 'Synthesis comparing 1986 implementation and 2003 CAIB assessment.',
-    reasoning: 'Center reporting lines persisted.',
-    originalAssumption: {
-      label: '1986 Reform',
-      value: 'HQ SRM&QA Established',
-      sourceCode: 'RC-IMPL-REC4',
-      sourceTitle: 'Implementation Report',
-      date: 'Dec 1986',
-      pageRef: 'p. 45',
-    },
-    newEvidence: {
-      label: '2003 CAIB Finding',
-      value: 'Lacked Direct Authority',
-      sourceCode: 'CAIB-V1',
-      sourceTitle: 'CAIB Volume I',
-      date: 'Aug 2003',
-      pageRef: 'Ch. 5 Sec. 5.1 p. 100',
-    },
-    relatedDecisionId: sampleEntity.id,
-    affectedEntityIds: [sampleEntity.id],
-    supportingSourceIds: [sampleSource.id],
+    detectedAt: '2026-11-30',
+    department: 'Operations',
+    summary: 'The closing checklist requires a signed dispatch log.',
+    reasoning: '',
+    originalAssumption: { label: '', value: '', sourceCode: '', sourceTitle: '', date: '' },
+    newEvidence: { label: '', value: '', sourceCode: '', sourceTitle: '', date: '' },
+    relatedDecisionId: '',
+    affectedEntityIds: [],
+    supportingSourceIds: [document.id],
     confidence: null,
+    evidence: [{
+      sourceId: document.id,
+      sourceChunkId: 42,
+      evidenceRole: 'supports',
+      pageNumber: 2,
+      excerpt: 'Sign the dispatch log before handing over the shift.',
+    }],
   };
-
-  const caseHtml = renderToStaticMarkup(
-    React.createElement(OverviewPage, {
-      organization: SAMPLE_ORG,
-      findings: [{
-        ...sampleInsight,
-        evidence: [{
-          sourceId: sampleSource.id,
-          sourceChunkId: 42,
-          evidenceRole: 'challenges',
-          evidenceClassification: 'investigation_finding',
-          verbatim: true,
-        }],
-      }],
-      sources: [sampleSource],
-      selectedId: sampleInsight.id,
-      canReview: false,
-      onReview: () => {},
-      onOpenEvidence: () => {},
-    })
-  );
-  const overviewHtml = renderToStaticMarkup(React.createElement(OverviewPage, {
+  const props = {
     organization: SAMPLE_ORG,
-    findings: [sampleInsight],
-    sources: [sampleSource],
+    findings: [finding],
+    sources: [document],
     canReview: false,
     onReview: () => {},
     onOpenEvidence: () => {},
-  }));
-  assert.match(overviewHtml, /Search documents/);
-  assert.match(overviewHtml, /Needs review/);
-  assert.doesNotMatch(overviewHtml, /Mark as reviewed/);
-  assert.match(caseHtml, /What the later review found/);
-  assert.match(caseHtml, /href="\/workspaces\/org-space-shuttle-case-study">Back to overview/);
-  assert.doesNotMatch(caseHtml, /Mark as reviewed/);
+  };
+  const landingHtml = renderToStaticMarkup(React.createElement(OverviewPage, props));
+  assert.match(landingHtml, /Search documents/);
+  assert.match(landingHtml, /Needs review/);
+
+  const findingHtml = renderToStaticMarkup(React.createElement(OverviewPage, { ...props, selectedId: finding.id }));
+  assert.match(findingHtml, /Shift handover checklist/);
+  assert.match(findingHtml, /Page 2/);
+  assert.match(findingHtml, /\/workspaces\/org-operations\/search\?finding=INS-001/);
+  assert.doesNotMatch(findingHtml, /Mark as reviewed/);
 
   const sourcesHtml = renderToStaticMarkup(
     React.createElement(SourcesPage, {
       activeOrg: SAMPLE_ORG,
       isUploadAvailable: false,
-      sources: [sampleSource],
-      onUploadSource: async () => sampleSource,
+      sources: [document],
+      onUploadSource: async () => document,
       sourceApi: {
-        getSource: async () => sampleSource,
-        getSourceDownloadUrl: () => '',
+        getSource: async () => document,
+        getSourceDownloadUrl: () => '/api/v1/sources/SRC-004/original',
       },
     })
   );
-  assert.match(sourcesHtml, /CAIBreportv1\.pdf/);
-  assert.match(sourcesHtml, /Chapter 5, Section 5\.1/);
-  assert.match(sourcesHtml, /Page 100/);
-
+  assert.match(sourcesHtml, /handover\.pdf/);
+  assert.match(sourcesHtml, /Closing checks/);
+  assert.match(sourcesHtml, /Download original/);
   assert.match(sourcesHtml, /<details[^>]*><summary[^>]*>Document details/);
 });
 
@@ -568,9 +504,7 @@ test('workspace links round-trip through direct navigation and sign-in', () => {
     [{ page: 'overview', workspace }, '/workspaces/org-library'],
     [{ page: 'overview', workspace, finding: 'policy/2026' }, '/workspaces/org-library/findings/policy%2F2026'],
     [{ page: 'documents', workspace, document: 'policy.pdf' }, '/workspaces/org-library/documents/policy.pdf'],
-    [{ page: 'compare', workspace, document: 'policy.pdf' }, '/workspaces/org-library/search?document=policy.pdf'],
-    [{ page: 'connections', workspace, record: 'renewal policy' }, '/workspaces/org-library/graph/renewal%20policy'],
-    [{ page: 'timeline', workspace }, '/workspaces/org-library/timeline'],
+    [{ page: 'search', workspace, document: 'policy.pdf' }, '/workspaces/org-library/search?document=policy.pdf'],
     [{ page: 'account', workspace }, '/workspaces/org-library/account'],
   ];
   for (const [route, href] of routes) {

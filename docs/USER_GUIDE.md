@@ -1,50 +1,19 @@
-# How to use Institutional Memory
+# Workspace user guide
 
-Institutional Memory is a workspace for a team's records and the evidence behind decisions. A library can store lending procedures, a support team can store escalation policies, and an engineering team can store decisions and incident reviews. Each workspace uses the same screens.
+## Sign in and choose a workspace
 
-## Start with your own workspace
+Use the email and password provided by your workspace operator. The workspace menu lists workspaces you can access. Owners and admins can create an empty workspace from that menu. Follow the [setup guide](TEAM_SETUP.md#initialize-an-empty-workspace) to provision the first workspace and owner.
 
-Sign in with the email and password your workspace operator gave you. To create a workspace as an owner or admin, open the workspace menu, choose **New workspace**, and enter its name. The new workspace opens immediately. Use the same menu to switch between workspaces. The bundled public-record investigation is optional sample data.
+## Upload and find evidence
 
-A local operator with database access can create an empty workspace and give an existing active app account owner access. Run this from the repository root after applying migrations.
+1. Open **Documents** and upload a PDF with selectable text, UTF-8 TXT, or UTF-8 CSV. Use the file picker or drop a file in the upload area.
+2. Open the document to read its passages or download the original. Uploading identical bytes again in the same workspace returns the existing document.
+3. Open **Search**. Choose up to eight documents and enter a question or keywords. You can start with **Search this document** from Documents or **Search these documents** from a finding.
+4. Open a result to inspect the passage and its source. Select **Save as finding**, write a summary, and choose the passages it relies on.
 
-```bash
-PYTHONPATH=backend backend/.venv/bin/python -m app.create_workspace \
-  --name "Library operations" --slug library-operations \
-  --owner-email owner@example.com
-```
+## Manage findings and documents
 
-Use the owner's existing app email in the command. Reload and select the new workspace. On an installation without an account, omit `--owner-email` to create the workspace, then provision the first owner.
-
-```bash
-PYTHONPATH=backend backend/.venv/bin/python -m app.create_user \
-  --org org-library-operations --role owner \
-  --email owner@example.com --name "Library operator"
-```
-
-The account script prompts for the password. See the [team setup guide](TEAM_SETUP.md) if the local services or database still need setup.
-
-## The day-to-day workflow
-
-1. **Overview** shows the current workspace, how to add or search its documents, and any findings available to review.
-2. **Documents** is the library. Upload a PDF with selectable text, TXT, or CSV. Open a document to see its passages, download the original, or choose **Search this document**. A viewer can read and download documents. An owner, admin, or member can upload them.
-3. **Search** finds matching passages in the documents you select. For example, enter *evening book drop* to find the corresponding procedure and handover notes. Open a result to read the passage and its source. This works without a Google key. With Gemini configured, authorized users can request a draft comparison of what was recommended, what changed, and what a later review found. That comparison is a narrower workflow than document search. Check its citations before using the draft.
-4. **Findings** are saved from Overview or from a Search result using **Save as finding**. Choose the supporting passages, then save the finding. From Overview, open a finding to read its sources, edit it, mark it reviewed, archive it, or restore it. Editing a reviewed finding returns it to the open list for another review.
-5. **Graph** opens on the map. Use **Full screen** for more space or **Record list** to browse by name. **Timeline** shows dated records that are already in the workspace. Both may be empty in a new workspace. Uploads add searchable text. Existing graph and timeline records come from imports.
-
-Copy the address of an open document, finding, or graph record to share it with a workspace member. The link opens the same record after sign-in.
-
-## What you can manage in the browser
-
-| Record | Create and read | Change | Remove |
-| --- | --- | --- | --- |
-| Documents | Upload, open passages, and download the original | Edit title and department | Archive or restore |
-| Findings | Write a finding or save one with supporting passages from Search | Edit text or evidence, mark reviewed, or reopen | Archive or restore |
-| Workspaces | Owners and admins can create a workspace. Members can open a workspace they belong to. | Switch in the workspace menu | Workspace deletion is unavailable |
-| Timeline and graph records | Browse imported records | Browser editing is unavailable | Browser deletion is unavailable |
-
-Owners, admins, and members can manage documents and findings. Viewers can open records and search passages. Archived documents leave the active library and Search, and existing citations and original files remain readable. Use **Show archived documents** or **Show archived findings** to restore an item.
-
-## Prototype verification still needed
-
-Run the upload, search, citation, and review workflow with a teammate’s own records. A live Gemini comparison still needs a configured key and a citation check on the result.
+- **Findings** appear in Overview. Open a finding to inspect its citations, edit it, mark it reviewed, or archive it. Editing a reviewed finding reopens it for review.
+- **Documents** can be renamed, given a department, archived, and restored. Archived documents leave active search. Their stored passages and originals remain accessible through authorized document links and existing findings.
+- **Viewers** can read, search, and download. Owners, admins, and members can upload documents and manage findings.
+- **Links** to a document or finding can be shared with someone who has access to the workspace.

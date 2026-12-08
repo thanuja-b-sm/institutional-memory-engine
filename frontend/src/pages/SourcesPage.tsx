@@ -1,6 +1,6 @@
 import { RouteLink } from '../components/common/RouteLink';
 import { useCallback, useRef, useState } from 'react';
-import { ArrowRight, FileText, Upload } from 'lucide-react';
+import { FileText, Upload } from 'lucide-react';
 import { WorkspaceDialog } from '../components/common/WorkspaceDialog';
 import { PageHeading } from '../components/common/PageHeading';
 import type { DocumentUpdate, Organization, Source, UploadSourceInput } from '../types/memory';
@@ -145,9 +145,6 @@ function DocumentDetail({ source, workspace, sourceApi, onChangeDocument }: {
   const [editing, setEditing] = useState(false);
   const document = data ? { ...data, title: source.title, department: source.department, archivedAt: source.archivedAt } : source;
   const chunks = document.chunks ?? [];
-  const linkedRecords = document.extractedEntities.flatMap((record) =>
-    record.matchedEntityId ? [{ ...record, entityId: record.matchedEntityId }] : []);
-
   return (
     <article className="min-w-0" aria-labelledby="document-title">
       <h2 id="document-title" className="section-title break-words">{document.title}</h2>
@@ -160,7 +157,7 @@ function DocumentDetail({ source, workspace, sourceApi, onChangeDocument }: {
         </button>}
         {document.archivedAt && <span className="text-text-muted">Archived</span>}
         {document.status === 'completed' && !document.archivedAt && (
-          <RouteLink href={workspaceHref({ page: 'compare', workspace, document: document.id })} className="quiet-link">Search this document</RouteLink>
+          <RouteLink href={workspaceHref({ page: 'search', workspace, document: document.id })} className="quiet-link">Search this document</RouteLink>
         )}
         {document.hasOriginal && (
           <a href={sourceApi.getSourceDownloadUrl(document.id, workspace)} className="quiet-link">Download original</a>
@@ -204,22 +201,6 @@ function DocumentDetail({ source, workspace, sourceApi, onChangeDocument }: {
         </dl>
         {document.citationText && <p className="mt-3 text-copy">{document.citationText}</p>}
       </details>
-      {linkedRecords.length > 0 && (
-        <details className="mt-4 text-sm">
-          <summary className="w-fit cursor-pointer rounded text-copy">Linked records</summary>
-          <ul className="mt-3 space-y-2">
-            {linkedRecords.map((record) => (
-              <li key={record.code}>
-                <RouteLink href={workspaceHref({ page: 'connections', workspace, record: record.entityId })}
-                  className="inline-flex items-center gap-2 text-left text-link hover:underline"
-                >
-                  {record.name}<ArrowRight aria-hidden="true" className="size-4 shrink-0" />
-                </RouteLink>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
       {editing && onChangeDocument && <DocumentEditor document={document}
         onSave={(changes) => onChangeDocument(document.id, changes)} onClose={() => setEditing(false)} />}
     </article>
