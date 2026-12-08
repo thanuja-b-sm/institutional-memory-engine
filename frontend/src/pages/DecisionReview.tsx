@@ -3,6 +3,7 @@ import { ApiError } from '../services/api/apiClient';
 import type { DecisionDetail, DecisionFields, ReviewOutcome, ReviewView } from '../types/decision';
 import type { EvidenceReference } from '../types/memory';
 import { Citations, IdentifierFields, RecordMatching, SelectedEvidence, recordHref, type MatchingProps } from '../components/common/RecordMatching';
+import { GeminiReview } from './GeminiReview';
 import { RouteLink } from '../components/common/RouteLink';
 
 export const outcomeLabel: Record<ReviewOutcome, string> = {
@@ -53,6 +54,7 @@ export function DecisionReview({ decision, review, canEdit, onSave, ...matching 
   const [base, setBase] = useState(review);
   const [fields, setFields] = useState(review.fields);
   const [evidence, setEvidence] = useState(review.evidence);
+  const [matches, setMatches] = useState<EvidenceReference[]>([]);
   const [outcome, setOutcome] = useState<ReviewOutcome>(review.baseVersionId ? 'reaffirm' : 'approve');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -140,7 +142,9 @@ export function DecisionReview({ decision, review, canEdit, onSave, ...matching 
       <RecordMatching {...matching} context={{
         decisionId: decision.id, incidentId: base.incidentId ?? undefined,
         identifiers: fields.identifiers.filter((item) => item.value.trim()),
-      }} selected={evidence} onToggle={(item) => { if (!busy) setEvidence((items) => togglePassage(items, item)); }} />
+      }} selected={evidence} onPassages={setMatches} onToggle={(item) => { if (!busy) setEvidence((items) => togglePassage(items, item)); }} />
+      {!isInitial && <GeminiReview workspace={workspace} api={api} follow={follow} decisionId={decision.id}
+        reviewId={base.id} passages={matches} />}
       {error && <p role="alert" className="text-sm text-feedback">{error}</p>}
       {saved && <p role="status" className="text-sm text-copy">Draft saved.</p>}
       {conflict ? <div className="flex flex-wrap items-center gap-3">

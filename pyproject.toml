@@ -22,6 +22,8 @@ dependencies = [
     "boto3",
     "psutil",
     "pgvector",
+    "google-genai",
+    "httpx2",
 ]
 
 [project.optional-dependencies]

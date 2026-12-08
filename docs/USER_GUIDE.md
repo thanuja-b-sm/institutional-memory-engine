@@ -49,3 +49,9 @@ Open **Decisions** in the workspace header. Under **Incidents**, choose **Log in
 From an incident, choose **Choose a decision to review**. Search by identifier or keywords, then open a match or select a decision from the list. Choose **Review from this incident**. You can also start a review directly from an active decision. To register a decision for the first time, choose **Draft a decision**, fill in its details, and approve the initial version.
 
 Use **Save draft** to continue later. To record an outcome, choose reaffirm, revise, or defer, add a reason, and select **Record outcome**. Find earlier versions, reviewers, reasons, and source passages under **Review history**. When another editor saves first, reload the current review and choose which draft to keep before retrying.
+
+## 6. Compare evidence with Gemini
+
+A workspace owner or admin can enable **Gemini review assistance** in **Workspace settings** after the server operator configures a key and confirms the workspace is approved for provider use.
+
+Open a review for an approved decision and use **Find matches**. Under **Compare with Gemini**, select up to eight current passages and choose **Preview what will be sent**. Check the exact decision context and excerpts. Choose **Send selected excerpts** to request a comparison, then open the citations to check the findings against the original passages. Use **Evidence still needed** to see gaps. You can record a manual outcome if evidence is insufficient or Gemini is unavailable.

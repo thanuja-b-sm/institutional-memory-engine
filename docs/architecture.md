@@ -39,3 +39,9 @@ Decision matching can combine full-text ranking and exact pgvector cosine rankin
 Decisions have a workspace-owned identity and a pointer to their active version. An open review holds proposed fields and evidence and is bound to the current version. The decision row serializes edits and outcomes. Revision tokens reject stale writes. Approvals write the outcome, version, and pointer in one transaction. Reaffirming or deferring writes an outcome against the existing version.
 
 Incident, review, and version citations use the same source and passage ownership checks as findings. The record matcher ranks explicit review links and exact asset or lot identifiers ahead of full-text hits.
+
+## External comparison
+
+An organization-level approval gates Gemini. A preview binds the editor, review, active version, selected passage IDs, provider configuration and content digest. Approval expires after ten minutes. The app rechecks those constraints and consumes the request before the network call. Gemini receives the approved decision context and selected excerpts, with request-local citation labels.
+
+Generation runs independently of review outcomes. The response validator resolves labels to the supplied passage IDs and checks quotes against the outgoing excerpt. The app stores preview metadata for expiry and rate limits. Prompts and model answers are handled in memory.

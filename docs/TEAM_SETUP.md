@@ -89,3 +89,9 @@ backend/.venv/bin/python -m app.retrieval_index index --watch
 Set `RETRIEVAL_PROFILE=hybrid` in the backend environment and restart the app. The worker picks up existing and new passages. Omit `--watch` for a one-time backfill. The model cache stays local and can be moved with `RETRIEVAL_MODEL_CACHE`. For the cross-encoder candidate, prepare with `--rerank` and set `RETRIEVAL_PROFILE=rerank`.
 
 To reproduce the English benchmark, set `TEST_DATABASE_URL` to a disposable migrated database. From `backend`, run `.venv/bin/python -m benchmarks.retrieval` (Windows PowerShell uses `.\.venv\Scripts\python.exe`). The benchmark reports held-out Recall@8, nDCG@8, exact-identifier hits, results on no-evidence queries, and warmed p95 latency across all three profiles.
+
+## Optional Gemini comparison
+
+Set `GEMINI_API_KEY` in the server environment or the ignored root `.env`, then restart FastAPI. `GEMINI_MODEL` defaults to `gemini-3.8-flash`. Use an approved billing-enabled project before sending institutional evidence. Enable the provider from Workspace settings only after the workspace's data is approved for this use.
+
+To check the integration, create a disposable workspace with synthetic notes. Approve a synthetic decision, open a review, and select a passage in **Compare with Gemini**. Confirm the preview contains the intended decision fields and excerpts. Send the comparison, check that its citations open the corresponding passages, and disable Gemini in that workspace when the check is finished.

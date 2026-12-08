@@ -24,6 +24,7 @@ from app.models.memory_insight import InsightSeverity, InsightStatus, MemoryInsi
 from app.models.organization import Organization
 from app.models.passage_embedding import PassageEmbedding
 from app.models.relationship import EvidenceStatus, Relationship, ReviewStatus
+from app.models.review_assistance import ReviewAssistance
 from app.models.source import EvidenceArtifact, ExtractionRevision, Source, SourceChunk, SourceStatus
 
 __all__ = [
@@ -53,6 +54,7 @@ __all__ = [
     "PassageEmbedding",
     "Relationship",
     "RelationshipEvidence",
+    "ReviewAssistance",
     "ReviewStatus",
     "Source",
     "SourceChunk",
