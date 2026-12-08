@@ -8,7 +8,9 @@ Use the Documents library as the reference for finding, adding, and inspecting e
 
 ## Visual language
 
-Use one system sans-serif stack with clear size and weight steps. Set body text at 16 px and keep reading lines near 70 characters. Use a 4 px spacing scale, neutral surfaces, subtle dividers, and a single accent for primary actions, links, and focus. Use semantic warning and error colors with text labels. Keep controls comfortable on touch and let layouts reflow before truncating key information.
+Use the workspace theme in `frontend/src/index.css` for color, typography, surfaces, controls, and focus. A feature view should read as part of the same app when reached from the workspace navigation. Extend shared tokens when a reusable need comes up. Use semantic warning and error colors with text labels.
+
+Center focused views within the workspace content area. Give the back link, title, mode switcher, inputs, queue, and primary action a common content width. Keep desktop gutters even and let the layout reflow on narrow viewports. Keep controls comfortable on touch.
 
 Use shared buttons, inputs, links, and feedback patterns. Give each control an accessible name, a visible focus state, and a useful disabled or busy state where applicable. Keep text at WCAG AA contrast and honor reduced-motion preferences. Use status announcements for asynchronous operations.
 

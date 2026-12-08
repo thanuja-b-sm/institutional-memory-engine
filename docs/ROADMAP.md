@@ -35,6 +35,7 @@ Assign a teammate to each owner role before work begins. Move items through **Pl
 [Implementation plan](plans/02-evidence-intake.md) · [UI and UX rulebook](UI_UX_RULEBOOK.md) · [User walkthrough](USER_GUIDE.md#3-add-and-find-evidence--ev-01)
 
 - Fresh PostgreSQL 17 migration and Alembic schema check passed.
+- Documents uses the shared workspace theme. Intake and source detail share a centered frame.
 - Desktop and mobile Chrome smoke covered keyboard entry, a mixed five-file queue, a selective retry, byte-exact original download, scoped search, a typed note, and archive filtering.
 - 45 backend tests and 10 frontend tests passed. Typecheck and the production build passed.
 - Local near-limit checks accepted a 48.7 MB, 975-page PDF, a 9.8 MB TXT, roughly 19 MB each of CSV and TSV, and a 255 KB note.

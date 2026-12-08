@@ -34,7 +34,7 @@ export function SourcesPage(props: SourcesPageProps) {
 
   return (
     <div className="evidence-surface">
-      <div className="evidence-frame">
+      <div className={`evidence-frame${intake || selectedId ? ' evidence-frame--focused' : ''}`}>
         {(intake || selectedId) && <RouteLink href={libraryHref} className="ev-back">
           <ArrowLeft size={16} aria-hidden="true" /> Documents
         </RouteLink>}
