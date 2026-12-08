@@ -4,6 +4,12 @@
 
 Use the email and password provided by your workspace operator. The workspace menu lists workspaces you can access. Owners and admins can create an empty workspace from that menu. Follow the [setup guide](TEAM_SETUP.md#initialize-an-empty-workspace) to provision the first workspace and owner.
 
+## Manage a workspace
+
+Owners and admins can open **Workspace settings** from the workspace menu. Save a new name or add a teammate using their existing account email. Choose **Viewer** for read and search access or **Member** to allow uploads and finding changes. Change the role in the Members list, or choose **Remove** and confirm to revoke access.
+
+After a teammate is added, they can sign in again or use **Refresh access** if their workspace link shows an access message.
+
 ## Upload and find evidence
 
 1. Open **Documents** and upload a PDF with selectable text, UTF-8 TXT, or UTF-8 CSV. Use the file picker or drop a file in the upload area.

@@ -8,6 +8,7 @@ import { OverviewPage } from './pages/OverviewPage';
 import { SearchPage } from './pages/SearchPage';
 import { PageState } from './components/common/PageHeading';
 import { LoginPage } from './pages/LoginPage';
+import { WorkspaceSettingsPage } from './pages/WorkspaceSettingsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SourcesPage } from './pages/SourcesPage';
 import { loginHref, navigate, readWorkspaceRoute, useWorkspaceLocation, workspaceHref, type WorkspaceRoute } from './utils/workspaceRoute';
@@ -33,9 +34,18 @@ export default function App() {
     return <LoginPage initialError={auth.authError} onLogin={auth.login} />;
   }
 
+  if (auth.user.memberships.length === 0) {
+    return <PageState>
+      You don’t have access to any workspaces. Ask a workspace owner to add your account.
+      <button className="action mt-4" onClick={() => void auth.refreshSession()}>Refresh access</button>
+      <button className="action mt-4" onClick={() => void auth.logout()}>Sign out</button>
+    </PageState>;
+  }
+
   if (!organizationId || !auth.user.memberships.some((item) => item.organizationId === organizationId)) {
     return <PageState error>
       You don’t have access to this workspace.
+      <button className="action mt-4" onClick={() => void auth.refreshSession()}>Refresh access</button>
       <RouteLink href={workspaceHref({ page: 'overview' })} className="mt-3 block text-link underline">Return to my workspace</RouteLink>
     </PageState>;
   }
@@ -61,10 +71,11 @@ function Workspace({ organizationId, route, auth, user }: {
     setEvidence(undefined);
   }, [route.page, route.finding]);
 
-  if (failed) return <PageState error retry={retry}>Couldn’t load the workspace.</PageState>;
+  if (failed) return <PageState error retry={() => void auth.refreshSession().then(retry)}>Couldn’t load the workspace.</PageState>;
   if (!data) return <PageState>Loading the workspace…</PageState>;
   const { organization, organizations, insights, sources } = data;
   const role = user.memberships.find((member) => member.organizationId === organizationId)?.role;
+  const canManage = role === 'owner' || role === 'admin';
   const canEdit = role === 'owner' || role === 'admin' || role === 'member';
   const canCreateWorkspace = user.memberships.some(({ role }) => role === 'owner' || role === 'admin');
   const createWorkspace = async (name: string) => {
@@ -127,7 +138,7 @@ function Workspace({ organizationId, route, auth, user }: {
   return (
     <div className="flex h-dvh min-w-0 flex-col overflow-hidden">
       <WorkspaceHeader route={route} organizations={organizations} activeOrg={organization} name={user.fullName} onLogout={() => void auth.logout()}
-        onCreateWorkspace={canCreateWorkspace ? createWorkspace : undefined} />
+        canManage={canManage} onCreateWorkspace={canCreateWorkspace ? createWorkspace : undefined} />
       {actionError && <p role="alert" className="px-5 pt-3 text-sm text-feedback">{actionError}</p>}
       <main ref={main} className="min-h-0 flex-1 overflow-y-auto">
         {route.page === 'overview' && (
@@ -148,6 +159,13 @@ function Workspace({ organizationId, route, auth, user }: {
             finding={insights.find(({ id }) => id === route.finding)} onOpenEvidence={setEvidence}
             onSaveFinding={canEdit ? saveFinding : undefined} />
         )}
+        {route.page === 'settings' && (canManage ? (
+          <WorkspaceSettingsPage organization={organization} api={memoryApi}
+            onRename={(updated) => update((current) => ({
+              ...current, organization: updated,
+              organizations: current.organizations.map((item) => item.id === updated.id ? updated : item),
+            }))} />
+        ) : <PageState error>Only workspace owners and admins can manage this workspace.</PageState>)}
         {route.page === 'account' && (
           <SettingsPage onListSessions={auth.listSessions}
             onRevokeSession={async (id) => { await auth.revokeSession(id); }}

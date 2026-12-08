@@ -9,12 +9,19 @@ import {
   UpdateInsightStatusRequest,
   UploadSourceInput,
   WorkspaceData,
+  WorkspaceMember,
+  ManagedWorkspaceRole,
 } from '../../types/memory';
 
 /**
  * Authoritative frontend API contract backed exclusively by the FastAPI PostgreSQL backend.
  */
 export interface MemoryApi {
+  renameWorkspace(workspace: string, name: string): Promise<Organization>;
+  listMembers(workspace: string, signal: AbortSignal): Promise<{ members: WorkspaceMember[] }>;
+  assignMember(workspace: string, email: string, role: ManagedWorkspaceRole): Promise<WorkspaceMember>;
+  changeMemberRole(workspace: string, id: string, role: ManagedWorkspaceRole): Promise<WorkspaceMember>;
+  removeMember(workspace: string, id: string): Promise<void>;
   createWorkspace(name: string): Promise<Organization>;
   getOrganization(organizationId?: string): Promise<Organization>;
   getWorkspace(organizationId: string, signal: AbortSignal): Promise<WorkspaceData>;

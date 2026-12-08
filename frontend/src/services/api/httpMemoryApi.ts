@@ -9,6 +9,8 @@ import {
   UpdateInsightStatusRequest,
   UploadSourceInput,
   WorkspaceData,
+  WorkspaceMember,
+  ManagedWorkspaceRole,
 } from '../../types/memory';
 import { ApiClient } from './apiClient';
 import { MemoryApi } from './MemoryApi';
@@ -22,6 +24,34 @@ export class HttpMemoryApi implements MemoryApi {
 
   constructor(client: ApiClient = new ApiClient()) {
     this.client = client;
+  }
+
+  public renameWorkspace(workspace: string, name: string): Promise<Organization> {
+    return this.client.requestJson(`/organization/${encodeURIComponent(workspace)}`, {
+      method: 'PATCH', body: { name },
+    });
+  }
+
+  public listMembers(workspace: string, signal: AbortSignal): Promise<{ members: WorkspaceMember[] }> {
+    return this.client.requestJson(`/organization/${encodeURIComponent(workspace)}/members`, { signal });
+  }
+
+  public assignMember(workspace: string, email: string, role: ManagedWorkspaceRole): Promise<WorkspaceMember> {
+    return this.client.requestJson(`/organization/${encodeURIComponent(workspace)}/members`, {
+      method: 'POST', body: { email, role },
+    });
+  }
+
+  public changeMemberRole(workspace: string, id: string, role: ManagedWorkspaceRole): Promise<WorkspaceMember> {
+    return this.client.requestJson(`/organization/${encodeURIComponent(workspace)}/members/${encodeURIComponent(id)}`, {
+      method: 'PATCH', body: { role },
+    });
+  }
+
+  public removeMember(workspace: string, id: string): Promise<void> {
+    return this.client.requestJson(`/organization/${encodeURIComponent(workspace)}/members/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
   }
 
   public createWorkspace(name: string): Promise<Organization> {

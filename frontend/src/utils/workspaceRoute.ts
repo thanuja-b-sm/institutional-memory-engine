@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-export type WorkspacePage = 'overview' | 'search' | 'documents' | 'account';
+export type WorkspacePage = 'overview' | 'search' | 'documents' | 'account' | 'settings';
 
 export interface WorkspaceRoute {
   page: WorkspacePage;
@@ -14,6 +14,7 @@ const segments: Record<WorkspacePage, string> = {
   search: 'search',
   documents: 'documents',
   account: 'account',
+  settings: 'settings',
 };
 const pages = Object.keys(segments) as WorkspacePage[];
 
