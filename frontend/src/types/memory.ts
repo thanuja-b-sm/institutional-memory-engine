@@ -212,3 +212,12 @@ export interface FindingWrite {
   summary: string;
   chunkIds?: number[];
 }
+
+export type ManagedWorkspaceRole = 'member' | 'viewer';
+
+export interface WorkspaceMember {
+  id: string;
+  name: string;
+  email: string;
+  role: MembershipRole;
+}

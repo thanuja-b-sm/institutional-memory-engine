@@ -66,6 +66,20 @@ Returns basic service metadata and endpoint pointers.
 
 An account that owns or administers a workspace can create a new empty workspace with `{ name }`. Returns `201` with the new organization and grants the creator owner access.
 
+### Workspace administration
+
+These routes require owner or admin membership in the target workspace. Mutations also require the trusted Origin and CSRF token.
+
+| Method and path | Input | Result |
+| --- | --- | --- |
+| `PATCH /api/v1/organization/{workspaceId}` | `{ name }` | Updated workspace. |
+| `GET /api/v1/organization/{workspaceId}/members` | — | `{ members }`, with membership ID, name, email, and role. |
+| `POST /api/v1/organization/{workspaceId}/members` | `{ email, role }` | `201` for a new membership or `200` for a same-role retry. |
+| `PATCH /api/v1/organization/{workspaceId}/members/{membershipId}` | `{ role }` | Updated membership. |
+| `DELETE /api/v1/organization/{workspaceId}/members/{membershipId}` | — | `204` after removal. |
+
+Managed roles are `viewer` and `member`. Assignment uses an exact match against a normalized email for an active account. An unavailable account or membership returns `404`. Assignment with a different existing role returns `409`. Owner and admin memberships are protected. Access checks use current memberships on subsequent requests, including requests from already signed-in accounts.
+
 ### `GET /api/v1/workspace`
 
 Returns the authorized workspace, accessible workspaces, findings with evidence references, and document summaries. Open a document to fetch its passages. Accepts `organizationId`.

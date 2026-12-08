@@ -19,13 +19,14 @@ interface WorkspaceHeaderProps {
   route: WorkspaceRoute;
   organizations: Organization[];
   activeOrg: Organization;
+  canManage?: boolean;
   onCreateWorkspace?: (name: string) => Promise<void>;
 }
 
 const menuItem = 'flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-elevated';
 
 export function WorkspaceHeader({
-  route, organizations, activeOrg, name, onLogout, onCreateWorkspace,
+  route, organizations, activeOrg, name, onLogout, canManage, onCreateWorkspace,
 }: WorkspaceHeaderProps) {
   const workspace = activeOrg.id;
   const [creating, setCreating] = useState(false);
@@ -67,6 +68,11 @@ export function WorkspaceHeader({
                   {organization.id === workspace && <Check aria-hidden="true" className="size-4 shrink-0 text-link" />}
                 </RouteLink>
               ))}
+              {canManage && (
+                <RouteLink href={workspaceHref({ page: 'settings', workspace })} className={menuItem} onClick={close}>
+                  Workspace settings
+                </RouteLink>
+              )}
               {onCreateWorkspace && <button type="button" className={`${menuItem} text-link`} onClick={() => {
                 close();
                 setWorkspaceName('');

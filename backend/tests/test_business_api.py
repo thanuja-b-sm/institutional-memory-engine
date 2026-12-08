@@ -472,3 +472,68 @@ def test_browser_creates_multiple_workspaces_owned_by_requester(seeded_client):
     user = client.get("/api/v1/auth/me").json()["user"]
     owner_ids = {m["organizationId"] for m in user["memberships"] if m["role"] == "owner"}
     assert first.json()["id"] in owner_ids and second.json()["id"] in owner_ids
+
+
+def test_workspace_management_applies_to_existing_sessions(seeded_client):
+    owner, sessions, headers = seeded_client
+    with sessions.begin() as db:
+        db.add(User(id="usr-w01", email="teammate@example.test", full_name="Teammate",
+                    password_hash=hash_password("correct-horse-battery-staple"), is_active=True))
+
+    base = "/api/v1/organization/org-alpha-test"
+    members = f"{base}/members"
+    renamed = owner.patch(base, json={"name": "  Dispatch  "}, headers=headers)
+    assert renamed.status_code == 200
+    workspace = owner.get("/api/v1/workspace").json()
+    assert workspace["organization"]["name"] == workspace["organizations"][0]["name"] == "Dispatch"
+    assert owner.patch(base, json={"name": "  "}, headers=headers).status_code == 422
+    [owner_row] = owner.get(members).json()["members"]
+    assert owner.patch(f"{members}/{owner_row['id']}", json={"role": "viewer"}, headers=headers).status_code == 403
+    assert owner.delete(f"{members}/{owner_row['id']}", headers=headers).status_code == 403
+    assert owner.post(members, json={"role": "viewer", "email": "missing@example.test"}, headers=headers).status_code == 404
+    assert owner.post(members, json={"role": "owner", "email": "teammate@example.test"}, headers=headers).status_code == 422
+
+    upload = owner.post("/api/v1/sources/upload", files={"file": ("dispatch.txt", b"Dispatch sign-off checklist.")}, headers=headers)
+    source_id = upload.json()["id"]
+    source = f"/api/v1/sources/{source_id}?organizationId=org-alpha-test"
+    original = f"/api/v1/sources/{source_id}/original?organizationId=org-alpha-test"
+    search = {"organizationId": "org-alpha-test", "question": "dispatch checklist", "sourceIds": [source_id]}
+    passage = owner.post("/api/v1/memory/search", json=search, headers=headers).json()["passages"][0]
+    finding = owner.post("/api/v1/insights", headers=headers, json={
+        "title": "Dispatch", "summary": "Sign off.", "chunkIds": [passage["sourceChunkId"]],
+    }).json()
+    finding_url = f"/api/v1/insights/{finding['id']}?organizationId=org-alpha-test"
+
+    with TestClient(owner.app) as teammate:
+        login = teammate.post("/api/v1/auth/login", headers={"Origin": TEST_ORIGIN},
+                              json={"email": "teammate@example.test", "password": "correct-horse-battery-staple"})
+        assert login.status_code == 200
+        teammate_headers = {"Origin": TEST_ORIGIN, "X-CSRF-Token": login.json()["csrfToken"]}
+        assert teammate.get("/api/v1/auth/me").json()["user"]["memberships"] == []
+        assert teammate.get(source).status_code == 403
+        payload = {"email": "Teammate@Example.Test", "role": "viewer"}
+        assert owner.post(members, json=payload).status_code == 403
+        assigned = owner.post(members, json=payload, headers=headers)
+        assert assigned.status_code == 201, assigned.text
+        member_id = assigned.json()["id"]
+        repeated = owner.post(members, json=payload, headers=headers)
+        assert repeated.status_code == 200 and repeated.json()["id"] == member_id
+        assert owner.post(members, json={**payload, "role": "member"}, headers=headers).status_code == 409
+        assert teammate.get(members).status_code == 403
+        assert teammate.get(original).status_code == 200
+        assert teammate.get(finding_url).json()["evidence"][0]["sourceChunkId"] == passage["sourceChunkId"]
+        assert teammate.post("/api/v1/memory/search", headers=teammate_headers, json=search).status_code == 200
+        assert teammate.patch(finding_url, headers=teammate_headers, json={"status": "reviewed"}).status_code == 403
+        upload_path = "/api/v1/sources/upload?organizationId=org-alpha-test"
+        note = {"file": ("new.txt", b"Secondary note.")}
+        assert teammate.post(upload_path, files=note, headers=teammate_headers).status_code == 403
+
+        other = owner.post("/api/v1/organization", headers=headers, json={"name": "Other"}).json()
+        assert owner.delete(f"/api/v1/organization/{other['id']}/members/{member_id}", headers=headers).status_code == 404
+        assert owner.patch(f"{members}/{member_id}", json={"role": "member"}, headers=headers).status_code == 200
+        assert teammate.post(upload_path, files=note, headers=teammate_headers).status_code == 201
+        assert owner.delete(f"{members}/{member_id}", headers=headers).status_code == 204
+        assert teammate.get("/api/v1/auth/me").json()["user"]["memberships"] == []
+        for url in (source, original, finding_url):
+            assert teammate.get(url).status_code == 403
+        assert teammate.post("/api/v1/memory/search", headers=teammate_headers, json=search).status_code == 403
