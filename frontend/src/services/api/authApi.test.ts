@@ -363,6 +363,7 @@ test('Empty workspace states render cleanly across all views without fabricated 
       sourceApi: {
         getSourceLibrary: async () => { throw new Error('No sources'); },
         getSource: async () => { throw new Error('No sources'); },
+        getPassage: async () => { throw new Error('No sources'); },
         getSourceDownloadUrl: () => '',
       },
     })
@@ -458,6 +459,7 @@ test('Finding evidence retains its source locator and search link', () => {
       sourceApi: {
         getSourceLibrary: async () => { throw new Error('Source detail only'); },
         getSource: async () => document,
+        getPassage: async () => { throw new Error('Source detail only'); },
         getSourceDownloadUrl: () => '/api/v1/sources/SRC-004/original',
       },
     })

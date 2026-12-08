@@ -16,10 +16,11 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    select,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, column_property, mapped_column
 
 from app.models.base import Base, TimestampMixin, utc_now
 
@@ -142,6 +143,7 @@ class SourceChunk(Base):
 
     __tablename__ = "source_chunks"
     __table_args__ = (
+        UniqueConstraint("source_id", "id"),
         UniqueConstraint("revision_id", "chunk_index"),
         ForeignKeyConstraint(
             ["source_id", "revision_id"],
@@ -209,3 +211,15 @@ class SourceOriginal(Base):
         ForeignKey("sources.id", ondelete="CASCADE"), primary_key=True
     )
     content: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+
+
+Source.has_original = column_property(
+    select(EvidenceArtifact.source_id)
+    .where(EvidenceArtifact.source_id == Source.id)
+    .correlate_except(EvidenceArtifact)
+    .exists()
+    | select(SourceOriginal.source_id)
+    .where(SourceOriginal.source_id == Source.id)
+    .correlate_except(SourceOriginal)
+    .exists()
+)

@@ -19,6 +19,7 @@ from app.models import (
     SourceChunk,
 )
 from app.models.base import utc_now
+from app.models.source import SourceStatus
 from app.services.auth_service import (
     READ_ROLES,
     WRITE_ROLES,
@@ -27,12 +28,14 @@ from app.services.auth_service import (
     authorize_organization_access,
 )
 from app.schemas.memory import (
+    EvidenceReferenceSchema,
     FindingWriteRequest,
     InsightAssumptionSideSchema,
     InsightEvidenceItemSchema,
     InsightSchema,
     InsightStatusUpdateRequest,
     OrganizationSchema,
+    PassageDetailSchema,
     PassageLocator,
     SourceChunkSchema,
     SourceSchema,
@@ -159,7 +162,7 @@ def list_sources(
         return [_serialize_source(source, []) for source in sources]
 
     # Older source records can include stored excerpts. Read uploaded passages on demand.
-    source_ids = [source.id for source in sources if not source.metadata_.get("hasOriginal")]
+    source_ids = [source.id for source in sources if not source.has_original]
     chunk_rows = db.scalars(
         select(SourceChunk)
         .where(SourceChunk.source_id.in_(source_ids))
@@ -211,12 +214,68 @@ def passage_locator(chunk: SourceChunk) -> PassageLocator | None:
     if chunk.locator_kind is not None:
         return PassageLocator(kind=chunk.locator_kind, start=chunk.locator_start, end=chunk.locator_end)
     page = chunk.pdf_page
-    return PassageLocator(kind="page", start=page, end=page) if page else None
+    return PassageLocator(kind="page", start=page, end=page) if page and page > 0 else None
 
 
 def active_passages(statement):
     return statement.join(ExtractionRevision, ExtractionRevision.id == SourceChunk.revision_id).where(
         ExtractionRevision.superseded_at.is_(None),
+    )
+
+
+def eligible_passages(statement):
+    return active_passages(statement).where(
+        Source.status == SourceStatus.COMPLETED.value,
+        Source.archived_at.is_(None),
+        or_(Source.has_original, SourceChunk.metadata_["verbatim"].as_boolean().is_(True)),
+    )
+
+
+def serialize_passage(source: Source, chunk: SourceChunk) -> EvidenceReferenceSchema:
+    locator = passage_locator(chunk)
+    return EvidenceReferenceSchema(
+        id=f"chunk-{chunk.id}",
+        organization_id=source.organization_id,
+        source_id=source.id,
+        revision_id=chunk.revision_id,
+        source_chunk_id=chunk.id,
+        document_code=source.metadata_.get("code") or source.id,
+        document_title=source.name,
+        page_number=chunk.page_number,
+        locator=locator,
+        pdf_page=locator.start if locator and locator.kind == "page" else None,
+        section=chunk.chapter_section,
+        heading=chunk.heading,
+        excerpt=chunk.content,
+        verbatim=chunk.verbatim,
+        captured_at=_format_iso(source.uploaded_at),
+        publication_date=source.publication_date,
+    )
+
+
+def get_passage_detail(
+    db: Session, *, auth: AuthContext, organization_id: str, source_id: str, chunk_id: int,
+) -> PassageDetailSchema:
+    org = require_organization(db, auth=auth, organization_id=organization_id)
+    match = db.execute(
+        select(Source, SourceChunk, ExtractionRevision.superseded_at)
+        .join(SourceChunk, SourceChunk.source_id == Source.id)
+        .join(ExtractionRevision, ExtractionRevision.id == SourceChunk.revision_id)
+        .where(Source.organization_id == org.id, Source.id == source_id, SourceChunk.id == chunk_id)
+    ).one_or_none()
+    if match is None:
+        raise NotFoundError("This passage is unavailable.")
+    source, chunk, superseded_at = match
+    neighbors = select(SourceChunk).where(SourceChunk.revision_id == chunk.revision_id)
+    index = SourceChunk.chunk_index
+    previous = db.scalar(neighbors.where(index < chunk.chunk_index).order_by(index.desc()).limit(1))
+    following = db.scalar(neighbors.where(index > chunk.chunk_index).order_by(index).limit(1))
+    return PassageDetailSchema(
+        source=_serialize_source(source, []),
+        passage=serialize_passage(source, chunk),
+        previous=serialize_passage(source, previous) if previous is not None else None,
+        following=serialize_passage(source, following) if following is not None else None,
+        superseded=superseded_at is not None,
     )
 
 
@@ -275,7 +334,7 @@ def get_source(
 
 def _serialize_source(src: Source, src_chunks: Sequence[SourceChunk]) -> SourceSchema:
     meta = src.metadata_ or {}
-    has_original = meta.get("hasOriginal", False)
+    has_original = src.has_original
     return SourceSchema(
         id=src.id,
         code=str(meta.get("code") or src.id),
@@ -348,8 +407,10 @@ def _serialize_insight(
         chunk = _linked_chunk(ev, chunk_map)
         evidence_items.append(
             InsightEvidenceItemSchema(
+                id=ev.id,
                 source_id=ev.source_id,
                 source_chunk_id=chunk.id if chunk is not None else None,
+                locator=passage_locator(chunk) if chunk is not None else None,
                 evidence_role=ev.evidence_role,  # type: ignore[arg-type]
                 evidence_classification=ev.evidence_classification,  # type: ignore[arg-type]
                 page_number=chunk.page_number if chunk is not None else ev.page_number,
@@ -530,11 +591,19 @@ def write_finding(
     current_ids = {link.source_chunk_id for link in links if link.source_chunk_id is not None}
     requested_ids = set(payload.chunk_ids) if payload.chunk_ids is not None else current_ids
     additions = requested_ids - current_ids
-    chunks = db.scalars(
-        select(SourceChunk).join(Source, Source.id == SourceChunk.source_id).where(
-            Source.organization_id == insight.organization_id, Source.archived_at.is_(None), SourceChunk.id.in_(additions),
+    chunks: Sequence[SourceChunk] = []
+    if additions:
+        candidates = select(SourceChunk).join(Source, Source.id == SourceChunk.source_id).where(
+            Source.organization_id == insight.organization_id, SourceChunk.id.in_(additions),
         )
-    ).all() if additions else []
+        # Lock sources in a consistent order before checking eligibility in a fresh statement.
+        db.scalars(
+            select(Source.id)
+            .where(Source.id.in_(candidates.with_only_columns(SourceChunk.source_id)))
+            .order_by(Source.id)
+            .with_for_update(read=True, of=Source)
+        ).all()
+        chunks = db.scalars(eligible_passages(candidates)).all()
     if {chunk.id for chunk in chunks} != additions:
         raise ValueError("Choose available passages from this workspace.")
 
@@ -552,7 +621,8 @@ def write_finding(
             db.delete(link)
     for chunk in chunks:
         db.add(InsightEvidence(
-            insight_id=insight.id, source_id=chunk.source_id, source_chunk_id=chunk.id,
+            organization_id=insight.organization_id, insight_id=insight.id,
+            source_id=chunk.source_id, source_chunk_id=chunk.id,
             evidence_role="contextual",
         ))
     db.commit()

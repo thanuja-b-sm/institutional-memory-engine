@@ -383,6 +383,7 @@ def seed_test_workspace(
     insight_evidence = [
         InsightEvidence(
             insight_id="INS-1",
+            organization_id="org-alpha-test",
             source_id="SRC-T1",
             source_chunk_id=chunk_1.id,
             evidence_role="contextual",
@@ -390,6 +391,7 @@ def seed_test_workspace(
         ),
         InsightEvidence(
             insight_id="INS-1",
+            organization_id="org-alpha-test",
             source_id="SRC-T1",
             source_chunk_id=chunk_2.id,
             evidence_role="challenges",

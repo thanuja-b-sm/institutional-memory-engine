@@ -7,6 +7,7 @@ export interface WorkspaceRoute {
   workspace?: string;
   finding?: string;
   document?: string;
+  passage?: string;
   intake?: 'files' | 'note';
 }
 
@@ -54,7 +55,7 @@ export function readWorkspaceRoute(href: string): WorkspaceRoute {
   if (page === 'documents') {
     const add = url.searchParams.get('add');
     if (!detail && (add === 'files' || add === 'note')) return { page, workspace, intake: add };
-    return { page, workspace, document: detail };
+    return { page, workspace, document: detail, ...(detail && { passage: url.searchParams.get('passage') ?? undefined }) };
   }
   if (page === 'search') {
     return {
@@ -66,13 +67,16 @@ export function readWorkspaceRoute(href: string): WorkspaceRoute {
   return { page, workspace };
 }
 
-export function workspaceHref({ page, workspace, finding, document, intake }: WorkspaceRoute): string {
+export function workspaceHref({ page, workspace, finding, document, passage, intake }: WorkspaceRoute): string {
   if (!workspace) return '/';
   const root = `/workspaces/${encodeURIComponent(workspace)}`;
   if (page === 'overview') return finding ? `${root}/findings/${encodeURIComponent(finding)}` : root;
   const path = `${root}/${segments[page]}`;
   if (page === 'documents' && intake) return `${path}?add=${intake}`;
-  if (page === 'documents' && document) return `${path}/${encodeURIComponent(document)}`;
+  if (page === 'documents' && document) {
+    const query = passage === undefined ? '' : `?${new URLSearchParams({ passage })}`;
+    return `${path}/${encodeURIComponent(document)}${query}`;
+  }
   if (page === 'search') {
     const query = new URLSearchParams();
     if (document) query.set('document', document);
@@ -100,9 +104,9 @@ export function useWorkspaceLocation() {
   return useSyncExternalStore(subscribe, currentHref, () => '/');
 }
 
-export function navigate(href: string, replace = false) {
+export function navigate(href: string, replace = false, state: unknown = null) {
   if (href === currentHref()) return;
-  if (replace) window.history.replaceState(null, '', href);
-  else window.history.pushState(null, '', href);
+  if (replace) window.history.replaceState(state, '', href);
+  else window.history.pushState(state, '', href);
   window.dispatchEvent(new Event('workspace-navigation'));
 }

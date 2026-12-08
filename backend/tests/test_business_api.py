@@ -1,8 +1,11 @@
 """PostgreSQL-backed FastAPI business endpoint integration tests."""
 
 from collections.abc import Generator
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 from hashlib import sha256
 from io import BytesIO
+from time import monotonic, sleep
 from urllib.parse import urlparse, urlunparse
 
 from alembic import command
@@ -12,14 +15,15 @@ from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 import pytest
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import REPO_ROOT, Settings, get_settings
 from app.core.database import get_db
 from app.core.security import hash_password
 from app.main import create_application
-from app.models import Organization, OrganizationMembership, User
-from app.services.evidence_storage import evidence_storage
+from app.models import ExtractionRevision, InsightEvidence, Organization, OrganizationMembership, Source, SourceChunk, User
+from app.services.evidence_storage import StorageError, evidence_storage
 from app.services.source_ingestion import save_evidence
 from tests.fixtures import seed_test_workspace
 
@@ -373,6 +377,10 @@ def test_source_upload_reads_pdf_pages_and_preserves_csv_text(
         source_id = result.json()["id"]
         detail = client.get(f"/api/v1/sources/{source_id}").json()
         assert [(chunk["pageNumber"], chunk["content"]) for chunk in detail["chunks"]] == expected
+        chunk = detail["chunks"][-1]
+        citation = client.get(f"/api/v1/sources/{source_id}/passages/{chunk['id']}?organizationId=org-alpha-test").json()
+        assert citation["passage"]["excerpt"] == chunk["content"]
+        assert citation["passage"]["locator"] == chunk["locator"]
 
 
 def test_upload_errors_do_not_create_source_records(
@@ -466,6 +474,106 @@ def test_document_and_finding_management_preserves_referenced_passages(seeded_cl
     assert client.post(f"{finding_url}/restore", headers=headers).json()["archivedAt"] is None
 
 
+def test_citation_pins_the_passage_and_its_revision(seeded_client, monkeypatch):
+    client, sessions, headers = seeded_client
+    original = ("Start here\n\n" + "Required supervision " * 150 + "\n\nEnd here").encode()
+    source_id = client.post("/api/v1/sources/upload", headers=headers, files={
+        "file": ("procedure.txt", original),
+    }).json()["id"]
+    source_url = f"/api/v1/sources/{source_id}"
+    first, cited, following, last = client.get(source_url).json()["chunks"]
+    chunk_id = cited["id"]
+    passage_url = f"{source_url}/passages/{chunk_id}?organizationId=org-alpha-test"
+    payload = {"title": "Verify supervision", "summary": "Supervision is required.", "chunkIds": [chunk_id]}
+    finding = client.post("/api/v1/insights", headers=headers, json=payload).json()
+    assert finding["evidence"][0]["locator"] == {"kind": "line", "start": 3, "end": 3}
+    response = client.get(passage_url)
+    assert response.headers["cache-control"] == "private, no-store"
+    detail = response.json()
+    assert not detail["superseded"]
+    assert detail["passage"]["organizationId"] == "org-alpha-test"
+    assert detail["passage"]["excerpt"] == cited["content"]
+    assert detail["previous"]["sourceChunkId"] == first["id"]
+    assert detail["following"]["sourceChunkId"] == following["id"]
+    assert detail["passage"]["locator"] == detail["following"]["locator"]
+    assert client.get(f"{source_url}/passages/{chunk_id}").status_code == 422
+    mismatch = client.get(passage_url.replace(source_id, "SRC-T1"))
+    assert mismatch.status_code == 404 and mismatch.headers["cache-control"] == "private, no-store"
+    assert client.get(passage_url.replace("org-alpha-test", "org-beta-test")).status_code == 403
+    workspace = client.post("/api/v1/organization", headers=headers, json={"name": "Other workspace"}).json()
+    assert client.get(passage_url.replace("org-alpha-test", workspace["id"])).status_code == 404
+    assert client.get(passage_url.replace(f"/{chunk_id}?", f"/{last['id']}?")).json()["following"] is None
+
+    with sessions.begin() as db:
+        db.get(ExtractionRevision, detail["passage"]["revisionId"]).superseded_at = datetime.now(timezone.utc)
+        db.flush()
+        revision = ExtractionRevision(source_id=source_id, pipeline_version="test")
+        db.add(revision)
+        db.flush()
+        db.add(SourceChunk(source_id=source_id, revision_id=revision.id, chunk_index=0, content="Updated supervision."))
+        link = db.get(InsightEvidence, finding["evidence"][0]["id"])
+        with pytest.raises(IntegrityError), db.begin_nested():
+            link.source_id = "SRC-T1"
+            db.flush()
+        with pytest.raises(IntegrityError), db.begin_nested():
+            link.organization_id = workspace["id"]
+            db.flush()
+        db.add(InsightEvidence(
+            organization_id="org-alpha-test", insight_id=finding["id"], source_id="SRC-T1",
+            evidence_role="contextual", excerpt="Legacy document reference.",
+        ))
+
+    old = client.get(passage_url).json()
+    assert old["superseded"]
+    assert old["passage"] == detail["passage"] and old["following"] == detail["following"]
+    assert client.post("/api/v1/insights?organizationId=org-alpha-test", headers=headers, json=payload).status_code == 400
+    search = {"organizationId": "org-alpha-test", "question": "supervision", "sourceIds": [source_id]}
+    passages = client.post("/api/v1/memory/search", headers=headers, json=search).json()["passages"]
+    assert [passage["excerpt"] for passage in passages] == ["Updated supervision."]
+    scope = "organizationId=org-alpha-test"
+    assert client.delete(f"{source_url}?{scope}", headers=headers).status_code == 200
+    assert client.get(passage_url).json()["source"]["archivedAt"]
+    assert client.get(f"{source_url}/original?{scope}").content == original
+    assert not client.post("/api/v1/memory/search", headers=headers, json=search).json()["passages"]
+    finding = client.get(f"/api/v1/insights/{finding['id']}?{scope}").json()
+    assert any(item["sourceChunkId"] == chunk_id for item in finding["evidence"])
+    assert any(item["sourceChunkId"] is None and item["excerpt"] == "Legacy document reference."
+               for item in finding["evidence"])
+
+    def unavailable(*_args):
+        raise StorageError("temporary")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("app.services.evidence_storage.LocalEvidenceStorage.open", unavailable)
+        assert client.get(f"{source_url}/original?{scope}").status_code == 503
+        assert client.get(passage_url).status_code == 200
+    assert client.get(f"{source_url}/original?{scope}").content == original
+
+
+def test_finding_attachment_rechecks_eligibility_after_archive_lock(seeded_client):
+    client, sessions, headers = seeded_client
+    source = client.post("/api/v1/sources/note", headers=headers, json={
+        "title": "Procedure", "text": "Inspect before release.",
+    }).json()
+    chunk = client.get(f"/api/v1/sources/{source['id']}").json()["chunks"][0]
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with sessions.begin() as db:
+            blocker_pid = db.scalar(text("SELECT pg_backend_pid()"))
+            db.get(Source, source["id"]).archived_at = datetime.now(timezone.utc)
+            db.flush()
+            attachment = pool.submit(client.post, "/api/v1/insights", headers=headers, json={
+                "title": "Verify procedure", "summary": "Inspect before release.", "chunkIds": [chunk["id"]],
+            })
+            deadline = monotonic() + 5
+            with sessions() as monitor:
+                while not monitor.scalar(text("""
+                    SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE :pid = ANY(pg_blocking_pids(pid)))
+                """), {"pid": blocker_pid}):
+                    assert not attachment.done() and monotonic() < deadline, "Attachment did not wait for archive"
+                    sleep(0.02)
+        assert attachment.result(timeout=5).status_code == 400
+
+
 def test_browser_creates_multiple_workspaces_owned_by_requester(seeded_client):
     client, _, headers = seeded_client
     first = client.post("/api/v1/organization", headers=headers, json={"name": "Operations"})
@@ -502,6 +610,7 @@ def test_workspace_management_applies_to_existing_sessions(seeded_client):
     original = f"/api/v1/sources/{source_id}/original?organizationId=org-alpha-test"
     search = {"organizationId": "org-alpha-test", "question": "dispatch checklist", "sourceIds": [source_id]}
     passage = owner.post("/api/v1/memory/search", json=search, headers=headers).json()["passages"][0]
+    citation = f"/api/v1/sources/{source_id}/passages/{passage['sourceChunkId']}?organizationId=org-alpha-test"
     finding = owner.post("/api/v1/insights", headers=headers, json={
         "title": "Dispatch", "summary": "Sign off.", "chunkIds": [passage["sourceChunkId"]],
     }).json()
@@ -524,6 +633,7 @@ def test_workspace_management_applies_to_existing_sessions(seeded_client):
         assert owner.post(members, json={**payload, "role": "member"}, headers=headers).status_code == 409
         assert teammate.get(members).status_code == 403
         assert teammate.get(original).status_code == 200
+        assert teammate.get(citation).json()["passage"]["excerpt"] == "Dispatch sign-off checklist."
         assert teammate.get(finding_url).json()["evidence"][0]["sourceChunkId"] == passage["sourceChunkId"]
         assert teammate.post("/api/v1/memory/search", headers=teammate_headers, json=search).status_code == 200
         assert teammate.patch(finding_url, headers=teammate_headers, json={"status": "reviewed"}).status_code == 403
@@ -537,7 +647,7 @@ def test_workspace_management_applies_to_existing_sessions(seeded_client):
         assert teammate.post(upload_path, files=note, headers=teammate_headers).status_code == 201
         assert owner.delete(f"{members}/{member_id}", headers=headers).status_code == 204
         assert teammate.get("/api/v1/auth/me").json()["user"]["memberships"] == []
-        for url in (source, original, finding_url):
+        for url in (source, original, finding_url, citation):
             assert teammate.get(url).status_code == 403
         assert teammate.post("/api/v1/memory/search", headers=teammate_headers, json=search).status_code == 403
 
@@ -580,6 +690,10 @@ def test_note_delimited_records_and_archived_duplicates(seeded_client):
             "question": "inspection", "sourceIds": [upload.json()["id"]],
         }).json()
         assert results["passages"][0]["locator"]["kind"] == "record"
+        passage_id = results["passages"][0]["sourceChunkId"]
+        citation = client.get(f"/api/v1/sources/{upload.json()['id']}/passages/{passage_id}?organizationId=org-alpha-test").json()
+        assert citation["passage"]["locator"] == {"kind": "record", "start": 1, "end": 2}
+        assert "Signed" in citation["passage"]["excerpt"]
 
 
 def test_chunked_body_limit_and_scanned_pdf_guidance(seeded_client):

@@ -72,3 +72,5 @@ For an upgrade from database-backed originals:
 For rollback after private objects have been registered, restore the matching database and storage backups in isolation and test a download before reopening the app. A schema downgrade cannot copy private originals back into PostgreSQL.
 
 Run `python -m app.evidence_maintenance orphans` to report unreferenced objects older than 24 hours. Use `--delete` only after reviewing the backup and storage configuration. Run maintenance against the same database and storage backend used by the app.
+
+Stop application writers and back up PostgreSQL before applying the EV-02 migration. It adds workspace ownership to finding citations and preserves existing passage IDs. If the upgrade reports an inconsistent `insight_evidence.id`, investigate that link against its finding, source, and passage before retrying. The failed migration rolls back. Citation links depend on retaining the passage rows from older extraction revisions.

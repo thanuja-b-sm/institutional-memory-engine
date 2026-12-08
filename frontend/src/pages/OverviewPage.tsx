@@ -1,10 +1,10 @@
-import { RouteLink } from '../components/common/RouteLink';
+import { RouteLink, type FollowRoute } from '../components/common/RouteLink';
 import { useState } from 'react';
 import { FindingEditor } from '../components/common/FindingEditor';
 import { ArrowRight } from 'lucide-react';
 import { EvidenceList } from '../components/common/EvidenceList';
 import { PageHeading } from '../components/common/PageHeading';
-import type { EvidenceReference, FindingWrite, InsightEvidenceItem, MemoryInsight, Organization, Source } from '../types/memory';
+import type { FindingWrite, InsightEvidenceItem, MemoryInsight, Organization, Source } from '../types/memory';
 import { workspaceHref } from '../utils/workspaceRoute';
 
 interface OverviewPageProps {
@@ -17,7 +17,7 @@ interface OverviewPageProps {
   onReview: (id: string) => void;
   onSaveFinding?: (input: FindingWrite, id?: string) => Promise<void>;
   onArchiveFinding?: (id: string, archived: boolean) => Promise<void>;
-  onOpenEvidence: (reference: EvidenceReference) => void;
+  onOpenEvidence: FollowRoute;
 }
 
 function evidenceLabel(item: InsightEvidenceItem) {
@@ -138,19 +138,20 @@ export function OverviewPage({
     );
   }
 
-  const evidence = (finding.evidence ?? []).flatMap((item) => {
+  const evidence = (finding.evidence ?? []).flatMap((item, index) => {
     const source = sources.find(({ id }) => id === item.sourceId);
-    if (!source || item.sourceChunkId == null) return [];
+    if (!source) return [];
     return [{
       label: evidenceLabel(item),
       reference: {
-        id: `${item.sourceChunkId}-${item.evidenceRole}`,
+        id: String(item.id ?? index),
         sourceId: source.id,
         sourceChunkId: item.sourceChunkId,
         documentTitle: source.title,
         documentCode: source.code,
         publicationDate: source.publicationDate,
         pageNumber: item.pageNumber,
+        locator: item.locator,
         pdfPage: item.pdfPage,
         section: item.chapterSection,
         heading: item.heading,
@@ -170,7 +171,7 @@ export function OverviewPage({
           <h2 id="finding-evidence" className="section-title">Supporting documents</h2>
           {evidence.length > 0 ? (
             <div className="mt-4">
-              <EvidenceList items={evidence} label="Evidence for this finding" onOpen={onOpenEvidence} />
+              <EvidenceList items={evidence} label="Evidence for this finding" workspace={workspace} follow={onOpenEvidence} />
             </div>
           ) : (
             <p className="mt-3 text-sm text-copy">No passages are linked to this finding.</p>

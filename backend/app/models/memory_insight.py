@@ -5,7 +5,7 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Numeric, String, Text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -34,6 +34,7 @@ class MemoryInsight(TimestampMixin, Base):
 
     __tablename__ = "memory_insights"
     __table_args__ = (
+        UniqueConstraint("organization_id", "id"),
         CheckConstraint(
             "status IN ('open', 'monitoring', 'reviewed')",
             name="status_valid",

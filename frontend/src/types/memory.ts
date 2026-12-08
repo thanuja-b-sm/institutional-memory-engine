@@ -19,6 +19,8 @@ export interface EvidenceReference {
   id: string;
   sourceId: string;
   sourceChunkId?: number | null;
+  organizationId?: string | null;
+  revisionId?: number | null;
   documentCode: string;
   documentTitle: string;
   pageNumber?: number | null;
@@ -78,8 +80,10 @@ export type InsightSeverity = 'high' | 'medium' | 'low';
 export type InsightStatus = 'open' | 'reviewed' | 'monitoring';
 
 export interface InsightEvidenceItem {
+  id?: number;
   sourceId: string;
   sourceChunkId?: number | null;
+  locator?: PassageLocator | null;
   evidenceRole: 'supports' | 'challenges' | 'contextual';
   evidenceClassification?: EvidenceClassification;
   pageNumber?: number | null;
@@ -88,6 +92,14 @@ export interface InsightEvidenceItem {
   chapterSection?: string | null;
   heading?: string | null;
   excerpt?: string | null;
+}
+
+export interface PassageDetail {
+  source: Source;
+  passage: EvidenceReference;
+  previous: EvidenceReference | null;
+  following: EvidenceReference | null;
+  superseded: boolean;
 }
 
 export interface MemoryInsight {

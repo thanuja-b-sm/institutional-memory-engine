@@ -28,12 +28,13 @@ Sign the dispatch log before handing over the closing shift.
 
 Use **Find** in Documents to match the title or filename. Select the source to download the original or search its text. [EV-01 delivery](ROADMAP.md#ev-01--evidence-library-and-intake)
 
-## 4. Search and save a cited finding · B01
+## 4. Search, save, and verify a cited finding
 
-1. Open `handover.txt` and select **Search in this source**. Enter `dispatch log`, then select **Find passages**.
+1. After intake, select **Find passages** for `handover.txt`. From Documents, open the source and select **Search in this source**. Enter `dispatch log`, then select **Find passages**.
 2. Open the matching passage and verify the wording.
 3. Select **Save as finding**, enter **Verify closing-shift sign-off** as the title and **The handover procedure requires a signed dispatch log.** as the finding. Keep the matching passage selected and save.
-4. Open the finding from **Overview**, refresh, and select the citation again. Share the finding URL with another authorized workspace user. [B01](ROADMAP.md#b01--clean-repository-baseline)
+4. Open the finding from **Overview** and select its citation. Check the highlighted passage, its line range, and the surrounding text. Use **Download original** to compare with the uploaded file.
+5. Select **Copy passage link** to share the exact passage with another workspace member. If they need to sign in, the app opens the passage after authentication.
 
 ## 5. Review or archive · B01
 

@@ -73,21 +73,24 @@ def require_csrf(
     return auth
 
 
-def raise_http_for_service_error(exc: Exception) -> NoReturn:
+def raise_http_for_service_error(exc: Exception, *, headers: dict[str, str] | None = None) -> NoReturn:
     """Translate domain authorization, ambiguity, validation, and lookup errors consistently."""
     if isinstance(exc, AuthorizationError):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=str(exc),
+            headers=headers,
         ) from exc
     if isinstance(exc, (AmbiguousOrganizationError, ValueError)):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),
+            headers=headers,
         ) from exc
     if isinstance(exc, LookupError):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(exc),
+            headers=headers,
         ) from exc
     raise exc

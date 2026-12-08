@@ -106,6 +106,10 @@ Both intake routes require a session, trusted Origin, CSRF, and an owner, admin,
 
 Accepts `organizationId` and `includePassages` (default true). Returns metadata and, when requested, the active revision's passages in order. A typed locator is `{ kind, start, end }` with kinds `page`, `line`, and `record`. Positions are one-based. Older rows may lack a locator. Curated PDFs can retain a printed `pageNumber` and a separate file `pdfPage`. Existing verified excerpts retain `verbatim`.
 
+### `GET /api/v1/sources/{source_id}/passages/{chunk_id}`
+
+Requires `organizationId` and a current workspace membership. Returns `{ source, passage, previous, following, superseded }`. Neighbors are nullable and belong to the same extraction revision as the cited passage. Each passage includes its `organizationId`, `sourceId`, `revisionId`, `sourceChunkId`, `excerpt`, and nullable `locator`. The source summary includes `hasOriginal` and `archivedAt`. Archived documents and superseded passages remain readable through this endpoint. A missing or mismatched source and passage returns `404`, and an unauthorized workspace returns `403`. Citation responses are private and non-cacheable.
+
 ### `GET /api/v1/sources/{source_id}/original`
 
 Streams authorized original bytes as a private attachment with the stored filename. Accepts `organizationId`. Curated sources can carry an external link.
@@ -125,7 +129,7 @@ Workspace owners, admins, and members may update the title or department with `P
 - `PUT /api/v1/insights/{insight_id}` updates its text and optionally replaces the cited passages. Editing a reviewed finding reopens it.
 - `DELETE /api/v1/insights/{insight_id}` archives a finding. `POST /api/v1/insights/{insight_id}/restore` restores it. Both return the updated finding.
 
-Finding mutations require the session, Origin, CSRF token, and a write role in the requested workspace. Document and finding responses expose nullable `archivedAt`. The workspace response includes archived summaries for restoration.
+Finding mutations require the session, Origin, CSRF token, and a write role in the requested workspace. New citations require searchable passages from an active extraction in an unarchived document. Existing citations can be retained when editing a finding. Document and finding responses expose nullable `archivedAt`. The workspace response includes archived summaries for restoration.
 
 ### `PATCH /api/v1/insights/{insight_id}`
 - **Path:** `insight_id`

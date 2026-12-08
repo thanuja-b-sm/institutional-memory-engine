@@ -1,11 +1,11 @@
 import { locatorLabel } from '../utils/evidenceDisplay';
-import { RouteLink } from '../components/common/RouteLink';
+import { RouteLink, type FollowRoute } from '../components/common/RouteLink';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { FindingEditor } from '../components/common/FindingEditor';
 import { EvidenceList } from '../components/common/EvidenceList';
 import { PageHeading } from '../components/common/PageHeading';
 import type { MemoryApi } from '../services/api/MemoryApi';
-import type { EvidenceSearchResult, EvidenceReference, FindingWrite, MemoryInsight, Source } from '../types/memory';
+import type { EvidenceSearchResult, FindingWrite, MemoryInsight, Source } from '../types/memory';
 import { workspaceHref } from '../utils/workspaceRoute';
 
 const SOURCE_LIMIT = 8;
@@ -16,7 +16,7 @@ interface SearchPageProps {
   documentId?: string;
   sources: Source[];
   api: Pick<MemoryApi, 'searchEvidence'>;
-  onOpenEvidence: (reference: EvidenceReference) => void;
+  onOpenEvidence: FollowRoute;
   onSaveFinding?: (input: FindingWrite) => Promise<void>;
 }
 
@@ -142,7 +142,7 @@ export function SearchPage({ workspace, finding, documentId, sources, api, onOpe
               </h2>
               {result.passages.length > 0 ? (
                 <div className="mt-4">
-                  <EvidenceList items={result.passages.map((reference) => ({ reference }))} label="Matching passages" onOpen={onOpenEvidence} preview />
+                  <EvidenceList items={result.passages.map((reference) => ({ reference }))} label="Matching passages" workspace={workspace} follow={onOpenEvidence} preview />
                 </div>
               ) : (
                 <p className="mt-3 text-sm text-copy">No matching passages. Try a specific term from the documents or choose different documents.</p>
