@@ -1,0 +1,139 @@
+"""Decision, incident and matching contracts."""
+
+from datetime import date, datetime
+from typing import Annotated, Literal
+
+from pydantic import AwareDatetime, Field, StringConstraints, model_validator
+
+from app.schemas.base import CamelModel
+from app.schemas.memory import EvidenceReferenceSchema
+
+Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
+LongText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=6000)]
+RequiredText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=6000)]
+PassageIds = Annotated[list[Annotated[int, Field(gt=0)]], Field(max_length=24)]
+Outcome = Literal["approve", "revise", "reaffirm", "defer"]
+
+
+class Identifier(CamelModel):
+    kind: Literal["asset", "lot"]
+    value: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+
+
+Identifiers = Annotated[list[Identifier], Field(max_length=12)]
+
+
+class DecisionFields(CamelModel):
+    title: Title
+    rationale: LongText = ""
+    assumptions: LongText = ""
+    scope: LongText = ""
+    authority: LongText = ""
+    effective_date: date | None = None
+    review_condition: LongText = ""
+    identifiers: Identifiers = Field(default_factory=list)
+
+
+class DecisionCreate(CamelModel):
+    title: Title
+    incident_id: str | None = Field(default=None, max_length=64)
+
+
+class IncidentWrite(CamelModel):
+    title: Title
+    description: RequiredText
+    occurred_at: AwareDatetime
+    identifiers: Identifiers = Field(default_factory=list)
+    passage_ids: PassageIds = Field(default_factory=list)
+
+
+class ReviewOpen(CamelModel):
+    incident_id: str | None = Field(default=None, max_length=64)
+
+
+class ReviewDraft(CamelModel):
+    revision: int = Field(ge=1)
+    fields: DecisionFields
+    passage_ids: PassageIds = Field(default_factory=list)
+
+
+class ReviewSubmit(ReviewDraft):
+    outcome: Outcome
+    reason: RequiredText
+
+
+class DecisionSummary(CamelModel):
+    id: str
+    title: str
+    active_version: int | None
+    has_open_review: bool
+    updated_at: datetime
+
+
+class IncidentSummary(CamelModel):
+    id: str
+    title: str
+    occurred_at: datetime
+
+
+class IncidentDetail(IncidentSummary):
+    description: str
+    identifiers: list[Identifier]
+    evidence: list[EvidenceReferenceSchema]
+    decisions: list[DecisionSummary]
+
+
+class ReviewView(CamelModel):
+    id: str
+    revision: int
+    incident_id: str | None
+    base_version_id: str | None
+    approved_version_id: str | None
+    fields: DecisionFields
+    evidence: list[EvidenceReferenceSchema]
+    outcome: Outcome | None
+    reason: str | None
+    reviewer_name: str | None
+    closed_at: datetime | None
+
+
+class VersionView(CamelModel):
+    id: str
+    number: int
+    fields: DecisionFields
+    evidence: list[EvidenceReferenceSchema]
+
+
+class DecisionDetail(DecisionSummary):
+    open_review: ReviewView | None
+    history: list[ReviewView]
+    versions: list[VersionView]
+
+
+class MatchRequest(CamelModel):
+    question: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
+    identifiers: Identifiers = Field(default_factory=list)
+    decision_id: str | None = Field(default=None, max_length=64)
+    incident_id: str | None = Field(default=None, max_length=64)
+    source_ids: list[Annotated[str, StringConstraints(min_length=1, max_length=64)]] | None = Field(
+        default=None, min_length=1, max_length=8,
+    )
+
+    @model_validator(mode="after")
+    def needs_context(self):
+        if not (self.question or self.identifiers or self.decision_id or self.incident_id):
+            raise ValueError("Enter a search term or select a record.")
+        return self
+
+
+class RelatedRecord(CamelModel):
+    id: str
+    title: str
+    reason: Literal["linked", "identifier", "text"]
+
+
+class MatchResult(CamelModel):
+    decisions: list[RelatedRecord]
+    incidents: list[RelatedRecord]
+    passages: list[EvidenceReferenceSchema]
+    retrieval: Literal["keyword", "indexing", "hybrid"] = "keyword"

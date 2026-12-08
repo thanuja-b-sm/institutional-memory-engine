@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AuthUser, DocumentUpdate, FindingWrite, MemoryInsight, NoteSourceInput, UploadSourceInput, Source } from './types/memory';
 import { useAuth } from './context/AuthContext';
 import { WorkspaceHeader } from './components/layout/WorkspaceHeader';
+import { DecisionsPage } from './pages/DecisionsPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { SearchPage } from './pages/SearchPage';
 import { PageState } from './components/common/PageHeading';
@@ -173,6 +174,10 @@ function Workspace({ organizationId, href, route, auth, user }: {
               onSaveFinding={canEdit ? saveFinding : undefined} onArchiveFinding={canEdit ? changeFindingArchive : undefined}
             />
           )}
+          {view.page === 'decisions' && (
+            <DecisionsPage key={workspaceHref(view)} route={view} workspace={organizationId} api={memoryApi}
+              sources={sources} follow={openCitation} canEdit={canEdit} />
+          )}
           {view.page === 'search' && (
             <SearchPage key={view.document ?? view.finding ?? ''} documentId={view.document} workspace={organizationId} sources={sources} api={memoryApi}
               finding={insights.find(({ id }) => id === view.finding)} onOpenEvidence={openCitation}
@@ -182,7 +187,7 @@ function Workspace({ organizationId, href, route, auth, user }: {
         {route.page === 'documents' && (
           <SourcesPage activeOrg={organization} isUploadAvailable={canEdit} sourceApi={memoryApi}
             sources={sources} selectedId={route.document} passageId={route.passage}
-            citationBack={origin && { href: origin.href, label: origin.route.page === 'search' ? 'Back to search results' : 'Back to finding' }}
+            citationBack={origin && { href: origin.href, label: origin.route.page === 'search' ? 'Back to search results' : origin.route.page === 'decisions' ? 'Back to record' : 'Back to finding' }}
             intake={route.intake} onUploadSource={onUpload} onCreateNote={onNote}
             onChangeDocument={canEdit ? changeDocument : undefined}
           />

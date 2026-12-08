@@ -1,3 +1,4 @@
+import type { DecisionApi } from '../../types/decision';
 import {
   EvidenceSearchRequest,
   EvidenceSearchResult,
@@ -20,7 +21,7 @@ import {
 /**
  * Authoritative frontend API contract backed exclusively by the FastAPI PostgreSQL backend.
  */
-export interface MemoryApi {
+export interface MemoryApi extends DecisionApi {
   renameWorkspace(workspace: string, name: string): Promise<Organization>;
   listMembers(workspace: string, signal: AbortSignal): Promise<{ members: WorkspaceMember[] }>;
   assignMember(workspace: string, email: string, role: ManagedWorkspaceRole): Promise<WorkspaceMember>;

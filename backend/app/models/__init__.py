@@ -17,6 +17,7 @@ from app.models.auth import (
     UserSession,
 )
 from app.models.base import Base
+from app.models.decision import Decision, DecisionCitation, DecisionReview, DecisionVersion, Incident
 from app.models.entity import Entity
 from app.models.event import Event
 from app.models.memory_insight import InsightSeverity, InsightStatus, MemoryInsight
@@ -27,7 +28,12 @@ from app.models.source import EvidenceArtifact, ExtractionRevision, Source, Sour
 __all__ = [
     "AvailabilityStatus",
     "Base",
+    "Decision",
+    "DecisionCitation",
+    "DecisionReview",
+    "DecisionVersion",
     "Entity",
+    "Incident",
     "Event",
     "EventEntity",
     "EvidenceArtifact",

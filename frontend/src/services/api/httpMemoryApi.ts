@@ -1,3 +1,4 @@
+import type { DecisionApi } from '../../types/decision';
 import {
   EvidenceSearchRequest,
   EvidenceSearchResult,
@@ -29,6 +30,46 @@ export class HttpMemoryApi implements MemoryApi {
   constructor(client: ApiClient = new ApiClient()) {
     this.client = client;
   }
+
+  private workspacePath(workspace: string, ...parts: string[]): string {
+    return ['/workspaces', encodeURIComponent(workspace), ...parts.map(encodeURIComponent)].join('/');
+  }
+
+  public listDecisions: DecisionApi['listDecisions'] = (workspace, offset, signal) =>
+    this.client.requestJson(this.workspacePath(workspace, 'decisions'), { query: { offset: String(offset) }, signal });
+
+  public createDecision: DecisionApi['createDecision'] = (workspace, title, incidentId) =>
+    this.client.requestJson(this.workspacePath(workspace, 'decisions'), { method: 'POST', body: { title, incidentId } });
+
+  public getDecision: DecisionApi['getDecision'] = (workspace, id, signal) =>
+    this.client.requestJson(this.workspacePath(workspace, 'decisions', id), { signal });
+
+  public listIncidents: DecisionApi['listIncidents'] = (workspace, offset, signal) =>
+    this.client.requestJson(this.workspacePath(workspace, 'incidents'), { query: { offset: String(offset) }, signal });
+
+  public logIncident: DecisionApi['logIncident'] = (workspace, body) =>
+    this.client.requestJson(this.workspacePath(workspace, 'incidents'), { method: 'POST', body });
+
+  public getIncident: DecisionApi['getIncident'] = (workspace, id, signal) =>
+    this.client.requestJson(this.workspacePath(workspace, 'incidents', id), { signal });
+
+  public startDecisionReview: DecisionApi['startDecisionReview'] = (workspace, decisionId, incidentId) =>
+    this.client.requestJson(this.workspacePath(workspace, 'decisions', decisionId, 'reviews'), {
+      method: 'POST', body: { incidentId },
+    });
+
+  public saveDecisionReview: DecisionApi['saveDecisionReview'] = (workspace, decisionId, reviewId, body) =>
+    this.client.requestJson(this.workspacePath(workspace, 'decisions', decisionId, 'reviews', reviewId), {
+      method: 'PUT', body,
+    });
+
+  public submitDecisionReview: DecisionApi['submitDecisionReview'] = (workspace, decisionId, reviewId, body) =>
+    this.client.requestJson(this.workspacePath(workspace, 'decisions', decisionId, 'reviews', reviewId, 'outcome'), {
+      method: 'POST', body,
+    });
+
+  public matchRecords: DecisionApi['matchRecords'] = (workspace, body, signal) =>
+    this.client.requestJson(this.workspacePath(workspace, 'memory', 'matches'), { method: 'POST', body, signal });
 
   public renameWorkspace(workspace: string, name: string): Promise<Organization> {
     return this.client.requestJson(`/organization/${encodeURIComponent(workspace)}`, {

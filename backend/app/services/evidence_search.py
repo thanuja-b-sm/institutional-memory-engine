@@ -13,47 +13,51 @@ PASSAGE_LIMIT = 12
 PASSAGES_PER_SOURCE = 3
 
 
-def find_passages(
-    db: Session, *, organization_id: str, question: str, source_ids: list[str]
-) -> list[EvidenceReferenceSchema]:
-    selected = set(source_ids)
-    sources = {
-        source.id: source
-        for source in db.scalars(
-            select(Source).where(Source.organization_id == organization_id, Source.id.in_(selected))
-        )
-    }
-    if selected != sources.keys():
-        raise NotFoundError("One or more documents are unavailable in this workspace.")
-
+def lexical_query(question: str):
     words = list(dict.fromkeys(re.findall(r"[^\W_]+", question.casefold())))[:32]
-    if not words:
+    return func.to_tsquery("simple", " | ".join(words)) if words else None
+
+
+def passage_scope(query, organization_id: str, source_ids: list[str] | None):
+    scoped = eligible_passages(query.select_from(SourceChunk).join(Source, Source.id == SourceChunk.source_id)).where(
+        Source.organization_id == organization_id,
+    )
+    return scoped.where(Source.id.in_(source_ids)) if source_ids is not None else scoped
+
+
+def find_passages(
+    db: Session, *, organization_id: str, question: str, source_ids: list[str] | None,
+) -> list[EvidenceReferenceSchema]:
+    if source_ids is not None:
+        selected = set(source_ids)
+        visible = set(db.scalars(
+            select(Source.id).where(Source.organization_id == organization_id, Source.id.in_(selected))
+        ))
+        if visible != selected:
+            raise NotFoundError("One or more documents are unavailable in this workspace.")
+
+    query = lexical_query(question)
+    if query is None:
         return []
-    query = func.to_tsquery("simple", " | ".join(words))
     vector = SourceChunk.search_vector
     score = func.ts_rank_cd(vector, query)
-    ranked = (
-        eligible_passages(select(
+    ranked = passage_scope(
+        select(
             SourceChunk.id.label("chunk_id"),
             score.label("score"),
             func.row_number().over(
                 partition_by=SourceChunk.source_id,
                 order_by=(score.desc(), SourceChunk.chunk_index),
             ).label("source_rank"),
-        ))
-        .join(Source, Source.id == SourceChunk.source_id)
-        .where(
-            Source.organization_id == organization_id,
-            Source.id.in_(selected),
-            vector.bool_op("@@")(query),
-        )
-        .subquery()
-    )
-    chunks = db.scalars(
-        select(SourceChunk)
+        ),
+        organization_id, source_ids,
+    ).where(vector.bool_op("@@")(query)).subquery()
+    rows = db.execute(
+        select(SourceChunk, Source)
         .join(ranked, ranked.c.chunk_id == SourceChunk.id)
+        .join(Source, Source.id == SourceChunk.source_id)
         .where(ranked.c.source_rank <= PASSAGES_PER_SOURCE)
         .order_by(ranked.c.source_rank, ranked.c.score.desc(), SourceChunk.id)
         .limit(PASSAGE_LIMIT)
     )
-    return [serialize_passage(sources[chunk.source_id], chunk) for chunk in chunks]
+    return [serialize_passage(source, chunk) for chunk, source in rows]

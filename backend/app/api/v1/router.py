@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from app.api.v1.auth import router as auth_router
+from app.api.v1.decisions import router as decisions_router
 from app.api.v1.health import router as health_router
 from app.api.v1.insights import router as insights_router
 from app.api.v1.memory import router as memory_router
@@ -18,3 +19,4 @@ api_router.include_router(workspace_router, tags=["workspace"])
 api_router.include_router(sources_router, tags=["sources"])
 api_router.include_router(insights_router, tags=["insights"])
 api_router.include_router(memory_router, tags=["memory"])
+api_router.include_router(decisions_router, tags=["decisions"])

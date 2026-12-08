@@ -33,3 +33,9 @@ Intake hashes a bounded temporary file before parsing. After successful extracti
 PostgreSQL full-text search ranks passages for selected documents in the authorized workspace, using a generated search vector and GIN index. It returns up to three passages per source and twelve overall. The document library reads paginated source summaries. Source detail uses metadata, with original and search actions.
 
 A later local embedding pipeline can associate each model's vectors with immutable passage IDs. A future approved Gemini request can use selected retrieved passages or stream an original from the same storage. Provider uploads remain temporary. [Gemini Files API](https://aistudio.google.com/docs/files#usage-info)
+
+## Decisions and incidents
+
+Decisions have a workspace-owned identity and a pointer to their active version. An open review holds proposed fields and evidence and is bound to the current version. The decision row serializes edits and outcomes. Revision tokens reject stale writes. Approvals write the outcome, version, and pointer in one transaction. Reaffirming or deferring writes an outcome against the existing version.
+
+Incident, review, and version citations use the same source and passage ownership checks as findings. The record matcher ranks explicit review links and exact asset or lot identifiers ahead of full-text hits.

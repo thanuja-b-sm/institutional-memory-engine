@@ -40,4 +40,12 @@ Use **Find** in Documents to match the title or filename. Select the source to d
 
 Open the finding and choose **Mark as reviewed**. Editing its content reopens it for review. In **Documents**, open **Manage document**, select **Archive document**, and confirm. In the library, set **Status** to **Archived** to reopen it. Use **Manage document** to restore it. Existing citations remain readable. [B01](ROADMAP.md#b01--clean-repository-baseline)
 
-For the planned decision review and Gemini workflows, see [D01](ROADMAP.md#d01--decisions-incidents-and-review-history) and [R01](ROADMAP.md#r01--matching-and-gemini-review).
+For Gemini delivery and retrieval verification, see [R01](ROADMAP.md#r01--matching-and-gemini-review).
+
+## 5. Log incidents and review decisions
+
+Open **Decisions** in the workspace header. Under **Incidents**, choose **Log incident**, enter what happened and when, and add any asset or lot identifiers. Use **Find matches** to open source passages and attach the ones that belong with the incident.
+
+From an incident, choose **Choose a decision to review**. Search by identifier or keywords, then open a match or select a decision from the list. Choose **Review from this incident**. You can also start a review directly from an active decision. To register a decision for the first time, choose **Draft a decision**, fill in its details, and approve the initial version.
+
+Use **Save draft** to continue later. To record an outcome, choose reaffirm, revise, or defer, add a reason, and select **Record outcome**. Find earlier versions, reviewers, reasons, and source passages under **Review history**. When another editor saves first, reload the current review and choose which draft to keep before retrying.
