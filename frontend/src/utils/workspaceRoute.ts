@@ -7,6 +7,7 @@ export interface WorkspaceRoute {
   workspace?: string;
   finding?: string;
   document?: string;
+  intake?: 'files' | 'note';
 }
 
 const segments: Record<WorkspacePage, string> = {
@@ -50,7 +51,11 @@ export function readWorkspaceRoute(href: string): WorkspaceRoute {
   const section = match[2] ?? '';
   if (section === 'findings') return { page: 'overview', workspace, finding: detail };
   const page = pages.find((item) => segments[item] === section) ?? 'overview';
-  if (page === 'documents') return { page, workspace, document: detail };
+  if (page === 'documents') {
+    const add = url.searchParams.get('add');
+    if (!detail && (add === 'files' || add === 'note')) return { page, workspace, intake: add };
+    return { page, workspace, document: detail };
+  }
   if (page === 'search') {
     return {
       page, workspace,
@@ -61,11 +66,12 @@ export function readWorkspaceRoute(href: string): WorkspaceRoute {
   return { page, workspace };
 }
 
-export function workspaceHref({ page, workspace, finding, document }: WorkspaceRoute): string {
+export function workspaceHref({ page, workspace, finding, document, intake }: WorkspaceRoute): string {
   if (!workspace) return '/';
   const root = `/workspaces/${encodeURIComponent(workspace)}`;
   if (page === 'overview') return finding ? `${root}/findings/${encodeURIComponent(finding)}` : root;
   const path = `${root}/${segments[page]}`;
+  if (page === 'documents' && intake) return `${path}?add=${intake}`;
   if (page === 'documents' && document) return `${path}/${encodeURIComponent(document)}`;
   if (page === 'search') {
     const query = new URLSearchParams();

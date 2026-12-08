@@ -88,7 +88,7 @@ test('HttpMemoryApi scopes search and preserves passage locators', async () => {
     if (url.endsWith('/memory/search')) {
       return Response.json({ passages: [passage] });
     }
-    if (url.endsWith('/sources/upload')) {
+    if (url.startsWith('/api/v1/sources/upload?')) {
       return Response.json({ id: 'uploaded-note', status: 'completed', hasOriginal: true }, { status: 201 });
     }
     throw new Error(`Unexpected request to ${url}`);
@@ -119,7 +119,7 @@ test('HttpMemoryApi scopes search and preserves passage locators', async () => {
   assert.equal(uploadHeaders['Content-Type'], undefined);
   const uploadBody = calls[1].init?.body;
   assert.ok(uploadBody instanceof FormData);
-  assert.equal(uploadBody.get('organizationId'), 'org-operations');
+  assert.equal(calls[1].url, '/api/v1/sources/upload?organizationId=org-operations');
   assert.equal(uploadBody.get('department'), 'Operations');
   const uploadedFile = uploadBody.get('file');
   assert.ok(uploadedFile instanceof File);

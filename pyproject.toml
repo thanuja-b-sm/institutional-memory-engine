@@ -19,6 +19,8 @@ dependencies = [
     "python-multipart",
     "pwdlib[argon2]",
     "pypdf",
+    "boto3",
+    "psutil",
 ]
 
 [project.optional-dependencies]

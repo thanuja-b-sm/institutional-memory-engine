@@ -1,3 +1,4 @@
+import { locatorLabel } from '../../utils/evidenceDisplay';
 import { ExternalLink } from 'lucide-react';
 import { WorkspaceDialog } from './WorkspaceDialog';
 import type { EvidenceReference, Source } from '../../types/memory';
@@ -9,7 +10,7 @@ interface EvidenceModalProps {
 }
 
 export function EvidenceModal({ evidence, source, onClose }: EvidenceModalProps) {
-  const locator = [evidence.section, evidence.pageNumber && `Page ${evidence.pageNumber}`]
+  const locator = [evidence.section, locatorLabel(evidence)]
     .filter(Boolean).join(' · ');
   const original = source?.sourceUrl;
   const sourceUrl = original && evidence.pdfPage

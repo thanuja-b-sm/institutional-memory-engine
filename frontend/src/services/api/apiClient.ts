@@ -78,6 +78,34 @@ async function parseErrorBody(
   }
 }
 
+function uploadRequest(url: string, init: RequestInit, progress: (ratio: number) => void): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const signal = init.signal;
+    if (signal?.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    const request = new XMLHttpRequest();
+    const stop = () => request.abort();
+    request.open(init.method ?? 'POST', url);
+    request.withCredentials = true;
+    Object.entries(init.headers ?? {}).forEach(([key, value]) => request.setRequestHeader(key, value));
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable) progress(event.loaded / event.total);
+    };
+    request.upload.onload = () => progress(1);
+    request.onload = () => resolve(new Response(request.responseText, {
+      status: request.status,
+      headers: { 'Content-Type': request.getResponseHeader('Content-Type') ?? 'text/plain' },
+    }));
+    request.onerror = () => reject(new Error('The upload connection was interrupted.'));
+    request.onabort = () => reject(new DOMException('Upload cancelled', 'AbortError'));
+    request.onloadend = () => signal?.removeEventListener('abort', stop);
+    signal?.addEventListener('abort', stop, { once: true });
+    request.send(init.body as FormData);
+  });
+}
+
 export class ApiClient {
   public readonly baseUrl: string;
   private readonly fetchFn: FetchLike;
@@ -130,6 +158,7 @@ export class ApiClient {
       signal?: AbortSignal;
       skipUnauthorizedHandler?: boolean;
       omitCsrfToken?: boolean;
+      onUploadProgress?: (ratio: number) => void;
     } = {}
   ): Promise<T> {
     const method = (options.method ?? 'GET').toUpperCase();
@@ -164,18 +193,20 @@ export class ApiClient {
         credentials: 'include',
         signal: options.signal,
       },
-      { skipUnauthorizedHandler: options.skipUnauthorizedHandler }
+      { skipUnauthorizedHandler: options.skipUnauthorizedHandler, onUploadProgress: options.onUploadProgress }
     );
   }
 
   private async execute<T>(
     url: string,
     init: RequestInit,
-    options: { skipUnauthorizedHandler?: boolean } = {}
+    options: { skipUnauthorizedHandler?: boolean; onUploadProgress?: (ratio: number) => void } = {}
   ): Promise<T> {
     let response: Response;
     try {
-      response = await this.fetchFn(url, init);
+      response = options.onUploadProgress && typeof XMLHttpRequest !== 'undefined'
+        ? await uploadRequest(url, init, options.onUploadProgress)
+        : await this.fetchFn(url, init);
     } catch (err) {
       const reason =
         err instanceof Error ? err.message : 'Unknown network failure';

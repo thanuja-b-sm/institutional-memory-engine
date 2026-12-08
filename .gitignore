@@ -53,3 +53,5 @@ data/raw_sources/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+data/evidence/

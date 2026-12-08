@@ -8,6 +8,9 @@ import {
   Source,
   UpdateInsightStatusRequest,
   UploadSourceInput,
+  IntakeSource,
+  NoteSourceInput,
+  SourceLibrary,
   WorkspaceData,
   WorkspaceMember,
   ManagedWorkspaceRole,
@@ -32,7 +35,11 @@ export interface MemoryApi {
   archiveDocument(workspace: string, id: string): Promise<Source>;
   writeFinding(workspace: string, input: FindingWrite, id?: string): Promise<MemoryInsight>;
   setFindingArchived(workspace: string, id: string, archived: boolean): Promise<MemoryInsight>;
-  uploadSource(input: UploadSourceInput): Promise<Source>;
+  uploadSource(input: UploadSourceInput): Promise<IntakeSource>;
+  createNote(input: NoteSourceInput): Promise<IntakeSource>;
+  getSourceLibrary(workspace: string, options: {
+    query?: string; archived?: boolean; cursor?: string; signal: AbortSignal;
+  }): Promise<SourceLibrary>;
   searchEvidence(request: EvidenceSearchRequest, signal: AbortSignal): Promise<EvidenceSearchResult>;
   getInsights(organizationId?: string): Promise<MemoryInsight[]>;
   updateInsightStatus(

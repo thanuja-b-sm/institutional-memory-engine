@@ -1,3 +1,4 @@
+import { locatorLabel } from '../../utils/evidenceDisplay';
 import { ChevronRight } from 'lucide-react';
 import type { EvidenceReference } from '../../types/memory';
 
@@ -21,7 +22,7 @@ export function EvidenceList({ items, label, onOpen, preview = false }: {
               {reference.documentTitle}
               <span className="text-text-muted">
                 {reference.publicationDate && ` · ${reference.publicationDate.slice(0, 4)}`}
-                {reference.pageNumber && ` · Page ${reference.pageNumber}`}
+                {locatorLabel(reference) && ` · ${locatorLabel(reference)}`}
               </span>
               {preview && <span className="mt-1 line-clamp-2 leading-relaxed text-copy">{reference.excerpt}</span>}
             </span>

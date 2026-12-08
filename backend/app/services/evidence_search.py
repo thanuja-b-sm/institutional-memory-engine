@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.models.source import Source, SourceChunk, SourceStatus
 from app.schemas.memory import EvidenceReferenceSchema
-from app.services.memory_repository import NotFoundError
+from app.services.memory_repository import NotFoundError, active_passages, passage_locator
 
 PASSAGE_LIMIT = 12
 PASSAGES_PER_SOURCE = 3
@@ -29,18 +29,18 @@ def find_passages(
     words = list(dict.fromkeys(re.findall(r"[^\W_]+", question.casefold())))[:32]
     if not words:
         return []
-    query = func.to_tsquery("english", " | ".join(words))
-    vector = func.to_tsvector("english", SourceChunk.content)
+    query = func.to_tsquery("simple", " | ".join(words))
+    vector = SourceChunk.search_vector
     score = func.ts_rank_cd(vector, query)
     ranked = (
-        select(
+        active_passages(select(
             SourceChunk.id.label("chunk_id"),
             score.label("score"),
             func.row_number().over(
                 partition_by=SourceChunk.source_id,
                 order_by=(score.desc(), SourceChunk.chunk_index),
             ).label("source_rank"),
-        )
+        ))
         .join(Source, Source.id == SourceChunk.source_id)
         .where(
             Source.organization_id == organization_id,
@@ -69,6 +69,7 @@ def find_passages(
             document_code=source.metadata_.get("code") or source.id,
             document_title=source.name,
             page_number=chunk.page_number,
+            locator=passage_locator(chunk),
             pdf_page=chunk.pdf_page or (chunk.page_number if source.metadata_.get("hasOriginal") else None),
             section=chunk.chapter_section,
             heading=chunk.heading,

@@ -8,6 +8,9 @@ import {
   Source,
   UpdateInsightStatusRequest,
   UploadSourceInput,
+  IntakeSource,
+  NoteSourceInput,
+  SourceLibrary,
   WorkspaceData,
   WorkspaceMember,
   ManagedWorkspaceRole,
@@ -79,7 +82,7 @@ export class HttpMemoryApi implements MemoryApi {
 
   public getSource(sourceId: string, organizationId: string, signal: AbortSignal): Promise<Source> {
     return this.client.requestJson<Source>(`/sources/${encodeURIComponent(sourceId)}`, {
-      query: { organizationId },
+      query: { organizationId, includePassages: 'false' },
       signal,
     });
   }
@@ -113,17 +116,31 @@ export class HttpMemoryApi implements MemoryApi {
     });
   }
 
-  public async uploadSource(input: UploadSourceInput): Promise<Source> {
-    const formData = new FormData();
-    formData.append('file', input.file);
-    if (input.department) {
-      formData.append('department', input.department);
-    }
-    if (input.organizationId) {
-      formData.append('organizationId', input.organizationId);
-    }
+  public getSourceLibrary(workspace: string, options: {
+    query?: string; archived?: boolean; cursor?: string; signal: AbortSignal;
+  }): Promise<SourceLibrary> {
+    return this.client.requestJson('/sources/library', {
+      query: {
+        organizationId: workspace, q: options.query, cursor: options.cursor,
+        archived: options.archived ? 'true' : undefined,
+      },
+      signal: options.signal,
+    });
+  }
 
-    return this.client.requestJson<Source>('/sources/upload', { method: 'POST', body: formData });
+  public uploadSource(input: UploadSourceInput): Promise<IntakeSource> {
+    const body = new FormData();
+    body.append('file', input.file);
+    if (input.department) body.append('department', input.department);
+    if (input.delimiter) body.append('delimiter', input.delimiter);
+    return this.client.requestJson('/sources/upload', {
+      method: 'POST', body, query: { organizationId: input.organizationId },
+      signal: input.signal, onUploadProgress: input.onProgress,
+    });
+  }
+
+  public createNote({ organizationId, signal, ...body }: NoteSourceInput): Promise<IntakeSource> {
+    return this.client.requestJson('/sources/note', { method: 'POST', body, query: { organizationId }, signal });
   }
 
   public searchEvidence(request: EvidenceSearchRequest, signal: AbortSignal): Promise<EvidenceSearchResult> {

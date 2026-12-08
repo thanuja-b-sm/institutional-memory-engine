@@ -82,27 +82,33 @@ Managed roles are `viewer` and `member`. Assignment uses an exact match against 
 
 ### `GET /api/v1/workspace`
 
-Returns the authorized workspace, accessible workspaces, findings with evidence references, and document summaries. Open a document to fetch its passages. Accepts `organizationId`.
+Returns the authorized workspace, accessible workspaces, findings with evidence references, and document summaries. Use source detail to request a document’s passages. Accepts `organizationId`.
 
 ### `GET /api/v1/sources`
 - **Query:** `organizationId?: string` (alias: `organization_id`), `status?: SourceStatus`, `department?: string`, `fileType?: string` (alias: `file_type`)
 - **Response (`200 OK`):** `Source[]` (`uploadedAt` serialized as UTC ISO-8601). Use the source detail endpoint for passages from user uploads.
 
+### `GET /api/v1/sources/library`
+
+Accepts `organizationId`, `q` for a literal title or filename substring, `archived` (default false), and an opaque `cursor`. Returns `{ sources, nextCursor, policy }`, ordered by upload time and stable ID. Each page has up to 30 summaries. Reuse a cursor with the same filters. Policy contains `fileBytes` keyed by lowercase extension, `pdfPages`, `noteBytes`, and `queueFiles`.
+
 ### `POST /api/v1/sources/upload`
 
-- **Multipart fields:** `file` (required), `department` (optional), and `organizationId` (optional with one membership, otherwise required). `organizationId` may also be a query parameter.
-- **Authorization:** Session, allowed Origin, CSRF token, and an owner, admin, or member role in the workspace.
-- **Supported content:** PDF with selectable text, UTF-8 TXT, and UTF-8 CSV. Default file limit is 25 MB, set by `MAX_UPLOAD_SIZE_MB`. PDF input is limited to 200 pages. All uploads have a 500,000 extracted character limit.
-- **Response (`201 Created`):** Source metadata with `hasOriginal: true`. The original and extracted text are committed before the response. A retry with identical bytes in the same workspace returns the same record and its original metadata.
-- **Errors:** `413` oversized file, `415` unsupported format, `422` missing file or unreadable text. Rejected uploads produce no source record.
+Send one multipart `file`. Pass the selected workspace as `organizationId` in the query. Older clients can pass it in the form. An unambiguous single membership can omit it. Optional fields are `department` and `delimiter` (comma or semicolon for CSV). TSV always uses tabs. The defaults are 50 MB and 1,000 pages for text-based PDF, 10 MB for UTF-8 TXT, and 20 MB for UTF-8 CSV/TSV. `MAX_UPLOAD_SIZE_MB` can lower a file limit. Units are decimal.
+
+### `POST /api/v1/sources/note`
+
+Send JSON `{ title, text }` with `organizationId` in the query or body when needed. Title is required and up to 255 characters. The note's UTF-8 body is limited to 256 KB and saved as TXT.
+
+Both intake routes require a session, trusted Origin, CSRF, and an owner, admin, or member role. The result is a source summary with `intakeOutcome`. A new source returns `201 created` after publish and indexing. An exact-byte retry returns `200 duplicate`, with the existing ID, original metadata, and archive state. Intake errors return `{ detail, code }` for resource, format, content, and storage failures. Typical codes have HTTP statuses `413`, `415`, `422`, and `503`. Rejected items leave no visible source.
 
 ### `GET /api/v1/sources/{source_id}`
 
-Returns one authorized source with its text chunks ordered by chunk index. For a curated PDF, `pageNumber` is the printed page and `pdfPage` is the one-based page used to open the PDF. Uploaded PDF page numbers are one-based file positions. Existing verified excerpts carry `verbatim: true`. Accepts `organizationId`.
+Accepts `organizationId` and `includePassages` (default true). Returns metadata and, when requested, the active revision's passages in order. A typed locator is `{ kind, start, end }` with kinds `page`, `line`, and `record`. Positions are one-based. Older rows may lack a locator. Curated PDFs can retain a printed `pageNumber` and a separate file `pdfPage`. Existing verified excerpts retain `verbatim`.
 
 ### `GET /api/v1/sources/{source_id}/original`
 
-Returns the original uploaded bytes as an attachment. Accepts `organizationId`. Curated sources use their external source links.
+Streams authorized original bytes as a private attachment with the stored filename. Accepts `organizationId`. Curated sources can carry an external link.
 
 ### `PATCH /api/v1/sources/{source_id}` and `DELETE /api/v1/sources/{source_id}`
 

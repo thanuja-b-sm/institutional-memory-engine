@@ -1,14 +1,17 @@
 """Organization-scoped PostgreSQL repository and serialization helpers."""
 
+from base64 import urlsafe_b64decode, urlsafe_b64encode
+from binascii import Error as Base64Error
 from collections.abc import Sequence
 from datetime import datetime, timezone
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import or_, select, tuple_
 from sqlalchemy.orm import Session
 
 from app.models import (
+    ExtractionRevision,
     InsightEvidence,
     MemoryInsight,
     Organization,
@@ -30,6 +33,7 @@ from app.schemas.memory import (
     InsightSchema,
     InsightStatusUpdateRequest,
     OrganizationSchema,
+    PassageLocator,
     SourceChunkSchema,
     SourceSchema,
     SourceUpdateRequest,
@@ -169,6 +173,53 @@ def list_sources(
     return [_serialize_source(src, chunks_by_source.get(src.id, [])) for src in sources]
 
 
+def source_library(
+    db: Session, *, auth: AuthContext, organization_id: str | None,
+    query: str, archived: bool, cursor: str | None,
+) -> tuple[list[SourceSchema], str | None]:
+    org = require_organization(db, auth=auth, organization_id=organization_id)
+    scope = Source.archived_at.is_not(None) if archived else Source.archived_at.is_(None)
+    statement = select(Source).where(Source.organization_id == org.id, scope)
+    if query := query.strip():
+        statement = statement.where(or_(
+            Source.name.icontains(query, autoescape=True),
+            Source.original_filename.icontains(query, autoescape=True),
+        ))
+    if cursor:
+        try:
+            timestamp, source_id = urlsafe_b64decode(cursor).decode().split("|", 1)
+            uploaded = datetime.fromisoformat(timestamp)
+            if uploaded.tzinfo is None or not 0 < len(source_id) <= 64:
+                raise ValueError()
+        except (ValueError, UnicodeError, Base64Error) as exc:
+            raise ValueError("Invalid library cursor.") from exc
+        statement = statement.where(tuple_(Source.uploaded_at, Source.id) < (uploaded, source_id))
+
+    page_size = 30
+    rows = list(db.scalars(
+        statement.order_by(Source.uploaded_at.desc(), Source.id.desc()).limit(page_size + 1),
+    ))
+    shown = rows[:page_size]
+    next_cursor = None
+    if len(rows) > page_size:
+        last = shown[-1]
+        next_cursor = urlsafe_b64encode(f"{last.uploaded_at.isoformat()}|{last.id}".encode()).decode()
+    return [_serialize_source(source, []) for source in shown], next_cursor
+
+
+def passage_locator(chunk: SourceChunk) -> PassageLocator | None:
+    if chunk.locator_kind is not None:
+        return PassageLocator(kind=chunk.locator_kind, start=chunk.locator_start, end=chunk.locator_end)
+    page = chunk.pdf_page
+    return PassageLocator(kind="page", start=page, end=page) if page else None
+
+
+def active_passages(statement):
+    return statement.join(ExtractionRevision, ExtractionRevision.id == SourceChunk.revision_id).where(
+        ExtractionRevision.superseded_at.is_(None),
+    )
+
+
 def get_source_record(
     db: Session,
     *,
@@ -215,7 +266,7 @@ def get_source(
     chunks: Sequence[SourceChunk] = []
     if include_chunks:
         chunks = db.scalars(
-            select(SourceChunk)
+            active_passages(select(SourceChunk))
             .where(SourceChunk.source_id == source.id)
             .order_by(SourceChunk.chunk_index.asc())
         ).all()
@@ -248,6 +299,7 @@ def _serialize_source(src: Source, src_chunks: Sequence[SourceChunk]) -> SourceS
             else None
         ),
         page_count=meta.get("pageCount"),
+        pages_without_text=meta.get("pagesWithoutText"),
         error_message=src.error_message,
         has_original=has_original,
         archived_at=_format_iso(src.archived_at) if src.archived_at is not None else None,
@@ -256,6 +308,7 @@ def _serialize_source(src: Source, src_chunks: Sequence[SourceChunk]) -> SourceS
                 id=chunk.id,
                 chunk_index=chunk.chunk_index,
                 page_number=chunk.page_number,
+                locator=passage_locator(chunk),
                 pdf_page=chunk.pdf_page,
                 verbatim=chunk.verbatim,
                 chapter_section=chunk.chapter_section,

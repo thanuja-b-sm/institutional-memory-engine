@@ -8,7 +8,7 @@ Use Python 3.13, Node 24, and PostgreSQL 17. The [team setup guide](docs/TEAM_SE
 
 ## Use the workspace
 
-1. In **Documents**, upload a PDF with selectable text, UTF-8 TXT, or UTF-8 CSV. Open the document to read its passages or download the original.
+1. In **Documents**, choose **Add evidence** to upload PDF, TXT, CSV, or TSV files, or write or paste a note. Open a source to search it or download its original.
 2. In **Search**, select documents and enter a question or keywords. Open a match to inspect the passage and its source.
 3. Select **Save as finding**, write a summary, and choose the supporting passages. Open the finding from **Overview** to review, edit, or archive it.
 
@@ -25,3 +25,5 @@ See the [user guide](docs/USER_GUIDE.md), [architecture](docs/architecture.md), 
 | `docs` | Setup and product documentation |
 
 Work from `develop` and use reviewed pull requests. Run backend tests against a dedicated test database, then run the frontend typecheck, tests, and build. Keep credentials, database dumps, and workspace files out of Git.
+
+See the [UI and UX rulebook](docs/UI_UX_RULEBOOK.md) for the project’s interface patterns.

@@ -358,16 +358,17 @@ test('Empty workspace states render cleanly across all views without fabricated 
       activeOrg: EMPTY_ORG,
       isUploadAvailable: false,
       sources: [],
-      onUploadSource: async () => {
-        throw new Error('disabled');
-      },
+      onUploadSource: async () => { throw new Error('disabled'); },
+      onCreateNote: async () => { throw new Error('disabled'); },
       sourceApi: {
+        getSourceLibrary: async () => { throw new Error('No sources'); },
         getSource: async () => { throw new Error('No sources'); },
         getSourceDownloadUrl: () => '',
       },
     })
   );
-  assert.match(sourcesHtml, /There are no documents in this workspace yet/);
+  assert.match(sourcesHtml, /Loading documents/);
+  assert.doesNotMatch(sourcesHtml, /Add evidence/);
 
   const searchHtml = renderToStaticMarkup(
     React.createElement(SearchPage, {
@@ -451,17 +452,20 @@ test('Finding evidence retains its source locator and search link', () => {
       activeOrg: SAMPLE_ORG,
       isUploadAvailable: false,
       sources: [document],
-      onUploadSource: async () => document,
+      selectedId: document.id,
+      onUploadSource: async () => ({ ...document, intakeOutcome: 'created' as const }),
+      onCreateNote: async () => ({ ...document, intakeOutcome: 'created' as const }),
       sourceApi: {
+        getSourceLibrary: async () => { throw new Error('Source detail only'); },
         getSource: async () => document,
         getSourceDownloadUrl: () => '/api/v1/sources/SRC-004/original',
       },
     })
   );
   assert.match(sourcesHtml, /handover\.pdf/);
-  assert.match(sourcesHtml, /Closing checks/);
+  assert.doesNotMatch(sourcesHtml, /Closing checks/);
   assert.match(sourcesHtml, /Download original/);
-  assert.match(sourcesHtml, /<details[^>]*><summary[^>]*>Document details/);
+  assert.match(sourcesHtml, /Search in this source/);
 });
 
 test('Vite dev config resolves root envDir and always instantiates HttpMemoryApi', async () => {

@@ -3,7 +3,9 @@
 The app runs as a React client, a FastAPI service, and PostgreSQL. Vite proxies `/api` to FastAPI in local development.
 
 ```text
-React pages → typed API client → FastAPI routes → application services → PostgreSQL
+React pages → typed API client → FastAPI routes → application services
+                                                     ├─ PostgreSQL
+                                                     └─ private directory or S3
 ```
 
 | Component | Responsibility |
@@ -20,10 +22,14 @@ Workspaces use an organization ID and a membership with an owner, admin, member,
 
 ## Sources and citations
 
-`sources` holds metadata and SHA-256 checksums. `source_originals` holds original uploaded bytes. `source_chunks` holds extracted passages and available page or section locators. Intake extracts text synchronously and commits the source, original, and passages in one transaction. Identical bytes in the same workspace resolve to one source.
+`sources` is the logical document. `evidence_artifacts` references its immutable original and records workspace, checksum, exact byte count, MIME type, and basename. Original bytes live in a private directory or private S3 bucket behind the same streaming interface. The source and artifact join uses the workspace and source IDs. A unique workspace/checksum pair deduplicates exact bytes.
 
-The workspace response loads finding and document summaries. Document details load passages on demand. The original has a separate authorized download endpoint. A finding retains its source and chunk links when the source is archived.
+Intake hashes a bounded temporary file before parsing. After successful extraction, it takes a PostgreSQL transaction advisory lock for the object key, checks again for a duplicate, and publishes or verifies the private object. One database transaction makes the source, original reference, extraction revision, and passages visible. Retry reuses a verified orphan from a failed transaction. Maintenance takes the same lock and checks database references before deleting an orphan. Legacy originals are migrated by a resumable command and remain downloadable through a fallback during rollout.
+
+`extraction_revisions` records pipeline version and delimiter. `source_chunks` stores immutable passage IDs, order, text, and typed page, line, or record locators. The revision foreign key enforces source identity. A single active revision contributes new results. Existing findings can still resolve passages from earlier revisions and archived sources.
 
 ## Evidence search
 
-PostgreSQL full-text search runs over selected documents in the requested workspace. It searches completed, active sources and considers uploaded text and existing verified excerpts. The service returns up to three passages per document and twelve total. Search and findings share the same passage view. Tests build their own records in the test database.
+PostgreSQL full-text search ranks passages for selected documents in the authorized workspace, using a generated search vector and GIN index. It returns up to three passages per source and twelve overall. The document library reads paginated source summaries. Source detail uses metadata, with original and search actions.
+
+A later local embedding pipeline can associate each model's vectors with immutable passage IDs. A future approved Gemini request can use selected retrieved passages or stream an original from the same storage. Provider uploads remain temporary. [Gemini Files API](https://aistudio.google.com/docs/files#usage-info)
