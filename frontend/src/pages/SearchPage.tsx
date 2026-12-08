@@ -1,3 +1,4 @@
+import { locatorLabel } from '../utils/evidenceDisplay';
 import { RouteLink } from '../components/common/RouteLink';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { FindingEditor } from '../components/common/FindingEditor';
@@ -159,7 +160,7 @@ export function SearchPage({ workspace, finding, documentId, sources, api, onOpe
         <FindingEditor title={question.slice(0, 255)}
           passages={result.passages.flatMap((reference) => reference.sourceChunkId != null ? [{
             id: reference.sourceChunkId,
-            label: reference.documentTitle + (reference.pageNumber ? ` · Page ${reference.pageNumber}` : ''),
+            label: reference.documentTitle + (locatorLabel(reference) ? ` · ${locatorLabel(reference)}` : ''),
             excerpt: reference.excerpt,
           }] : [])}
           onSave={onSaveFinding} onClose={() => setWriting(false)} />

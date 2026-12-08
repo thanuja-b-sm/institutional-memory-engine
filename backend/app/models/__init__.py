@@ -22,7 +22,7 @@ from app.models.event import Event
 from app.models.memory_insight import InsightSeverity, InsightStatus, MemoryInsight
 from app.models.organization import Organization
 from app.models.relationship import EvidenceStatus, Relationship, ReviewStatus
-from app.models.source import Source, SourceChunk, SourceStatus
+from app.models.source import EvidenceArtifact, ExtractionRevision, Source, SourceChunk, SourceStatus
 
 __all__ = [
     "AvailabilityStatus",
@@ -30,6 +30,8 @@ __all__ = [
     "Entity",
     "Event",
     "EventEntity",
+    "EvidenceArtifact",
+    "ExtractionRevision",
     "EvidenceClassification",
     "EvidenceRole",
     "EvidenceStatus",

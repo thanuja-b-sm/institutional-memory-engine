@@ -1,147 +1,134 @@
-"""Extract and save source uploads without making a model call."""
+"""Stage, validate, deduplicate and publish workspace evidence."""
 
-from collections.abc import Iterable
+from collections.abc import Iterator
+from contextlib import contextmanager
 from hashlib import sha256
-from io import BytesIO
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
+from tempfile import TemporaryDirectory
+from typing import BinaryIO
+from uuid import uuid4
 
-from pypdf import PdfReader
-from pypdf.errors import PdfReadError
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.config import Settings
 from app.models.base import utc_now
-from app.models.source import Source, SourceChunk, SourceOriginal, SourceStatus
+from app.models.source import EvidenceArtifact, ExtractionRevision, Source, SourceChunk, SourceOriginal, SourceStatus
+from app.services.evidence_formats import IntakeError, MEDIA_TYPES, intake_limits, extract_text
+from app.services.evidence_storage import BLOCK_BYTES, EvidenceStorage, evidence_key
+from app.services.pdf_extraction import extract_pdf
 
-UPLOAD_TYPES = {
-    ".pdf": "application/pdf",
-    ".txt": "text/plain",
-    ".csv": "text/csv",
-}
-MAX_PDF_PAGES = 200
-MAX_EXTRACTED_CHARACTERS = 500_000
-CHUNK_CHARACTERS = 2_000
-
-
-class UnsupportedSourceError(ValueError):
-    """The requested file format is not supported."""
+PIPELINE_VERSION = "ev01-v1"
 
 
 def source_filename(value: str) -> str:
-    filename = PurePosixPath(value.replace("\\", "/")).name.strip()
-    if not filename or len(filename) > 255 or not filename.isprintable():
-        raise ValueError("Choose a file with a valid name of up to 255 characters.")
+    filename = PurePosixPath(value.replace("\\", "/")).name
+    if not filename.strip() or len(filename) > 255 or not filename.isprintable():
+        raise IntakeError("invalid_filename", "Choose a file with a valid name of up to 255 characters.")
     return filename
 
 
-def extract_source(
-    filename: str, content: bytes
-) -> tuple[str, str, int | None, list[tuple[int | None, str]]]:
-    extension = PurePosixPath(filename).suffix.lower()
-    if extension not in UPLOAD_TYPES:
-        raise UnsupportedSourceError("Upload a text-based PDF, UTF-8 TXT, or UTF-8 CSV file.")
-    if not content:
-        raise ValueError("The file is empty.")
-
-    page_count = None
-    if extension == ".pdf":
-        try:
-            reader = PdfReader(BytesIO(content))
-            if reader.is_encrypted:
-                raise ValueError("Remove the PDF password before uploading.")
-            page_count = len(reader.pages)
-            if page_count > MAX_PDF_PAGES:
-                raise ValueError(f"PDFs must contain at most {MAX_PDF_PAGES} pages.")
-            pages = ((number, page.extract_text() or "") for number, page in enumerate(reader.pages, 1))
-            chunks = split_source_text(pages)
-        except (PdfReadError, RecursionError, NotImplementedError, OverflowError) as exc:
-            raise ValueError("The PDF could not be read.") from exc
-    else:
-        try:
-            decoded = content.decode("utf-8-sig")
-        except UnicodeDecodeError as exc:
-            raise ValueError("Save the text file using UTF-8 and try again.") from exc
-        if any(not (character.isprintable() or character in "\n\r\t") for character in decoded):
-            raise ValueError("The file contains unsupported control characters.")
-        chunks = split_source_text([(None, decoded)])
-
-    if not chunks:
-        raise ValueError("No extractable text was found. Use a PDF with selectable text or a text file.")
-    return extension[1:].upper(), UPLOAD_TYPES[extension], page_count, chunks
+def note_filename(title: str) -> str:
+    cleaned = "".join(char if char not in '/\\:*?"<>|' else "_" for char in title)
+    return f"{cleaned[:251].strip(' .') or 'Note'}.txt"
 
 
-def split_source_text(
-    pages: Iterable[tuple[int | None, str]],
-) -> list[tuple[int | None, str]]:
-    chunks: list[tuple[int | None, str]] = []
-    characters = 0
-    for page_number, content in pages:
-        text = content.replace("\x00", "").strip()
-        characters += len(text)
-        if characters > MAX_EXTRACTED_CHARACTERS:
-            raise ValueError("The document has too much text. Split it into smaller files.")
-        while text:
-            end = min(len(text), CHUNK_CHARACTERS)
-            if end < len(text):
-                space = max(text.rfind(" ", 0, end), text.rfind("\n", 0, end))
-                if space > end // 2:
-                    end = space
-            chunks.append((page_number, text[:end].rstrip()))
-            text = text[end:].lstrip()
-    return chunks
+@contextmanager
+def staged_original(stream: BinaryIO, limit: int) -> Iterator[tuple[Path, str, int]]:
+    with TemporaryDirectory(prefix="ime-evidence-") as directory:
+        path = Path(directory) / "original"
+        digest = sha256()
+        size = 0
+        with path.open("wb") as output:
+            while block := stream.read(BLOCK_BYTES):
+                size += len(block)
+                if size > limit:
+                    raise IntakeError("file_size", f"Choose a smaller file. The limit is {limit / 1_000_000:g} MB.", 413)
+                digest.update(block)
+                output.write(block)
+        if not size:
+            raise IntakeError("empty_file", "Choose a file that contains text.")
+        yield path, digest.hexdigest(), size
 
 
-def save_source_upload(
-    db: Session,
-    *,
-    organization_id: str,
-    uploaded_by: str,
-    filename: str,
-    department: str | None,
-    content: bytes,
-) -> str:
-    """Save the file and its passages in one transaction, including concurrent retries."""
+def lock_original(db: Session, key: str) -> None:
+    lock_id = int.from_bytes(sha256(key.encode()).digest()[:8], "big", signed=True)
+    db.execute(select(func.pg_advisory_xact_lock(lock_id)))
+
+
+def duplicate_source_id(db: Session, organization_id: str, digest: str) -> str | None:
+    source_id = db.scalar(select(EvidenceArtifact.source_id).where(
+        EvidenceArtifact.organization_id == organization_id, EvidenceArtifact.sha256 == digest,
+    ))
+    if source_id is not None:
+        return source_id
+    # Resolve duplicates while older originals are waiting for migration.
+    return db.scalar(select(Source.id).join(SourceOriginal).where(
+        Source.organization_id == organization_id, Source.checksum_sha256 == digest,
+    ))
+
+
+def save_evidence(
+    db: Session, *, storage: EvidenceStorage, settings: Settings, organization_id: str,
+    uploaded_by: str, filename: str, stream: BinaryIO, department: str | None = None,
+    delimiter: str | None = None, note_title: str | None = None,
+) -> tuple[str, bool]:
     filename = source_filename(filename)
+    suffix = PurePosixPath(filename).suffix.lower()
+    if suffix not in MEDIA_TYPES:
+        raise IntakeError("file_format", "Choose a text-based PDF, UTF-8 TXT, CSV, or TSV file.", 415)
+    if delimiter is not None and (suffix != ".csv" or delimiter not in {",", ";"}):
+        raise IntakeError("delimiter", "Choose comma or semicolon for a CSV file.")
+    if suffix == ".csv":
+        delimiter = delimiter or ","
+    elif suffix == ".tsv":
+        delimiter = "\t"
     department = (department or "").strip() or None
     if department and (len(department) > 100 or not department.isprintable()):
-        raise ValueError("Enter a department of up to 100 characters.")
-    file_type, mime_type, page_count, chunks = extract_source(filename, content)
-
-    checksum = sha256(content).hexdigest()
-    namespace = f"{organization_id}:{checksum}".encode()
-    source_id = f"upload-{sha256(namespace).hexdigest()[:56]}"
-    now = utc_now()
-    source = Source.__table__
-    saved_id = db.scalar(
-        insert(source)
-        .values(
-            id=source_id,
-            organization_id=organization_id,
-            name=filename,
-            original_filename=filename,
-            file_type=file_type,
-            mime_type=mime_type,
-            department=department,
-            file_size_bytes=len(content),
-            checksum_sha256=checksum,
-            status=SourceStatus.COMPLETED.value,
-            uploaded_at=now,
-            processed_at=now,
-            metadata={
-                "code": f"UPLOAD-{checksum[:8].upper()}",
-                "uploadedBy": uploaded_by,
-                "pageCount": page_count,
-                "hasOriginal": True,
+        raise IntakeError("department", "Enter a department of up to 100 characters.")
+    limits = intake_limits(settings)
+    limit = limits["noteBytes"] if note_title is not None else limits["fileBytes"][suffix[1:]]
+    with staged_original(stream, limit) as (path, digest, size):
+        existing = duplicate_source_id(db, organization_id, digest)
+        # No open SQL transaction during document parsing.
+        db.rollback()
+        if existing:
+            return existing, False
+        extraction = extract_pdf(path) if suffix == ".pdf" else extract_text(path, delimiter)
+        key = evidence_key(organization_id, digest)
+        lock_original(db, key)
+        existing = duplicate_source_id(db, organization_id, digest)
+        if existing:
+            db.rollback()
+            return existing, False
+        storage.publish(key, path, digest, size)
+        source_id = str(uuid4())
+        now = utc_now()
+        db.add(Source(
+            id=source_id, organization_id=organization_id, name=note_title or filename,
+            original_filename=filename, file_type=suffix[1:].upper(), mime_type=MEDIA_TYPES[suffix],
+            department=department, file_size_bytes=size, checksum_sha256=digest,
+            status=SourceStatus.COMPLETED.value, uploaded_at=now, processed_at=now,
+            metadata_={
+                "code": f"UPLOAD-{source_id[:8].upper()}",
+                "uploadedBy": uploaded_by, "pageCount": extraction.pages,
+                "pagesWithoutText": extraction.pages_without_text, "hasOriginal": True,
             },
+        ))
+        db.flush()
+        revision = ExtractionRevision(
+            source_id=source_id, pipeline_version=PIPELINE_VERSION, delimiter=delimiter,
         )
-        .on_conflict_do_nothing(index_elements=[source.c.id])
-        .returning(source.c.id)
-    )
-    if saved_id is not None:
-        db.add(SourceOriginal(source_id=source_id, content=content))
-        db.add_all(
-            SourceChunk(source_id=source_id, chunk_index=index, page_number=page, content=text)
-            for index, (page, text) in enumerate(chunks)
-        )
-    db.commit()
-    return source_id
+        db.add(revision)
+        db.add(EvidenceArtifact(
+            source_id=source_id, organization_id=organization_id, sha256=digest,
+            storage_key=key, byte_count=size, filename=filename, media_type=MEDIA_TYPES[suffix],
+        ))
+        db.flush()
+        db.add_all(SourceChunk(
+            source_id=source_id, revision_id=revision.id, chunk_index=index, content=passage.content,
+            page_number=passage.start if passage.kind == "page" else None,
+            locator_kind=passage.kind, locator_start=passage.start, locator_end=passage.end,
+        ) for index, passage in enumerate(extraction.passages))
+        db.commit()
+        return source_id, True

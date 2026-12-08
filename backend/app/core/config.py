@@ -39,7 +39,10 @@ class Settings(BaseSettings):
     login_rate_limit_max_failures: int = Field(default=5, ge=1)
     login_rate_limit_window_minutes: int = Field(default=15, ge=1)
 
-    max_upload_size_mb: int = Field(default=25, ge=1, le=500)
+    max_upload_size_mb: int = Field(default=50, ge=1, le=50)
+    evidence_storage: Literal["local", "s3"] = "local"
+    evidence_directory: Path = REPO_ROOT / "data" / "evidence"
+    evidence_s3_bucket: str | None = None
 
     @field_validator("app_public_origin")
     @classmethod
@@ -73,6 +76,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _validate_production_security(self) -> "Settings":
+        if self.evidence_storage == "s3" and not self.evidence_s3_bucket:
+            raise ValueError("EVIDENCE_S3_BUCKET is required for S3 evidence storage.")
         if self.app_env == "production":
             if not self.app_public_origin.lower().startswith("https://"):
                 raise ValueError("Production APP_PUBLIC_ORIGIN must use https://.")

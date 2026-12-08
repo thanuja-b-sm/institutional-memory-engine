@@ -19,7 +19,8 @@ from app.core.database import get_db
 from app.core.security import hash_password
 from app.main import create_application
 from app.models import Organization, OrganizationMembership, User
-from app.services.source_ingestion import save_source_upload
+from app.services.evidence_storage import evidence_storage
+from app.services.source_ingestion import save_evidence
 from tests.fixtures import seed_test_workspace
 
 TEST_ORIGIN = "http://127.0.0.1:5173"
@@ -58,7 +59,7 @@ def test_db_url() -> str:
 
 @pytest.fixture
 def seeded_client(
-    test_db_url: str,
+    test_db_url: str, tmp_path,
 ) -> Generator[tuple[TestClient, sessionmaker[Session], dict[str, str]], None, None]:
     engine = create_engine(test_db_url, pool_pre_ping=True, future=True)
     with engine.begin() as conn:
@@ -104,6 +105,7 @@ def seeded_client(
         database_url=test_db_url,
         login_rate_limit_pepper=TEST_PEPPER,
         max_upload_size_mb=1,
+        evidence_directory=tmp_path / "originals",
     )
     app = create_application(test_settings)
 
@@ -245,18 +247,19 @@ def test_insights_listing_and_persistent_status_update(
     )
 
 
-def test_search_and_evidence_access_are_workspace_scoped(seeded_client):
+def test_search_and_evidence_access_are_workspace_scoped(seeded_client, tmp_path):
     client, session_factory, headers = seeded_client
     with session_factory.begin() as session:
         session.add(Organization(id="org-other", name="Other workspace", slug="other"))
-        session.flush()
-        source_id = save_source_upload(
-            session,
+    with session_factory() as session:
+        settings = Settings(_env_file=None, evidence_directory=tmp_path / "originals")
+        source_id, _ = save_evidence(
+            session, storage=evidence_storage(settings), settings=settings,
             organization_id="org-other",
             uploaded_by="usr-owner-alpha",
             filename="inspection.txt",
             department=None,
-            content=b"Inspect the loading gate before dispatch.",
+            stream=BytesIO(b"Inspect the loading gate before dispatch."),
         )
 
     search_url = "/api/v1/memory/search"
@@ -330,7 +333,7 @@ def test_source_upload_persists_original_and_extracts_text(
     repeat = client.post(
         url, files={"file": ("copy.txt", original)}, headers=headers,
     )
-    assert repeat.status_code == 201
+    assert repeat.status_code == 200
     assert repeat.json()["id"] == source_id
     assert repeat.json()["filename"] == "review.txt"
     workspace = client.get("/api/v1/workspace").json()
@@ -537,3 +540,196 @@ def test_workspace_management_applies_to_existing_sessions(seeded_client):
         for url in (source, original, finding_url):
             assert teammate.get(url).status_code == 403
         assert teammate.post("/api/v1/memory/search", headers=teammate_headers, json=search).status_code == 403
+
+
+def test_note_delimited_records_and_archived_duplicates(seeded_client):
+    client, _, headers = seeded_client
+    note = client.post("/api/v1/sources/note", json={
+        "title": "Résumé 📌", "text": "Dispatch sign-off\nClosing record",
+    }, headers=headers)
+    assert note.status_code == 201, note.text
+    source = note.json()
+    assert source["intakeOutcome"] == "created"
+    source_url = f"/api/v1/sources/{source['id']}"
+    original = client.get(f"{source_url}/original")
+    assert original.content == b"Dispatch sign-off\nClosing record"
+    assert "R%C3%A9sum%C3%A9" in original.headers["content-disposition"]
+    assert client.get(source_url).json()["chunks"][0]["locator"] == {"kind": "line", "start": 1, "end": 2}
+    assert not client.get(f"{source_url}?includePassages=false").json()["chunks"]
+    assert client.delete(source_url, headers=headers).status_code == 200
+    repeat = client.post("/api/v1/sources/upload", files={
+        "file": ("other.txt", original.content),
+    }, headers=headers)
+    assert repeat.status_code == 200, repeat.text
+    assert repeat.json()["id"] == source["id"]
+    assert repeat.json()["archivedAt"]
+    archived = client.get("/api/v1/sources/library", params={"q": "Résumé", "archived": "true"}).json()
+    assert [entry["id"] for entry in archived["sources"]] == [source["id"]]
+    assert archived["policy"]["queueFiles"] == 5
+
+    for idx, (extension, delimiter) in enumerate([("csv", ";"), ("csv", ","), ("tsv", "\t")]):
+        contents = f'id{delimiter}note\r\n{idx}{delimiter}"Gate{delimiter}inspection\r\nSigned"'.encode()
+        upload = client.post("/api/v1/sources/upload", files={
+            "file": (f"records.{extension}", contents),
+        }, data={"delimiter": delimiter} if extension == "csv" else {}, headers=headers)
+        assert upload.status_code == 201, upload.text
+        detail = client.get(f"/api/v1/sources/{upload.json()['id']}").json()
+        assert detail["chunks"][0]["locator"] == {"kind": "record", "start": 1, "end": 2}
+        assert "Signed" in detail["chunks"][0]["content"]
+        results = client.post("/api/v1/memory/search", headers=headers, json={
+            "question": "inspection", "sourceIds": [upload.json()["id"]],
+        }).json()
+        assert results["passages"][0]["locator"]["kind"] == "record"
+
+
+def test_chunked_body_limit_and_scanned_pdf_guidance(seeded_client):
+    client, _, headers = seeded_client
+    multipart = {
+        **headers, "Content-Type": "multipart/form-data; boundary=evtest",
+        "Transfer-Encoding": "chunked",
+    }
+
+    def oversized():
+        yield b'--evtest\r\nContent-Disposition: form-data; name="file"; filename="large.txt"\r\n\r\n'
+        for _ in range(17):
+            yield b"x" * 65_536
+        yield b"\r\n--evtest--\r\n"
+
+    large = client.post("/api/v1/sources/upload", content=oversized(), headers=multipart)
+    assert large.status_code == 413, large.text
+    assert large.json()["code"] == "request_size"
+    pdf = PdfWriter()
+    pdf.add_blank_page(width=200, height=200)
+    buffer = BytesIO()
+    pdf.write(buffer)
+    result = client.post("/api/v1/sources/upload", files={"file": ("scan.pdf", buffer.getvalue())}, headers=headers)
+    assert result.status_code == 422
+    assert result.json()["code"] == "ocr_required"
+    assert not any(source["hasOriginal"] for source in client.get("/api/v1/sources").json())
+
+
+def test_concurrent_publication_and_storage_recovery(seeded_client, tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from sqlalchemy import func, select
+    from app.models import EvidenceArtifact
+    from app.services.evidence_storage import LocalEvidenceStorage, StorageError
+
+    _, session_factory, _ = seeded_client
+    settings = Settings(_env_file=None, evidence_directory=tmp_path / "objects")
+    storage = evidence_storage(settings)
+
+    def save(name: str, org: str = "org-alpha-test", adapter=storage):
+        with session_factory() as db:
+            return save_evidence(
+                db, storage=adapter, settings=settings, organization_id=org, uploaded_by="Alex",
+                filename=name, stream=BytesIO(b"Concurrent evidence"),
+            )
+
+    class FailingStorage(LocalEvidenceStorage):
+        def publish(self, key, path, digest, size):
+            raise StorageError("unavailable")
+
+    with pytest.raises(StorageError):
+        save("failed.txt", adapter=FailingStorage(settings.evidence_directory))
+    with session_factory() as db:
+        assert db.scalar(select(func.count()).select_from(EvidenceArtifact)) == 0
+        db.add(Organization(id="org-other", name="Other", slug="other"))
+        db.commit()
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        first, second = list(workers.map(save, ["first.txt", "second.txt"]))
+    assert first[0] == second[0]
+    assert sorted([first[1], second[1]]) == [False, True]
+    other = save("first.txt", org="org-other")
+    assert other[1] and other[0] != first[0]
+    with session_factory() as db:
+        assert db.scalar(select(func.count()).select_from(EvidenceArtifact)) == 2
+
+
+
+def test_retry_after_database_commit_failure_reuses_private_object(seeded_client, monkeypatch, tmp_path):
+    from sqlalchemy.exc import OperationalError
+    from app.models import EvidenceArtifact
+
+    _, session_factory, _ = seeded_client
+    settings = Settings(_env_file=None, evidence_directory=tmp_path / "recovery")
+    storage = evidence_storage(settings)
+    data = b"Recoverable evidence"
+
+    def save(db):
+        return save_evidence(
+            db, storage=storage, settings=settings, organization_id="org-alpha-test",
+            uploaded_by="Alex", filename="recover.txt", stream=BytesIO(data),
+        )
+
+    def fail_commit():
+        raise OperationalError(None, None, RuntimeError("disconnected"))
+
+    with session_factory() as db:
+        monkeypatch.setattr(db, "commit", fail_commit)
+        with pytest.raises(OperationalError):
+            save(db)
+    [orphan] = list(storage.objects())
+    with session_factory() as db:
+        source_id, created = save(db)
+        assert created
+        assert db.get(EvidenceArtifact, source_id).storage_key == orphan.key
+    with storage.open(orphan.key) as stream:
+        assert stream.read() == data
+
+
+def test_legacy_original_migration_keeps_citation_bytes(seeded_client, monkeypatch, tmp_path):
+    from app import evidence_maintenance
+    from app.models import EvidenceArtifact, ExtractionRevision, Source, SourceChunk
+    from app.models.source import SourceOriginal
+
+    client, session_factory, headers = seeded_client
+    content = b"Legacy pressure readings"
+    digest = sha256(content).hexdigest()
+    with session_factory.begin() as db:
+        db.add(Source(
+            id="legacy-pressure", organization_id="org-alpha-test", name="Legacy readings",
+            original_filename="pressure.txt", status="completed", file_type="TXT", mime_type="text/plain",
+            metadata_={"hasOriginal": True}, checksum_sha256=digest,
+        ))
+        db.flush()
+        db.add(SourceOriginal(source_id="legacy-pressure", content=content))
+        revision = ExtractionRevision(source_id="legacy-pressure", pipeline_version="legacy")
+        db.add(revision)
+        db.flush()
+        chunk = SourceChunk(source_id="legacy-pressure", revision_id=revision.id, chunk_index=0, content=content.decode())
+        db.add(chunk)
+        db.flush()
+        chunk_id = chunk.id
+
+    settings = Settings(_env_file=None, evidence_directory=tmp_path / "originals")
+    monkeypatch.setattr(evidence_maintenance, "get_settings", lambda: settings)
+    monkeypatch.setattr(evidence_maintenance, "get_session_factory", lambda: session_factory)
+    path = "/api/v1/sources/legacy-pressure"
+    assert client.get(path + "/original").content == content
+    assert evidence_maintenance.migrate_originals() == 1
+    assert evidence_maintenance.migrate_originals(drop_verified_copies=True) == 1
+    assert evidence_maintenance.migrate_originals() == 0
+    assert client.get(path + "/original").content == content
+    assert client.get(path).json()["chunks"][0]["id"] == chunk_id
+    with session_factory() as db:
+        assert db.get(SourceOriginal, "legacy-pressure") is None
+        assert db.get(EvidenceArtifact, "legacy-pressure").sha256 == digest
+
+
+def test_library_cursor_and_literal_filter(seeded_client):
+    from app.models import Source
+
+    client, session_factory, _ = seeded_client
+    with session_factory.begin() as db:
+        db.add_all(Source(
+            id=f"cursor-{idx:02}", organization_id="org-alpha-test", name=f"Report 100% {idx}",
+            file_type="TXT",
+        ) for idx in range(31))
+
+    params = {"q": "100%"}
+    first = client.get("/api/v1/sources/library", params=params).json()
+    assert len(first["sources"]) == 30 and first["nextCursor"]
+    second = client.get("/api/v1/sources/library", params={**params, "cursor": first["nextCursor"]}).json()
+    assert len(second["sources"]) == 1 and second["nextCursor"] is None
+    assert second["sources"][0]["id"] not in {source["id"] for source in first["sources"]}

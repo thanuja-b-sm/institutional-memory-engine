@@ -8,7 +8,14 @@ export type EvidenceClassification =
   | 'analyst_synthesis'
   | 'unknown';
 
+export interface PassageLocator {
+  kind: 'page' | 'line' | 'record';
+  start: number;
+  end: number;
+}
+
 export interface EvidenceReference {
+  locator?: PassageLocator | null;
   id: string;
   sourceId: string;
   sourceChunkId?: number | null;
@@ -25,10 +32,11 @@ export interface EvidenceReference {
   publicationDate?: string | null;
 }
 
-export type SourceFileType = 'HTML' | 'PDF' | 'DOCX' | 'TXT' | 'CSV';
+export type SourceFileType = 'HTML' | 'PDF' | 'DOCX' | 'TXT' | 'CSV' | 'TSV';
 export type SourceStatus = 'pending' | 'processing' | 'completed' | 'failed';
 
 export interface SourceChunk {
+  locator?: PassageLocator | null;
   id: number;
   chunkIndex: number;
   pageNumber?: number | null;
@@ -59,6 +67,7 @@ export interface Source {
   checksumSha256?: string | null;
   retrievedAt?: string | null;
   pageCount?: number | null;
+  pagesWithoutText?: number | null;
   errorMessage?: string | null;
   hasOriginal?: boolean;
   chunks?: SourceChunk[];
@@ -137,8 +146,33 @@ export interface WorkspaceData {
 
 export interface UploadSourceInput {
   file: File;
+  delimiter?: ',' | ';';
+  signal?: AbortSignal;
+  onProgress?: (ratio: number) => void;
   department?: Department;
   organizationId?: string;
+}
+
+export interface NoteSourceInput {
+  title: string;
+  text: string;
+  organizationId?: string;
+  signal?: AbortSignal;
+}
+
+export type IntakeSource = Source & { intakeOutcome: 'created' | 'duplicate' };
+
+export interface IntakePolicy {
+  fileBytes: Record<string, number>;
+  pdfPages: number;
+  noteBytes: number;
+  queueFiles: number;
+}
+
+export interface SourceLibrary {
+  sources: Source[];
+  nextCursor: string | null;
+  policy: IntakePolicy;
 }
 
 export interface UpdateInsightStatusRequest {

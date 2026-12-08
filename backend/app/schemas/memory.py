@@ -28,6 +28,12 @@ EvidenceClassificationLiteral = Literal[
 ]
 
 
+class PassageLocator(CamelModel):
+    kind: Literal["page", "line", "record"]
+    start: int
+    end: int
+
+
 class EvidenceReferenceSchema(CamelModel):
     """Stored passage and its source locator."""
 
@@ -36,6 +42,7 @@ class EvidenceReferenceSchema(CamelModel):
     source_chunk_id: int | None = None
     document_code: str
     document_title: str
+    locator: PassageLocator | None = None
     page_number: int | None = None
     pdf_page: int | None = None
     verbatim: bool = False
@@ -52,6 +59,7 @@ class SourceChunkSchema(CamelModel):
 
     id: int
     chunk_index: int
+    locator: PassageLocator | None = None
     page_number: int | None = None
     pdf_page: int | None = None
     verbatim: bool = False
@@ -81,11 +89,29 @@ class SourceSchema(CamelModel):
     checksum_sha256: str | None = None
     retrieved_at: str | None = None
     page_count: int | None = None
+    pages_without_text: int | None = None
     error_message: str | None = None
     archived_at: str | None = None
     has_original: bool = False
     chunks: list[SourceChunkSchema] = Field(default_factory=list)
     raw_excerpt: str = ""
+
+
+class IntakeSourceSchema(SourceSchema):
+    intake_outcome: Literal["created", "duplicate"]
+
+
+class IntakePolicySchema(CamelModel):
+    file_bytes: dict[str, int]
+    pdf_pages: int
+    note_bytes: int
+    queue_files: int
+
+
+class SourceLibrarySchema(CamelModel):
+    sources: list[SourceSchema]
+    next_cursor: str | None
+    policy: IntakePolicySchema
 
 
 class InsightAssumptionSideSchema(CamelModel):

@@ -24,6 +24,7 @@ npm --prefix frontend ci
 
 1. [Create the databases and configure the connection](DATABASE_SETUP.md).
 2. [Apply migrations and provision an owner](DATABASE_MIGRATIONS.md).
+3. Use the default private evidence directory for a laptop, or configure [hosted S3 storage](DATABASE_MIGRATIONS.md#evidence-storage-and-upgrade).
 
 ## 3. Run the backend
 
@@ -72,3 +73,5 @@ npm --prefix frontend run typecheck
 npm --prefix frontend test
 npm --prefix frontend run build
 ```
+
+Verify intake in the browser with [the EV-01 plan](plans/02-evidence-intake.md). Use representative files near the effective limits in Documents when validating an installation.

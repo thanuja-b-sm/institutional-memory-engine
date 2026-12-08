@@ -1,6 +1,6 @@
 import { RouteLink } from './components/common/RouteLink';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AuthUser, DocumentUpdate, EvidenceReference, FindingWrite, MemoryInsight, UploadSourceInput } from './types/memory';
+import type { AuthUser, DocumentUpdate, EvidenceReference, FindingWrite, MemoryInsight, NoteSourceInput, UploadSourceInput, Source } from './types/memory';
 import { useAuth } from './context/AuthContext';
 import { WorkspaceHeader } from './components/layout/WorkspaceHeader';
 import { EvidenceModal } from './components/common/EvidenceModal';
@@ -69,7 +69,7 @@ function Workspace({ organizationId, route, auth, user }: {
   useEffect(() => {
     main.current?.scrollTo(0, 0);
     setEvidence(undefined);
-  }, [route.page, route.finding]);
+  }, [route.page, route.finding, route.document, Boolean(route.intake)]);
 
   if (failed) return <PageState error retry={() => void auth.refreshSession().then(retry)}>Couldn’t load the workspace.</PageState>;
   if (!data) return <PageState>Loading the workspace…</PageState>;
@@ -85,13 +85,19 @@ function Workspace({ organizationId, route, auth, user }: {
     }
   };
 
-  const onUpload = async (input: UploadSourceInput) => {
-    const source = await memoryApi.uploadSource({ ...input, organizationId });
+  const rememberSource = <T extends Source,>(source: T) => {
     update((current) => current.sources.some(({ id }) => id === source.id)
-      ? current
+      ? { ...current, sources: current.sources.map((item) => item.id === source.id ? source : item) }
       : { ...current, sources: [source, ...current.sources] });
     return source;
   };
+
+  const onUpload = async (input: UploadSourceInput) => rememberSource(
+    await memoryApi.uploadSource({ ...input, organizationId }),
+  );
+  const onNote = async (input: NoteSourceInput) => rememberSource(
+    await memoryApi.createNote({ ...input, organizationId }),
+  );
 
   const changeDocument = async (id: string, changes: DocumentUpdate) => {
     const document = changes.archived
@@ -150,7 +156,7 @@ function Workspace({ organizationId, route, auth, user }: {
         )}
         {route.page === 'documents' && (
           <SourcesPage activeOrg={organization} isUploadAvailable={canEdit} sourceApi={memoryApi}
-            sources={sources} selectedId={route.document} onUploadSource={onUpload}
+            sources={sources} selectedId={route.document} intake={route.intake} onUploadSource={onUpload} onCreateNote={onNote}
             onChangeDocument={canEdit ? changeDocument : undefined}
           />
         )}

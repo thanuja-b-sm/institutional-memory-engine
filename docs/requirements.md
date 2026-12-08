@@ -10,9 +10,10 @@ The first release supports teams that need to revisit an existing decision when 
 
 ## 2. EV-01 — Evidence intake
 
-- Members can upload a text-based PDF, UTF-8 TXT, or CSV, or paste a note.
-- The app stores the original and its passages. A retry with identical content in the same workspace returns the existing source.
-- The user can see whether the source is available for search and what to fix if ingestion fails.
+- Owners, admins, and members can queue up to five text-based PDF, UTF-8 TXT, CSV, or TSV files, or create a titled TXT note by typing or pasting. CSV accepts comma or semicolon delimiters.
+- The app preserves each private original byte for byte and keeps searchable, versioned passages with available page, line, or record locators. A retry with identical bytes in the same workspace returns the existing source, including an archived source.
+- The app shows effective size limits, transfer and preparation status, and per-item recovery. Valid image-only PDFs are rejected with an OCR instruction. Viewers can find, read, and download evidence.
+- The Documents experience follows the [UI and UX rulebook](UI_UX_RULEBOOK.md). EV-02 tracks citation navigation.
 
 ## 3. EV-02 — Verifiable citations
 

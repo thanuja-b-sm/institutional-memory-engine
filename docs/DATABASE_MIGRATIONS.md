@@ -53,3 +53,22 @@ backend/.venv/bin/python -m app.create_user --org org-dispatch --role viewer --e
 ```
 
 For an existing account, grant access in [Workspace settings](USER_GUIDE.md#2-manage-access--w01). Return to the [runbook](TEAM_SETUP.md#3-run-the-backend) to start the app.
+
+## Evidence storage and upgrade
+
+Laptop installations use `EVIDENCE_STORAGE=local` and default to the ignored `data/evidence` directory. Use an absolute `EVIDENCE_DIRECTORY` for a dedicated private volume. The service account needs read and write access. Use a filesystem that supports atomic hard links, such as ext4 or NTFS, and restrict the directory to the service account using the operating system's file permissions.
+
+Hosted installations use `EVIDENCE_STORAGE=s3` and `EVIDENCE_S3_BUCKET`. Enable bucket public-access blocking and encryption. Use AWS workload credentials and restrict the application to PutObject and GetObject on the bucket's `sha256/` prefix. Give list and delete rights to the maintenance identity only. Use one backend and one bucket or directory per database. Set the proxy request limit above the effective maximum file plus 64 KB of multipart overhead and allow at least 180 seconds for the upstream response.
+
+An older `MAX_UPLOAD_SIZE_MB` value above 50 must be lowered before startup. Deployments can keep a smaller configured cap.
+
+For an upgrade from database-backed originals:
+
+1. Stop writers and back up PostgreSQL before running the schema upgrade. Apply the migration and configure the private storage backend.
+2. Using the installed app Python, run `python -m app.evidence_maintenance migrate`. The command verifies each legacy checksum and the uploaded bytes, preserves source and passage IDs, and can be rerun after interruption.
+3. Verify that existing citations open and original downloads match. Take a coordinated backup of the upgraded database and the private directory or bucket objects. Record which checkpoint goes with each copy.
+4. After verifying the backup, run `python -m app.evidence_maintenance migrate --drop-verified-copies` to remove the copied legacy bytes from PostgreSQL. The command verifies each object again before removing its old copy.
+
+For rollback after private objects have been registered, restore the matching database and storage backups in isolation and test a download before reopening the app. A schema downgrade cannot copy private originals back into PostgreSQL.
+
+Run `python -m app.evidence_maintenance orphans` to report unreferenced objects older than 24 hours. Use `--delete` only after reviewing the backup and storage configuration. Run maintenance against the same database and storage backend used by the app.
