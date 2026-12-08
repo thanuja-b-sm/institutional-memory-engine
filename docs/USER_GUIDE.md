@@ -1,25 +1,36 @@
-# Workspace user guide
+# End-to-end user guide
 
-## Sign in and choose a workspace
+[Local runbook](TEAM_SETUP.md) · [Progress tracker](ROADMAP.md) · [Requirements](requirements.md)
 
-Use the email and password provided by your workspace operator. The workspace menu lists workspaces you can access. Owners and admins can create an empty workspace from that menu. Follow the [setup guide](TEAM_SETUP.md#initialize-an-empty-workspace) to provision the first workspace and owner.
+## 1. Sign in and open a workspace · B01
 
-## Manage a workspace
+An operator [provisions the first workspace and owner](DATABASE_MIGRATIONS.md#provision-the-first-workspace-and-owner). Sign in at [the local app](http://127.0.0.1:5173) and choose **Dispatch** from the workspace menu. Owners and admins can also select **New workspace**. [B01](ROADMAP.md#b01--clean-repository-baseline)
 
-Owners and admins can open **Workspace settings** from the workspace menu. Save a new name or add a teammate using their existing account email. Choose **Viewer** for read and search access or **Member** to allow uploads and finding changes. Change the role in the Members list, or choose **Remove** and confirm to revoke access.
+## 2. Manage access · W01
 
-After a teammate is added, they can sign in again or use **Refresh access** if their workspace link shows an access message.
+Open the workspace menu, then **Workspace settings**. To rename Dispatch, enter **Dispatch QA** and select **Save name**.
 
-## Upload and find evidence
+In **Members**, enter the email of an existing account, such as `teammate@example.com`, choose **Viewer**, and select **Add member**. Viewers can search, read, and download. Change the role to **Member** to allow uploads and finding edits. To revoke access, choose **Remove**, then **Confirm removal**. The change applies on the teammate’s next request. If the teammate opens a workspace link and sees an access message after being added, select **Refresh access**. [W01](ROADMAP.md#w01--workspace-management) · [WS-01](requirements.md#1-ws-01--workspace-access)
 
-1. Open **Documents** and upload a PDF with selectable text, UTF-8 TXT, or UTF-8 CSV. Use the file picker or drop a file in the upload area.
-2. Open the document to read its passages or download the original. Uploading identical bytes again in the same workspace returns the existing document.
-3. Open **Search**. Choose up to eight documents and enter a question or keywords. You can start with **Search this document** from Documents or **Search these documents** from a finding.
-4. Open a result to inspect the passage and its source. Select **Save as finding**, write a summary, and choose the passages it relies on.
+## 3. Upload a document · B01
 
-## Manage findings and documents
+In **Documents**, choose a text-based PDF, UTF-8 TXT, or CSV. For a quick check, save a file named `handover.txt` with this line:
 
-- **Findings** appear in Overview. Open a finding to inspect its citations, edit it, mark it reviewed, or archive it. Editing a reviewed finding reopens it for review.
-- **Documents** can be renamed, given a department, archived, and restored. Archived documents leave active search. Their stored passages and originals remain accessible through authorized document links and existing findings.
-- **Viewers** can read, search, and download. Owners, admins, and members can upload documents and manage findings.
-- **Links** to a document or finding can be shared with someone who has access to the workspace.
+```text
+Sign the dispatch log before handing over the closing shift.
+```
+
+Upload it and open its record. The extracted text appears in the document detail, and **Download original** returns the uploaded file. The same file in the same workspace resolves to the existing upload. [B01](ROADMAP.md#b01--clean-repository-baseline) · [E01 follow-up](ROADMAP.md#e01--evidence-intake-and-citation-navigation)
+
+## 4. Search and save a cited finding · B01
+
+1. Open `handover.txt` and select **Search this document**. Enter `dispatch log`, then select **Find passages**.
+2. Open the matching passage and verify the wording.
+3. Select **Save as finding**, enter **Verify closing-shift sign-off** as the title and **The handover procedure requires a signed dispatch log.** as the finding. Keep the matching passage selected and save.
+4. Open the finding from **Overview**, refresh, and select the citation again. Share the finding URL with another authorized workspace user. [B01](ROADMAP.md#b01--clean-repository-baseline)
+
+## 5. Review or archive · B01
+
+Open the finding and choose **Mark as reviewed**. Editing its content reopens it for review. In **Documents**, open **Edit document** and choose **Archive document** to exclude it from search. Use **Show archived documents** to reopen or restore it. Existing citations remain readable. [B01](ROADMAP.md#b01--clean-repository-baseline)
+
+For the planned decision review and Gemini workflows, see [D01](ROADMAP.md#d01--decisions-incidents-and-review-history) and [R01](ROADMAP.md#r01--matching-and-gemini-review).
