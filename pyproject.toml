@@ -21,12 +21,19 @@ dependencies = [
     "pypdf",
     "boto3",
     "psutil",
+    "pgvector",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest",
     "httpx",
+]
+
+retrieval = [
+    "fastembed",
+    "huggingface-hub",
+    "tokenizers",
 ]
 
 [tool.setuptools.packages.find]

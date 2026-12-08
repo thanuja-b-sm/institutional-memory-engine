@@ -7,7 +7,7 @@
 | [EV-01](#ev-01--evidence-library-and-intake) | Evidence library and intake | Evidence | In review | [EV-01](requirements.md#2-ev-01--evidence-intake), [OPS-01](requirements.md#8-ops-01--local-setup-and-verification) | Files and notes resolve to searchable sources with available originals and actionable intake results. | [Issue #5](https://github.com/thanuja-b-sm/institutional-memory-engine/issues/5) · [PR #6](https://github.com/thanuja-b-sm/institutional-memory-engine/pull/6) |
 | [E01](#e01--evidence-intake-and-citation-navigation) | Citation navigation follow-up | Evidence | Planned | [EV-02](requirements.md#3-ev-02--verifiable-citations) | Citations open the intended passage and provide original access. | — |
 | [D01](#d01--decisions-incidents-and-review-history) | Decisions, incidents, and review history | Backend | In review | [MEM-01](requirements.md#4-mem-01--record-capture-and-matching), [DEC-01](requirements.md#6-dec-01--decision-review), [AUD-01](requirements.md#7-aud-01--version-and-review-history), [OPS-01](requirements.md#8-ops-01--local-setup-and-verification) | A reviewer revises a decision from an incident and can reopen both versions and their evidence. | — |
-| [R01](#r01--matching-and-gemini-review) | Matching and Gemini review | Evidence | Planned | [MEM-01](requirements.md#4-mem-01--record-capture-and-matching), [RAG-01](requirements.md#5-rag-01--grounded-review-assistance), [OPS-01](requirements.md#8-ops-01--local-setup-and-verification) | Held-out queries retrieve the expected passages. Missing evidence and provider failure have usable outcomes. | — |
+| [R01](#r01--matching-and-gemini-review) | Matching and Gemini review | Evidence | In review | [MEM-01](requirements.md#4-mem-01--record-capture-and-matching), [RAG-01](requirements.md#5-rag-01--grounded-review-assistance), [OPS-01](requirements.md#8-ops-01--local-setup-and-verification) | Held-out queries retrieve the expected passages. Missing evidence and provider failure have usable outcomes. | — |
 | [V01](#v01--demo-rehearsal) | Demo rehearsal | Product | Planned | [WS-01](requirements.md#1-ws-01--workspace-access), [EV-01](requirements.md#2-ev-01--evidence-intake), [EV-02](requirements.md#3-ev-02--verifiable-citations), [MEM-01](requirements.md#4-mem-01--record-capture-and-matching), [RAG-01](requirements.md#5-rag-01--grounded-review-assistance), [DEC-01](requirements.md#6-dec-01--decision-review), [AUD-01](requirements.md#7-aud-01--version-and-review-history), [OPS-01](requirements.md#8-ops-01--local-setup-and-verification) | A second laptop runs the full review flow from the setup guide. | — |
 
 Requirements are defined in [Product requirements](requirements.md).
@@ -51,7 +51,15 @@ The manual workflow runs from an incident through matching, citation verificatio
 
 ### R01 — Matching and Gemini review
 
-Planned. Acceptance checks are listed above.
+The first CPU benchmark used a synthetic English corpus with source-disjoint development and held-out sets. Each split has five answerable queries and one no-evidence query. The held-out results on an Intel Core i3-1005G1 were:
+
+| Profile | Recall@8 | nDCG@8 | Exact identifier at rank 1 | No-evidence false positives | Warm p95 |
+| --- | --- | --- | --- | --- | --- |
+| Keyword | 0.80 | 0.80 | 1/1 | 0/1 | 2.6 ms |
+| Hybrid | 0.80 | 0.80 | 1/1 | 0/1 | 17.3 ms |
+| Hybrid with reranking | 0.80 | 0.80 | 1/1 | 0/1 | 739.8 ms |
+
+Keyword stays the default because the semantic profiles tied it on held-out relevance. The [setup guide](TEAM_SETUP.md#optional-local-semantic-retrieval) covers optional semantic retrieval and benchmark reproduction.
 
 ### V01 — Demo rehearsal
 

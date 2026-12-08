@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_auth, raise_http_for_service_error, require_csrf
+from app.core.config import Settings, get_settings
 from app.core.database import get_db
 from app.schemas.decision import (
     DecisionCreate, DecisionDetail, DecisionSummary, IncidentDetail, IncidentSummary, IncidentWrite,
@@ -96,6 +97,7 @@ def incident_detail(organization_id: str, incident_id: str, auth: ReadAuth, db: 
 
 
 @router.post("/memory/matches", response_model=MatchResult)
-def matches(organization_id: str, payload: MatchRequest, auth: WriteAuth, db: Database):
+def matches(organization_id: str, payload: MatchRequest, auth: WriteAuth, db: Database,
+            settings: Annotated[Settings, Depends(get_settings)]):
     with workspace_scope(auth, organization_id) as org:
-        return match_records(db, org, payload)
+        return match_records(db, org, payload, settings)

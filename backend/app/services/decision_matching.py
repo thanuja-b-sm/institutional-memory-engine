@@ -5,10 +5,12 @@ from collections import Counter
 from sqlalchemy import case, func, literal, or_, select, type_coerce
 from sqlalchemy.orm import Session
 
+from app.core.config import Settings
 from app.models import Decision, DecisionCitation, DecisionReview, DecisionVersion, Incident, Source, SourceChunk
 from app.schemas.decision import DecisionFields, Identifier, MatchRequest, MatchResult, RelatedRecord
 from app.services.decision_workflow import get_decision, get_incident, identifier_keys, open_review
-from app.services.evidence_search import PASSAGE_LIMIT, PASSAGES_PER_SOURCE, find_passages, lexical_query, passage_scope
+from app.services.evidence_search import PASSAGE_LIMIT, PASSAGES_PER_SOURCE, lexical_query, passage_scope
+from app.services.local_retrieval import retrieve_evidence
 from app.services.memory_repository import serialize_passage
 
 
@@ -24,7 +26,7 @@ def _rank_records(db: Session, statement, *, title, record_id, linked, identifie
     return [RelatedRecord(id=row_id, title=name, reason=reasons[priority]) for row_id, name, priority in rows]
 
 
-def match_records(db: Session, org: str, payload: MatchRequest) -> MatchResult:
+def match_records(db: Session, org: str, payload: MatchRequest, settings: Settings) -> MatchResult:
     identifiers = list(payload.identifiers)
     context = []
     version_id = None
@@ -70,7 +72,7 @@ def match_records(db: Session, org: str, payload: MatchRequest) -> MatchResult:
         identifiers=Incident.identifier_keys.overlap(known_identifiers),
         vector=Incident.search_vector, query=query,
     )
-    passages = find_passages(db, organization_id=org, question=question, source_ids=payload.source_ids)
+    passages, retrieval = retrieve_evidence(db, org, question, payload.source_ids, settings)
     if version_id or payload.incident_id:
         links = select(DecisionCitation.passage_id).where(
             DecisionCitation.organization_id == org,
@@ -92,4 +94,4 @@ def match_records(db: Session, org: str, payload: MatchRequest) -> MatchResult:
             counts[passage.source_id] += 1
         if len(selected) == PASSAGE_LIMIT:
             break
-    return MatchResult(decisions=decisions, incidents=incidents, passages=list(selected.values()))
+    return MatchResult(decisions=decisions, incidents=incidents, passages=list(selected.values()), retrieval=retrieval)

@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     evidence_storage: Literal["local", "s3"] = "local"
     evidence_directory: Path = REPO_ROOT / "data" / "evidence"
     evidence_s3_bucket: str | None = None
+    retrieval_profile: Literal["keyword", "hybrid", "rerank"] = "keyword"
+    retrieval_model_cache: Path = REPO_ROOT / "data" / "models"
 
     @field_validator("app_public_origin")
     @classmethod
