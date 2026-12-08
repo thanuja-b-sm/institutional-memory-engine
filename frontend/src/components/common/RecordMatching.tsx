@@ -65,10 +65,11 @@ function RelatedList({ workspace, kind, items, incidentId }: {
   </div>;
 }
 
-export function RecordMatching({ workspace, api, sources, follow, context, selected, onToggle }: MatchingProps & {
+export function RecordMatching({ workspace, api, sources, follow, context, selected, onToggle, onPassages }: MatchingProps & {
   context?: Pick<MatchRequest, 'decisionId' | 'incidentId' | 'identifiers'>;
   selected?: EvidenceReference[];
   onToggle?: (item: EvidenceReference) => void;
+  onPassages?: (passages: EvidenceReference[]) => void;
 }) {
   const [question, setQuestion] = useState('');
   const [sourceId, setSourceId] = useState('');
@@ -82,6 +83,11 @@ export function RecordMatching({ workspace, api, sources, follow, context, selec
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => { if (result) resultHeading.current?.focus({ preventScroll: true }); }, [result]);
 
+  function clearResults() {
+    setResult(undefined);
+    onPassages?.([]);
+  }
+
   async function search(event: FormEvent) {
     event.preventDefault();
     if (request.current) return;
@@ -89,12 +95,15 @@ export function RecordMatching({ workspace, api, sources, follow, context, selec
     request.current = controller;
     setBusy(true);
     setError('');
-    setResult(undefined);
+    clearResults();
     try {
       const matches = await api.matchRecords(workspace, {
         ...context, question: question.trim(), sourceIds: sourceId ? [sourceId] : undefined,
       }, controller.signal);
-      if (!controller.signal.aborted) setResult(matches);
+      if (!controller.signal.aborted) {
+        setResult(matches);
+        onPassages?.(matches.passages);
+      }
     } catch {
       if (!controller.signal.aborted) setError('Couldn’t search for related records. Try again.');
     } finally {
@@ -111,12 +120,12 @@ export function RecordMatching({ workspace, api, sources, follow, context, selec
       <form onSubmit={(event) => void search(event)} className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="grid min-w-0 gap-1 text-sm font-semibold">Keywords or question
-            <input className="field font-normal" value={question} onChange={(event) => { setQuestion(event.target.value); setResult(undefined); }}
+            <input className="field font-normal" value={question} onChange={(event) => { setQuestion(event.target.value); clearResults(); }}
               disabled={busy} maxLength={500} required={!contextSearch} />
           </label>
           <label className="grid min-w-0 gap-1 text-sm font-semibold">Documents to search
             <select className="field w-full font-normal" disabled={busy} value={sourceId}
-              onChange={(event) => { setSourceId(event.target.value); setResult(undefined); }}>
+              onChange={(event) => { setSourceId(event.target.value); clearResults(); }}>
               <option value="">All available documents</option>
               {sources.filter((source) => source.status === 'completed' && !source.archivedAt).map((source) =>
                 <option key={source.id} value={source.id}>{source.title}</option>)}

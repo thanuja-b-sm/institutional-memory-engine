@@ -1,8 +1,9 @@
 """Organization ORM model."""
 
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy import String, Text
+from sqlalchemy import DateTime, ForeignKey, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -25,3 +26,5 @@ class Organization(TimestampMixin, Base):
         default=dict,
         nullable=False,
     )
+    gemini_approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    gemini_approved_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))

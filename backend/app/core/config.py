@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     evidence_s3_bucket: str | None = None
     retrieval_profile: Literal["keyword", "hybrid", "rerank"] = "keyword"
     retrieval_model_cache: Path = REPO_ROOT / "data" / "models"
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str = Field(default="gemini-3.8-flash", min_length=1, max_length=128)
 
     @field_validator("app_public_origin")
     @classmethod
