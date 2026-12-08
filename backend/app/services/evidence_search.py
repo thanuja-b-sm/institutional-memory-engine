@@ -2,12 +2,12 @@
 
 import re
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models.source import Source, SourceChunk, SourceStatus
+from app.models.source import Source, SourceChunk
 from app.schemas.memory import EvidenceReferenceSchema
-from app.services.memory_repository import NotFoundError, active_passages, passage_locator
+from app.services.memory_repository import NotFoundError, eligible_passages, serialize_passage
 
 PASSAGE_LIMIT = 12
 PASSAGES_PER_SOURCE = 3
@@ -33,7 +33,7 @@ def find_passages(
     vector = SourceChunk.search_vector
     score = func.ts_rank_cd(vector, query)
     ranked = (
-        active_passages(select(
+        eligible_passages(select(
             SourceChunk.id.label("chunk_id"),
             score.label("score"),
             func.row_number().over(
@@ -45,9 +45,6 @@ def find_passages(
         .where(
             Source.organization_id == organization_id,
             Source.id.in_(selected),
-            Source.status == SourceStatus.COMPLETED.value,
-            Source.archived_at.is_(None),
-            or_(Source.metadata_["hasOriginal"].as_boolean().is_(True), SourceChunk.metadata_["verbatim"].as_boolean().is_(True)),
             vector.bool_op("@@")(query),
         )
         .subquery()
@@ -59,23 +56,4 @@ def find_passages(
         .order_by(ranked.c.source_rank, ranked.c.score.desc(), SourceChunk.id)
         .limit(PASSAGE_LIMIT)
     )
-    passages = []
-    for chunk in chunks:
-        source = sources[chunk.source_id]
-        passages.append(EvidenceReferenceSchema(
-            id=f"chunk-{chunk.id}",
-            source_id=source.id,
-            source_chunk_id=chunk.id,
-            document_code=source.metadata_.get("code") or source.id,
-            document_title=source.name,
-            page_number=chunk.page_number,
-            locator=passage_locator(chunk),
-            pdf_page=chunk.pdf_page or (chunk.page_number if source.metadata_.get("hasOriginal") else None),
-            section=chunk.chapter_section,
-            heading=chunk.heading,
-            excerpt=chunk.content,
-            verbatim=chunk.verbatim,
-            captured_at=source.uploaded_at.isoformat(),
-            publication_date=source.publication_date,
-        ))
-    return passages
+    return [serialize_passage(sources[chunk.source_id], chunk) for chunk in chunks]

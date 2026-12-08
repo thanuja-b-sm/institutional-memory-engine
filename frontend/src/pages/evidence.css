@@ -135,6 +135,23 @@ textarea.ev-input { resize: vertical; }
 
 .ev-detail-meta { display: flex; gap: .85rem; flex-wrap: wrap; margin-top: .65rem; font-size: .925rem; }
 .ev-filename { overflow-wrap: anywhere; margin-top: .5rem; }
+.ev-cited-passage {
+  margin-top: 1.5rem;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid var(--ev-accent);
+  border-radius: .75rem;
+  background: var(--ev-panel);
+}
+.ev-passage-text {
+  max-width: 72ch;
+  margin-top: .65rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  line-height: 1.65;
+}
+.ev-passage-context { margin-top: 2rem; }
+.ev-passage-context section { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--ev-line); }
+.ev-passage-context h3 { font-size: .925rem; font-weight: 600; }
 .ev-menu { position: relative; flex: none; }
 .ev-menu summary { list-style: none; }
 .ev-menu summary::-webkit-details-marker { display: none; }

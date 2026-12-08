@@ -1,9 +1,8 @@
-import { RouteLink } from './components/common/RouteLink';
+import { RouteLink, type FollowRoute } from './components/common/RouteLink';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AuthUser, DocumentUpdate, EvidenceReference, FindingWrite, MemoryInsight, NoteSourceInput, UploadSourceInput, Source } from './types/memory';
+import type { AuthUser, DocumentUpdate, FindingWrite, MemoryInsight, NoteSourceInput, UploadSourceInput, Source } from './types/memory';
 import { useAuth } from './context/AuthContext';
 import { WorkspaceHeader } from './components/layout/WorkspaceHeader';
-import { EvidenceModal } from './components/common/EvidenceModal';
 import { OverviewPage } from './pages/OverviewPage';
 import { SearchPage } from './pages/SearchPage';
 import { PageState } from './components/common/PageHeading';
@@ -50,11 +49,19 @@ export default function App() {
     </PageState>;
   }
 
-  return <Workspace key={organizationId} organizationId={organizationId} route={route} auth={auth} user={auth.user} />;
+  return <Workspace key={organizationId} organizationId={organizationId} href={href} route={route} auth={auth} user={auth.user} />;
 }
 
-function Workspace({ organizationId, route, auth, user }: {
+interface CitationOrigin {
+  href: string;
+  route: WorkspaceRoute;
+  link: HTMLAnchorElement;
+  scroll: number;
+}
+
+function Workspace({ organizationId, href, route, auth, user }: {
   organizationId: string;
+  href: string;
   route: WorkspaceRoute;
   auth: ReturnType<typeof useAuth>;
   user: AuthUser;
@@ -62,14 +69,25 @@ function Workspace({ organizationId, route, auth, user }: {
   const { memoryApi } = auth;
   const load = useCallback((signal: AbortSignal) => memoryApi.getWorkspace(organizationId, signal), [memoryApi, organizationId]);
   const { data, failed, retry, update } = useRequest(load);
-  const [evidence, setEvidence] = useState<EvidenceReference>();
+  const [citationOrigin, rememberCitationOrigin] = useState<CitationOrigin>();
   const [reviewing, setReviewing] = useState(false);
   const [actionError, setActionError] = useState('');
   const main = useRef<HTMLElement>(null);
+  const wasInCitation = useRef(false);
+  const inCitation = route.passage !== undefined;
+  const origin = inCitation && window.history.state?.citationFrom === citationOrigin?.href ? citationOrigin : undefined;
+  const view = origin?.route ?? route;
   useEffect(() => {
-    main.current?.scrollTo(0, 0);
-    setEvidence(undefined);
-  }, [route.page, route.finding, route.document, Boolean(route.intake)]);
+    const returning = !inCitation && wasInCitation.current && citationOrigin?.href === href;
+    main.current?.scrollTo(0, returning ? citationOrigin.scroll : 0);
+    if (returning) citationOrigin.link.focus({ preventScroll: true });
+    wasInCitation.current = inCitation;
+  }, [href, inCitation, citationOrigin]);
+
+  const openCitation: FollowRoute = (destination, link) => {
+    rememberCitationOrigin({ href, route, link, scroll: main.current?.scrollTop ?? 0 });
+    navigate(destination, false, { citationFrom: href });
+  };
 
   if (failed) return <PageState error retry={() => void auth.refreshSession().then(retry)}>Couldn’t load the workspace.</PageState>;
   if (!data) return <PageState>Loading the workspace…</PageState>;
@@ -147,23 +165,27 @@ function Workspace({ organizationId, route, auth, user }: {
         canManage={canManage} onCreateWorkspace={canCreateWorkspace ? createWorkspace : undefined} />
       {actionError && <p role="alert" className="px-5 pt-3 text-sm text-feedback">{actionError}</p>}
       <main ref={main} className="min-h-0 flex-1 overflow-y-auto">
-        {route.page === 'overview' && (
-          <OverviewPage organization={organization} findings={insights} sources={sources}
-            selectedId={route.finding} canReview={canEdit} reviewing={reviewing}
-            onReview={(id) => void reviewFinding(id)} onOpenEvidence={setEvidence}
-            onSaveFinding={canEdit ? saveFinding : undefined} onArchiveFinding={canEdit ? changeFindingArchive : undefined}
-          />
-        )}
+        <div hidden={Boolean(origin)}>
+          {view.page === 'overview' && (
+            <OverviewPage organization={organization} findings={insights} sources={sources}
+              selectedId={view.finding} canReview={canEdit} reviewing={reviewing}
+              onReview={(id) => void reviewFinding(id)} onOpenEvidence={openCitation}
+              onSaveFinding={canEdit ? saveFinding : undefined} onArchiveFinding={canEdit ? changeFindingArchive : undefined}
+            />
+          )}
+          {view.page === 'search' && (
+            <SearchPage key={view.document ?? view.finding ?? ''} documentId={view.document} workspace={organizationId} sources={sources} api={memoryApi}
+              finding={insights.find(({ id }) => id === view.finding)} onOpenEvidence={openCitation}
+              onSaveFinding={canEdit ? saveFinding : undefined} />
+          )}
+        </div>
         {route.page === 'documents' && (
           <SourcesPage activeOrg={organization} isUploadAvailable={canEdit} sourceApi={memoryApi}
-            sources={sources} selectedId={route.document} intake={route.intake} onUploadSource={onUpload} onCreateNote={onNote}
+            sources={sources} selectedId={route.document} passageId={route.passage}
+            citationBack={origin && { href: origin.href, label: origin.route.page === 'search' ? 'Back to search results' : 'Back to finding' }}
+            intake={route.intake} onUploadSource={onUpload} onCreateNote={onNote}
             onChangeDocument={canEdit ? changeDocument : undefined}
           />
-        )}
-        {route.page === 'search' && (
-          <SearchPage key={route.document ?? route.finding ?? ''} documentId={route.document} workspace={organizationId} sources={sources} api={memoryApi}
-            finding={insights.find(({ id }) => id === route.finding)} onOpenEvidence={setEvidence}
-            onSaveFinding={canEdit ? saveFinding : undefined} />
         )}
         {route.page === 'settings' && (canManage ? (
           <WorkspaceSettingsPage organization={organization} api={memoryApi}
@@ -179,7 +201,6 @@ function Workspace({ organizationId, route, auth, user }: {
           />
         )}
       </main>
-      {evidence && <EvidenceModal evidence={evidence} source={sources.find(({ id }) => id === evidence.sourceId)} onClose={() => setEvidence(undefined)} />}
     </div>
   );
 }

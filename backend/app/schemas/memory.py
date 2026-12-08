@@ -39,7 +39,9 @@ class EvidenceReferenceSchema(CamelModel):
 
     id: str
     source_id: str
-    source_chunk_id: int | None = None
+    source_chunk_id: int
+    organization_id: str
+    revision_id: int
     document_code: str
     document_title: str
     locator: PassageLocator | None = None
@@ -101,6 +103,14 @@ class IntakeSourceSchema(SourceSchema):
     intake_outcome: Literal["created", "duplicate"]
 
 
+class PassageDetailSchema(CamelModel):
+    source: SourceSchema
+    passage: EvidenceReferenceSchema
+    previous: EvidenceReferenceSchema | None
+    following: EvidenceReferenceSchema | None
+    superseded: bool
+
+
 class IntakePolicySchema(CamelModel):
     file_bytes: dict[str, int]
     pdf_pages: int
@@ -128,8 +138,10 @@ class InsightAssumptionSideSchema(CamelModel):
 class InsightEvidenceItemSchema(CamelModel):
     """Provenance record linking a MemoryInsight to a Source / SourceChunk."""
 
+    id: int
     source_id: str
     source_chunk_id: int | None = None
+    locator: PassageLocator | None = None
     evidence_role: Literal["supports", "challenges", "contextual"]
     evidence_classification: EvidenceClassificationLiteral = "unknown"
     page_number: int | None = None

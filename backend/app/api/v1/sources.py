@@ -15,7 +15,7 @@ from starlette.datastructures import UploadFile
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.formparsers import MultiPartException
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -29,20 +29,21 @@ from app.core.config import Settings, get_settings
 from app.core.database import get_db
 from app.models.source import EvidenceArtifact, SourceOriginal
 from app.schemas.base import CamelModel
-from app.schemas.memory import IntakeSourceSchema, SourceLibrarySchema, SourceSchema, SourceUpdateRequest
+from app.schemas.memory import IntakeSourceSchema, PassageDetailSchema, SourceLibrarySchema, SourceSchema, SourceUpdateRequest
 from app.services.auth_service import (
     WRITE_ROLES,
     AuthContext,
     AuthorizationError,
     authorize_organization_access,
 )
-from app.services.memory_repository import get_source, get_source_record, list_sources, source_library, update_source
+from app.services.memory_repository import get_passage_detail, get_source, get_source_record, list_sources, source_library, update_source
 from app.services.evidence_formats import IntakeError, intake_limits
 from app.services.evidence_storage import BLOCK_BYTES, StorageError, evidence_storage
 from app.services.source_ingestion import note_filename, save_evidence
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+PRIVATE_HEADERS = {"Cache-Control": "private, no-store"}
 
 
 @router.get(
@@ -240,6 +241,22 @@ def read_source(
         raise_http_for_service_error(exc)
 
 
+@router.get("/sources/{source_id}/passages/{chunk_id}", response_model=PassageDetailSchema)
+def read_passage(
+    source_id: str,
+    response: Response,
+    chunk_id: int = Path(gt=0, le=2_147_483_647),
+    organization_id: str = Query(alias="organizationId", min_length=1, max_length=64),
+    auth: AuthContext = Depends(get_current_auth),
+    db: Session = Depends(get_db),
+) -> PassageDetailSchema:
+    response.headers.update(PRIVATE_HEADERS)
+    try:
+        return get_passage_detail(db, auth=auth, organization_id=organization_id, source_id=source_id, chunk_id=chunk_id)
+    except Exception as exc:
+        raise_http_for_service_error(exc, headers=PRIVATE_HEADERS)
+
+
 @router.get("/sources/{source_id}/original", response_class=Response)
 def download_source(
     source_id: str,
@@ -251,19 +268,19 @@ def download_source(
     try:
         source = get_source_record(db, auth=auth, source_id=source_id, organization_id=organization_id)
     except Exception as exc:
-        raise_http_for_service_error(exc)
+        raise_http_for_service_error(exc, headers=PRIVATE_HEADERS)
     artifact = db.get(EvidenceArtifact, source.id)
     filename = quote((artifact.filename if artifact else source.original_filename) or source.name, safe="")
     headers = {
         "Content-Disposition": f"attachment; filename*=UTF-8''{filename}",
-        "Cache-Control": "private, no-store",
+        **PRIVATE_HEADERS,
         "X-Content-Type-Options": "nosniff",
     }
     if artifact:
         try:
             data = evidence_storage(settings).open(artifact.storage_key)
         except StorageError as exc:
-            raise HTTPException(503, "The original is temporarily unavailable. Try again later.") from exc
+            raise HTTPException(503, "The original is temporarily unavailable. Try again later.", headers=PRIVATE_HEADERS) from exc
         headers["Content-Length"] = str(artifact.byte_count)
 
         def read_blocks():
@@ -278,7 +295,7 @@ def download_source(
         )
     original = db.get(SourceOriginal, source.id)
     if original is None:
-        raise HTTPException(status_code=404, detail="No original is stored for this source.")
+        raise HTTPException(status_code=404, detail="No original is stored for this source.", headers=PRIVATE_HEADERS)
     return Response(content=original.content, media_type="application/octet-stream", headers=headers)
 
 

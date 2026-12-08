@@ -5,6 +5,7 @@ import {
   FindingWrite,
   MemoryInsight,
   Organization,
+  PassageDetail,
   Source,
   UpdateInsightStatusRequest,
   UploadSourceInput,
@@ -30,6 +31,7 @@ export interface MemoryApi {
   getWorkspace(organizationId: string, signal: AbortSignal): Promise<WorkspaceData>;
   getSources(organizationId?: string): Promise<Source[]>;
   getSource(sourceId: string, organizationId: string, signal: AbortSignal): Promise<Source>;
+  getPassage(sourceId: string, passageId: string, organizationId: string, signal: AbortSignal): Promise<PassageDetail>;
   getSourceDownloadUrl(sourceId: string, organizationId: string): string;
   updateDocument(workspace: string, id: string, update: DocumentUpdate): Promise<Source>;
   archiveDocument(workspace: string, id: string): Promise<Source>;

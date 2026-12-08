@@ -157,7 +157,7 @@ export function EvidenceIntake({ workspace, mode, heading, api, onUpload, onNote
               <div className="ev-row-main">
                 <strong>{item.file.name}</strong>
                 <span>{fileSize(item.file.size)}</span>
-                <IntakeOutcome outcome={{ ...item, error: item.validation ?? item.error }} sourceHref={sourceHref} showQueued />
+                <IntakeOutcome outcome={{ ...item, error: item.validation ?? item.error }} workspace={workspace} sourceHref={sourceHref} showQueued />
               </div>
               <div className="ev-queue-tools">
                 {item.delimiter && !item.source && !item.validation && <label className="ev-field">Delimiter
@@ -193,7 +193,7 @@ export function EvidenceIntake({ workspace, mode, heading, api, onUpload, onNote
           <p id="note-size" className={noteBytes > data.policy.noteBytes ? 'ev-error' : 'ev-hint'}>
             {noteBytes > data.policy.noteBytes ? 'Shorten the note. ' : ''}{fileSize(noteBytes)} of {fileSize(data.policy.noteBytes)}
           </p>
-          <IntakeOutcome outcome={noteOutcome} sourceHref={sourceHref} />
+          <IntakeOutcome outcome={noteOutcome} workspace={workspace} sourceHref={sourceHref} />
           <div className="ev-actions">
             {!noteOutcome.source && <button type="submit" className="ev-button ev-primary"
               disabled={busy || !note.title.trim() || !note.text.trim() || noteBytes > data.policy.noteBytes}>Save note</button>}
@@ -208,8 +208,8 @@ export function EvidenceIntake({ workspace, mode, heading, api, onUpload, onNote
   );
 }
 
-function IntakeOutcome({ outcome, sourceHref, showQueued = false }: {
-  outcome: Outcome; sourceHref: (id: string) => string; showQueued?: boolean;
+function IntakeOutcome({ outcome, workspace, sourceHref, showQueued = false }: {
+  outcome: Outcome; workspace: string; sourceHref: (id: string) => string; showQueued?: boolean;
 }) {
   if (outcome.error) return <p className="ev-error" role="alert">{outcome.error}</p>;
   if (outcome.working) return outcome.progress !== undefined && outcome.progress < 1
@@ -220,6 +220,9 @@ function IntakeOutcome({ outcome, sourceHref, showQueued = false }: {
       ? outcome.source.archivedAt ? 'Already added · Archived' : 'Already added'
       : 'Ready for search'}</span>
     <RouteLink className="ev-link" href={sourceHref(outcome.source.id)}>Open document <ArrowUpRight size={15} aria-hidden="true" /></RouteLink>
+    {!outcome.source.archivedAt && outcome.source.status === 'completed' && (
+      <RouteLink className="ev-link" href={workspaceHref({ page: 'search', workspace, document: outcome.source.id })}>Find passages</RouteLink>
+    )}
   </div>;
   return showQueued ? <p>Queued</p> : null;
 }

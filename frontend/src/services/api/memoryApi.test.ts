@@ -3,10 +3,32 @@ import assert from 'node:assert/strict';
 import { ApiClient, ApiError, FetchLike } from './apiClient';
 import { HttpMemoryApi } from './httpMemoryApi';
 import { createMemoryApi } from './memoryApiFactory';
+import { loginHref, readWorkspaceRoute, workspaceHref } from '../../utils/workspaceRoute';
+import { externalOriginalUrl } from '../../utils/evidenceDisplay';
 
 test('createMemoryApi always returns API-backed HttpMemoryApi with zero client mock fallback', () => {
   const api = createMemoryApi({ baseUrl: '/api/v1' });
   assert.ok(api instanceof HttpMemoryApi);
+});
+
+test('citation links round-trip through sign-in and use an explicit workspace on the API', async () => {
+  const route = { page: 'documents' as const, workspace: 'org-a', document: 'procedure 4', passage: '72' };
+  const href = '/workspaces/org-a/documents/procedure%204?passage=72';
+  assert.equal(workspaceHref(route), href);
+  assert.deepEqual(readWorkspaceRoute(href), route);
+  assert.deepEqual(readWorkspaceRoute(loginHref(route)), route);
+  assert.equal(workspaceHref({ ...route, passage: undefined }), '/workspaces/org-a/documents/procedure%204');
+  assert.equal(externalOriginalUrl('javascript:alert(1)'), undefined);
+  assert.equal(externalOriginalUrl('https://example.test/report.pdf#top', 2), 'https://example.test/report.pdf#page=2');
+
+  const controller = new AbortController();
+  const api = createMemoryApi({ baseUrl: '/api/v1', fetchFn: async (input, init) => {
+    assert.equal(input, '/api/v1/sources/procedure%204/passages/72?organizationId=org-a');
+    assert.equal(init?.signal, controller.signal);
+    assert.equal(init?.credentials, 'include');
+    return Response.json({ passage: { sourceChunkId: 72 } });
+  } });
+  assert.equal((await api.getPassage('procedure 4', '72', 'org-a', controller.signal)).passage.sourceChunkId, 72);
 });
 
 test('ApiClient passes credentials=include, Origin/CSRF headers in memory, and normalizes failures', async () => {

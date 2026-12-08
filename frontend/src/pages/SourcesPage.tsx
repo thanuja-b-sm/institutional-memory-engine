@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ChevronRight, Download, FileText, Plus, Search } from 'lucide-react';
+import { ArrowLeft, ChevronRight, FileText, Plus, Search } from 'lucide-react';
 import { RouteLink } from '../components/common/RouteLink';
+import { OriginalActions } from '../components/common/OriginalActions';
 import type { DocumentUpdate, IntakeSource, NoteSourceInput, Organization, Source, UploadSourceInput } from '../types/memory';
 import type { MemoryApi } from '../services/api/MemoryApi';
 import { useRequest } from '../services/useRequest';
 import { workspaceHref } from '../utils/workspaceRoute';
 import { EvidenceIntake } from './EvidenceIntake';
+import { PassageDetail } from './PassageDetail';
 
-type SourceApi = Pick<MemoryApi, 'getSource' | 'getSourceDownloadUrl' | 'getSourceLibrary'>;
+type SourceApi = Pick<MemoryApi, 'getSource' | 'getSourceDownloadUrl' | 'getSourceLibrary' | 'getPassage'>;
 
 interface SourcesPageProps {
   activeOrg: Organization;
@@ -15,6 +17,8 @@ interface SourcesPageProps {
   sourceApi: SourceApi;
   sources: Source[];
   selectedId?: string;
+  passageId?: string;
+  citationBack?: { label: string; href: string };
   intake?: 'files' | 'note';
   onUploadSource: (input: UploadSourceInput) => Promise<IntakeSource>;
   onCreateNote: (input: NoteSourceInput) => Promise<IntakeSource>;
@@ -24,24 +28,31 @@ interface SourcesPageProps {
 const formatDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 
 export function SourcesPage(props: SourcesPageProps) {
-  const { activeOrg, isUploadAvailable, sourceApi, sources, selectedId, intake } = props;
+  const { activeOrg, isUploadAvailable, sourceApi, sources, selectedId, passageId, citationBack, intake } = props;
   const workspace = activeOrg.id;
   const libraryHref = workspaceHref({ page: 'documents', workspace });
   const addHref = workspaceHref({ page: 'documents', workspace, intake: 'files' });
   const sourceHref = (document: string) => workspaceHref({ page: 'documents', workspace, document });
+  const showingPassage = selectedId !== undefined && passageId !== undefined;
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [selectedId, Boolean(intake)]);
 
   return (
     <div className="evidence-surface">
       <div className={`evidence-frame${intake || selectedId ? ' evidence-frame--focused' : ''}`}>
-        {(intake || selectedId) && <RouteLink href={libraryHref} className="ev-back">
-          <ArrowLeft size={16} aria-hidden="true" /> Documents
+        {(intake || selectedId) && <RouteLink
+          href={showingPassage ? citationBack?.href ?? sourceHref(selectedId) : libraryHref}
+          follow={showingPassage && citationBack ? () => window.history.back() : undefined}
+          className="ev-back">
+          <ArrowLeft size={16} aria-hidden="true" /> {showingPassage ? citationBack?.label ?? 'Back to document' : 'Documents'}
         </RouteLink>}
         {intake && isUploadAvailable ? (
           <EvidenceIntake workspace={workspace} mode={intake} heading={heading}
             api={sourceApi} sourceHref={sourceHref}
             onUpload={props.onUploadSource} onNote={props.onCreateNote} />
+        ) : showingPassage ? (
+          <PassageDetail key={JSON.stringify([selectedId, passageId])} workspace={workspace} sourceId={selectedId}
+            passageId={passageId} api={sourceApi} />
         ) : selectedId ? (
           <SourceDetail key={selectedId} id={selectedId} workspace={workspace} api={sourceApi}
             initial={sources.find((source) => source.id === selectedId)} heading={heading}
@@ -227,10 +238,7 @@ function SourceDetail({ id, workspace, api, initial, heading, onChange }: {
           <RouteLink className="ev-button ev-primary" href={workspaceHref({ page: 'search', workspace, document: id })}>
             <Search size={17} aria-hidden="true" /> Search in this source
           </RouteLink>}
-        {source.hasOriginal && <a className="ev-button" href={api.getSourceDownloadUrl(id, workspace)}>
-          <Download size={17} aria-hidden="true" /> Download original
-        </a>}
-        {source.sourceUrl && <a className="ev-button" href={source.sourceUrl} target="_blank" rel="noopener noreferrer">Open original</a>}
+        <OriginalActions source={source} downloadHref={api.getSourceDownloadUrl(id, workspace)} />
       </div>
       {edit && <form ref={editForm} className="ev-edit" aria-label={edit === 'title' ? 'Edit title' : 'Change archive status'} onSubmit={(event) => {
         event.preventDefault();

@@ -5,6 +5,7 @@ import {
   FindingWrite,
   MemoryInsight,
   Organization,
+  PassageDetail,
   Source,
   UpdateInsightStatusRequest,
   UploadSourceInput,
@@ -89,6 +90,13 @@ export class HttpMemoryApi implements MemoryApi {
 
   public getSourceDownloadUrl(sourceId: string, organizationId: string): string {
     return this.client.buildUrl(`/sources/${encodeURIComponent(sourceId)}/original`, { organizationId });
+  }
+
+  public getPassage(sourceId: string, passageId: string, organizationId: string, signal: AbortSignal): Promise<PassageDetail> {
+    return this.client.requestJson(`/sources/${encodeURIComponent(sourceId)}/passages/${encodeURIComponent(passageId)}`, {
+      query: { organizationId },
+      signal,
+    });
   }
 
   public updateDocument(workspace: string, id: string, update: DocumentUpdate): Promise<Source> {
