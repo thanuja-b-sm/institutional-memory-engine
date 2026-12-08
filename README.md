@@ -12,7 +12,7 @@ Use Python 3.13, Node 24, and PostgreSQL 17. The [team setup guide](docs/TEAM_SE
 2. In **Search**, select documents and enter a question or keywords. Open a match to inspect the passage and its source.
 3. Select **Save as finding**, write a summary, and choose the supporting passages. Open the finding from **Overview** to review, edit, or archive it.
 
-See the [user guide](docs/USER_GUIDE.md), [architecture](docs/architecture.md), and [API contract](docs/api-contract.md).
+See the [user guide](docs/USER_GUIDE.md), [architecture](docs/architecture.md), and [API contract](docs/api-contract.md). Planned work is tracked in the [roadmap](docs/ROADMAP.md) against the [product requirements](docs/requirements.md).
 
 ## Repository
 
