@@ -162,3 +162,13 @@ All `/api/v1/auth/*` responses set `Cache-Control: no-store`. Server sessions ar
 - The endpoint checks the session, trusted Origin, CSRF token, and workspace membership. Viewers can search.
 - The response is `{ passages }` with up to three matches per document and twelve overall. Each match includes its source ID, chunk ID, excerpt, and available page or section locators. A search with zero matches returns `{ "passages": [] }`.
 - An unavailable document ID returns `404`. An unauthorized workspace returns `403`. Archived documents are excluded from matches.
+
+## Workspace decisions and incidents
+
+All routes below are under `/api/v1/workspaces/{organizationId}`. Reads require workspace membership. Writes require an editor role plus the usual Origin and CSRF headers. Matching also requires Origin and CSRF.
+
+- `GET /decisions` and `GET /incidents` return up to 25 records and accept `offset`. Append a record ID for its detail. Decision detail includes the active version number, open review, approved versions, and completed outcomes.
+- `POST /incidents` accepts `title`, `description`, an offset-aware `occurredAt`, typed `identifiers`, and optional `passageIds`. Identifiers have a `kind` of `asset` or `lot` and a `value`.
+- `POST /decisions` accepts `title` and an optional `incidentId` and creates an initial draft. `POST /decisions/{id}/reviews` opens a review of an approved decision and accepts an optional `incidentId`.
+- `PUT /decisions/{id}/reviews/{reviewId}` saves `revision`, `fields`, and `passageIds`. The fields are `title`, `rationale`, `assumptions`, `scope`, `authority`, `effectiveDate` (calendar date), `reviewCondition`, and `identifiers`. Include the returned revision on each write. `POST` to the same review's `/outcome` with those fields plus `outcome` and `reason` to close it. Use `approve` for the initial draft and `revise`, `reaffirm`, or `defer` for a review. Stale writes and competing outcomes return `409`.
+- `POST /memory/matches` accepts an optional question, asset or lot identifiers, and decision or incident context. An optional `sourceIds` list restricts evidence to up to eight documents. The result contains related decisions and incidents with match reasons, plus linked and matching passages. Existing historical citations remain available through the passage detail endpoint.

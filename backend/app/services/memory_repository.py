@@ -231,6 +231,20 @@ def eligible_passages(statement):
     )
 
 
+def lock_available_passages(db: Session, organization_id: str, passage_ids: set[int]) -> list[SourceChunk]:
+    """Lock each source before checking that new citations still point to current evidence."""
+    if not passage_ids:
+        return []
+    candidates = select(SourceChunk).join(Source, Source.id == SourceChunk.source_id).where(
+        Source.organization_id == organization_id, SourceChunk.id.in_(passage_ids),
+    )
+    db.scalars(
+        select(Source.id).where(Source.id.in_(candidates.with_only_columns(SourceChunk.source_id)))
+        .order_by(Source.id).with_for_update(read=True, of=Source)
+    ).all()
+    return list(db.scalars(eligible_passages(candidates)))
+
+
 def serialize_passage(source: Source, chunk: SourceChunk) -> EvidenceReferenceSchema:
     locator = passage_locator(chunk)
     return EvidenceReferenceSchema(
@@ -591,19 +605,7 @@ def write_finding(
     current_ids = {link.source_chunk_id for link in links if link.source_chunk_id is not None}
     requested_ids = set(payload.chunk_ids) if payload.chunk_ids is not None else current_ids
     additions = requested_ids - current_ids
-    chunks: Sequence[SourceChunk] = []
-    if additions:
-        candidates = select(SourceChunk).join(Source, Source.id == SourceChunk.source_id).where(
-            Source.organization_id == insight.organization_id, SourceChunk.id.in_(additions),
-        )
-        # Lock sources in a consistent order before checking eligibility in a fresh statement.
-        db.scalars(
-            select(Source.id)
-            .where(Source.id.in_(candidates.with_only_columns(SourceChunk.source_id)))
-            .order_by(Source.id)
-            .with_for_update(read=True, of=Source)
-        ).all()
-        chunks = db.scalars(eligible_passages(candidates)).all()
+    chunks = lock_available_passages(db, insight.organization_id, additions)
     if {chunk.id for chunk in chunks} != additions:
         raise ValueError("Choose available passages from this workspace.")
 

@@ -1,11 +1,15 @@
 import { useSyncExternalStore } from 'react';
 
-export type WorkspacePage = 'overview' | 'search' | 'documents' | 'account' | 'settings';
+export type WorkspacePage = 'overview' | 'decisions' | 'search' | 'documents' | 'account' | 'settings';
 
 export interface WorkspaceRoute {
   page: WorkspacePage;
   workspace?: string;
   finding?: string;
+  record?: string;
+  incident?: string;
+  records?: 'decisions' | 'incidents';
+  create?: boolean;
   document?: string;
   passage?: string;
   intake?: 'files' | 'note';
@@ -14,6 +18,7 @@ export interface WorkspaceRoute {
 const segments: Record<WorkspacePage, string> = {
   overview: '',
   search: 'search',
+  decisions: 'decisions',
   documents: 'documents',
   account: 'account',
   settings: 'settings',
@@ -51,6 +56,13 @@ export function readWorkspaceRoute(href: string): WorkspaceRoute {
   }
   const section = match[2] ?? '';
   if (section === 'findings') return { page: 'overview', workspace, finding: detail };
+  if (section === 'decisions' || section === 'incidents') {
+    return {
+      page: 'decisions', workspace, records: section, record: detail,
+      incident: section === 'decisions' ? url.searchParams.get('incident') ?? undefined : undefined,
+      create: !detail && url.searchParams.get('new') === '1',
+    };
+  }
   const page = pages.find((item) => segments[item] === section) ?? 'overview';
   if (page === 'documents') {
     const add = url.searchParams.get('add');
@@ -67,10 +79,17 @@ export function readWorkspaceRoute(href: string): WorkspaceRoute {
   return { page, workspace };
 }
 
-export function workspaceHref({ page, workspace, finding, document, passage, intake }: WorkspaceRoute): string {
+export function workspaceHref({ page, workspace, finding, document, passage, intake, records, record, incident, create }: WorkspaceRoute): string {
   if (!workspace) return '/';
   const root = `/workspaces/${encodeURIComponent(workspace)}`;
   if (page === 'overview') return finding ? `${root}/findings/${encodeURIComponent(finding)}` : root;
+  if (page === 'decisions') {
+    const query = new URLSearchParams();
+    if (create && !record) query.set('new', '1');
+    if (incident && records !== 'incidents') query.set('incident', incident);
+    const base = `${root}/${records ?? 'decisions'}`;
+    return `${base}${record ? '/' + encodeURIComponent(record) : ''}${query.size ? '?' + query : ''}`;
+  }
   const path = `${root}/${segments[page]}`;
   if (page === 'documents' && intake) return `${path}?add=${intake}`;
   if (page === 'documents' && document) {

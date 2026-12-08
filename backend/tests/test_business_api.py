@@ -847,3 +847,115 @@ def test_library_cursor_and_literal_filter(seeded_client):
     second = client.get("/api/v1/sources/library", params={**params, "cursor": first["nextCursor"]}).json()
     assert len(second["sources"]) == 1 and second["nextCursor"] is None
     assert second["sources"][0]["id"] not in {source["id"] for source in first["sources"]}
+
+
+def test_decision_review_from_incident_preserves_history_and_citations(seeded_client) -> None:
+    client, _, headers = seeded_client
+    root = "/api/v1/workspaces/org-alpha-test"
+    note = client.post("/api/v1/sources/note", headers=headers, json={
+        "organizationId": "org-alpha-test", "title": "Pump inspection",
+        "text": "The original inspection interval on pump 007-A was 30 days. The seal failed after 18 days.",
+    })
+    assert note.status_code == 201, note.text
+    source = note.json()["id"]
+    search = client.post(root + "/memory/matches", headers=headers, json={"question": "interval"})
+    assert search.status_code == 200, search.text
+    passage = search.json()["passages"][0]["sourceChunkId"]
+    identifier = {"kind": "asset", "value": "007-A"}
+    incident = client.post(root + "/incidents", headers=headers, json={
+        "title": "Seal failure", "description": "Seal failed on line two.",
+        "occurredAt": "2026-09-01T09:00:00+08:00", "identifiers": [identifier], "passageIds": [passage],
+    })
+    assert incident.status_code == 201, incident.text
+    incident_id = incident.json()["id"]
+
+    draft = client.post(root + "/decisions", headers=headers, json={"title": "Inspection interval"})
+    assert draft.status_code == 201, draft.text
+    decision = root + "/decisions/" + draft.json()["id"]
+    review = decision + "/reviews/" + draft.json()["openReview"]["id"]
+    fields = {
+        "title": "Inspection interval", "rationale": "Historical inspection data",
+        "assumptions": "Stable operating hours", "scope": "Line two",
+        "authority": "Operations lead", "effectiveDate": "2026-09-01",
+        "reviewCondition": "A failure before inspection", "identifiers": [identifier],
+    }
+    body = {"fields": fields, "revision": 1, "passageIds": [passage]}
+    saved = client.put(review, headers=headers, json=body)
+    assert saved.status_code == 200, saved.text
+    assert client.put(review, headers=headers, json=body).status_code == 409
+    invalid = client.post(review + "/outcome", headers=headers, json={
+        **body, "revision": 2, "outcome": "approve", "reason": "Initial record", "fields": {**fields, "scope": ""},
+    })
+    assert invalid.status_code == 400, invalid.text
+    intact = client.get(decision).json()["openReview"]
+    assert intact["revision"] == 2 and intact["evidence"][0]["sourceChunkId"] == passage
+
+    submitted = client.post(review + "/outcome", headers=headers, json={
+        **body, "revision": 2, "outcome": "approve", "reason": "Approved for line two",
+    })
+    assert submitted.status_code == 200, submitted.text
+    matched = client.post(root + "/memory/matches", headers=headers, json={"incidentId": incident_id})
+    assert matched.status_code == 200, matched.text
+    assert matched.json()["decisions"][0]["reason"] == "identifier"
+    assert passage in [item["sourceChunkId"] for item in matched.json()["passages"]]
+
+    opened = client.post(decision + "/reviews", headers=headers, json={"incidentId": incident_id})
+    assert opened.status_code == 201, opened.text
+    assert client.post(decision + "/reviews", headers=headers, json={}).status_code == 409
+    second = decision + "/reviews/" + opened.json()["id"] + "/outcome"
+    payload = {**body, "fields": {**fields, "title": "Shorter inspection interval"},
+               "outcome": "revise", "reason": "The seal failed before the first inspection"}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = list(pool.map(lambda _: client.post(second, headers=headers, json=payload), range(2)))
+    assert sorted(result.status_code for result in outcomes) == [200, 409], [result.text for result in outcomes]
+
+    archived = client.delete(f"/api/v1/sources/{source}?organizationId=org-alpha-test", headers=headers)
+    assert archived.status_code == 200, archived.text
+    detail = client.get(decision).json()
+    assert detail["activeVersion"] == 2 and len(detail["history"]) == 2
+    assert [version["fields"]["title"] for version in detail["versions"]] == [
+        "Shorter inspection interval", "Inspection interval",
+    ]
+    assert all(version["evidence"][0]["sourceChunkId"] == passage for version in detail["versions"])
+    assert client.get(f"/api/v1/sources/{source}/passages/{passage}?organizationId=org-alpha-test").status_code == 200
+    assert client.get(root + "/incidents/" + incident_id).json()["decisions"][0]["id"] == detail["id"]
+
+    for outcome in ("defer", "reaffirm"):
+        opened = client.post(decision + "/reviews", headers=headers, json={})
+        assert opened.status_code == 201, opened.text
+        assert opened.json()["evidence"][0]["sourceChunkId"] == passage
+        finished = client.post(decision + "/reviews/" + opened.json()["id"] + "/outcome", headers=headers, json={
+            **payload, "outcome": outcome, "reason": "Review recorded",
+        })
+        assert finished.status_code == 200, finished.text
+        assert client.get(decision).json()["activeVersion"] == 2
+
+
+def test_decision_workspace_and_editor_roles(seeded_client) -> None:
+    client, sessions, headers = seeded_client
+    root = "/api/v1/workspaces/org-alpha-test"
+    decision = client.post(root + "/decisions", headers=headers, json={"title": "Draft decision"})
+    assert decision.status_code == 201, decision.text
+    with sessions.begin() as db:
+        db.add(Organization(id="other", slug="other", name="Other", metadata_={}))
+        db.add(User(id="role-test", email="viewer@example.test", full_name="Test User",
+                    password_hash=hash_password("correct-horse-battery-staple"), is_active=True))
+        db.flush()
+        db.add_all([
+            OrganizationMembership(id="member-other", organization_id="other", user_id="role-test", role="member"),
+            OrganizationMembership(id="viewer-alpha", organization_id="org-alpha-test", user_id="role-test", role="viewer"),
+        ])
+
+    signed_in = client.post("/api/v1/auth/login", json={
+        "email": "viewer@example.test", "password": "correct-horse-battery-staple",
+    }, headers={"Origin": TEST_ORIGIN})
+    assert signed_in.status_code == 200, signed_in.text
+    headers = {"Origin": TEST_ORIGIN, "X-CSRF-Token": signed_in.json()["csrfToken"]}
+    decision_id = decision.json()["id"]
+    assert client.get(root + "/decisions/" + decision_id).status_code == 200
+    assert client.post(root + "/decisions", headers=headers, json={"title": "Forbidden"}).status_code == 403
+    other = "/api/v1/workspaces/other"
+    assert client.get(other + "/decisions/" + decision_id).status_code == 404
+    match = client.post(other + "/memory/matches", headers=headers, json={"decisionId": decision_id})
+    assert match.status_code == 404
+    assert client.post(other + "/decisions", headers=headers, json={"title": "Allowed"}).status_code == 201
