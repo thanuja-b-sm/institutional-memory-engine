@@ -55,3 +55,13 @@ backend/.venv/bin/python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
 Verify the connection with `psql -h 127.0.0.1 -p 5432 -U ime_user -d institutional_memory`. Enter the original password at the prompt. Then [apply migrations](DATABASE_MIGRATIONS.md).
+
+## Enable the vector extension
+
+Install the pgvector extension package for the PostgreSQL 17 server. On Debian or Ubuntu with the PostgreSQL apt repository, the package is `postgresql-17-pgvector`. On managed PostgreSQL, enable the extension using your provider's database administration controls. Then connect as the database administrator to **each** application and test database and run:
+
+```sql
+CREATE EXTENSION IF NOT EXISTS vector;
+```
+
+Apply Alembic migrations after enabling the extension. The application login role does not need database administrator privileges.

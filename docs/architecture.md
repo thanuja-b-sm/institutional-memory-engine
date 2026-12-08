@@ -32,7 +32,7 @@ Intake hashes a bounded temporary file before parsing. After successful extracti
 
 PostgreSQL full-text search ranks passages for selected documents in the authorized workspace, using a generated search vector and GIN index. It returns up to three passages per source and twelve overall. The document library reads paginated source summaries. Source detail uses metadata, with original and search actions.
 
-A later local embedding pipeline can associate each model's vectors with immutable passage IDs. A future approved Gemini request can use selected retrieved passages or stream an original from the same storage. Provider uploads remain temporary. [Gemini Files API](https://aistudio.google.com/docs/files#usage-info)
+Decision matching can combine full-text ranking and exact pgvector cosine ranking. The CPU worker indexes token windows as derived data keyed to the original passage and artifact version. Query eligibility is checked against the workspace, source selection, and active extraction revision. A missing index or model falls back to keyword results.
 
 ## Decisions and incidents
 

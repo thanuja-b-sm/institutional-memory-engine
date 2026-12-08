@@ -959,3 +959,61 @@ def test_decision_workspace_and_editor_roles(seeded_client) -> None:
     match = client.post(other + "/memory/matches", headers=headers, json={"decisionId": decision_id})
     assert match.status_code == 404
     assert client.post(other + "/decisions", headers=headers, json={"title": "Allowed"}).status_code == 201
+
+
+def test_local_retrieval_backfill_uses_current_scoped_windows(seeded_client, monkeypatch) -> None:
+    from app import retrieval_index
+    from app.services import local_retrieval
+
+    class Embedded:
+        def passage_embed(self, texts, **kwargs):
+            return ([1.0] + [0.0] * 383 for _ in texts)
+
+        def query_embed(self, question):
+            return iter([[1.0] + [0.0] * 383])
+
+    monkeypatch.setattr(retrieval_index, "embedding_model", lambda cache: Embedded())
+    monkeypatch.setattr(local_retrieval, "embedding_model", lambda cache: Embedded())
+    monkeypatch.setattr(retrieval_index, "passage_windows",
+                        lambda cache, content: [(0, len(content) // 2), (len(content) // 2, len(content))])
+    client, sessions, headers = seeded_client
+    original = client.app.dependency_overrides[get_settings]()
+    settings = original.model_copy(update={"retrieval_profile": "hybrid"})
+    client.app.dependency_overrides[get_settings] = lambda: settings
+    notes = []
+    for title, body in (("Included", "Technicians isolate the cable."), ("Excluded", "Unrelated report.")):
+        note = client.post("/api/v1/sources/note", headers=headers, json={"title": title, "text": body})
+        assert note.status_code == 201, note.text
+        notes.append(note.json()["id"])
+    included, _excluded = notes
+    payload = {"question": "unplug", "sourceIds": [included]}
+    url = "/api/v1/workspaces/org-alpha-test/memory/matches"
+    waiting = client.post(url, headers=headers, json=payload)
+    assert waiting.status_code == 200, waiting.text
+    assert waiting.json()["retrieval"] == "indexing" and waiting.json()["passages"] == []
+    with sessions() as db:
+        assert retrieval_index.index_batch(db, settings, "org-alpha-test") > 0
+    with sessions() as db:
+        assert retrieval_index.index_batch(db, settings, "org-alpha-test") == 0
+        joined = db.execute(text(
+            "SELECT count(*) FROM passage_embeddings pe JOIN source_chunks p ON pe.passage_id = p.id "
+            "WHERE p.source_id = :source"
+        ), {"source": included})
+        assert joined.scalar_one() == 2
+    found = client.post(url, headers=headers, json=payload)
+    assert found.status_code == 200, found.text
+    assert found.json()["retrieval"] == "hybrid"
+    assert [row["sourceId"] for row in found.json()["passages"]] == [included]
+    forbidden = client.post("/api/v1/workspaces/unknown/memory/matches", headers=headers, json=payload)
+    assert forbidden.status_code == 403
+
+    def missing_model(cache):
+        raise FileNotFoundError("cache unavailable")
+
+    monkeypatch.setattr(local_retrieval, "embedding_model", missing_model)
+    fallback = client.post(url, headers=headers, json={**payload, "question": "cable"})
+    assert fallback.json()["retrieval"] == "keyword" and fallback.json()["passages"][0]["sourceId"] == included
+    client.delete(f"/api/v1/sources/{included}", headers=headers)
+    monkeypatch.setattr(local_retrieval, "embedding_model", lambda cache: Embedded())
+    archived = client.post(url, headers=headers, json=payload)
+    assert archived.status_code == 200 and archived.json()["passages"] == []

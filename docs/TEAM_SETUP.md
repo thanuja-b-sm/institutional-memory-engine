@@ -75,3 +75,17 @@ npm --prefix frontend run build
 ```
 
 Verify intake in the browser with [the EV-01 plan](plans/02-evidence-intake.md). Use representative files near the effective limits in Documents when validating an installation.
+
+## Optional local semantic retrieval
+
+The default keyword profile requires no model cache. To run hybrid retrieval, install the `retrieval` extra with the existing constraints, prepare models, and start the index worker from the repository root.
+
+```bash
+backend/.venv/bin/python -m pip install -c backend/constraints.txt -e '.[dev,retrieval]'
+backend/.venv/bin/python -m app.retrieval_index prepare
+backend/.venv/bin/python -m app.retrieval_index index --watch
+```
+
+Set `RETRIEVAL_PROFILE=hybrid` in the backend environment and restart the app. The worker picks up existing and new passages. Omit `--watch` for a one-time backfill. The model cache stays local and can be moved with `RETRIEVAL_MODEL_CACHE`. For the cross-encoder candidate, prepare with `--rerank` and set `RETRIEVAL_PROFILE=rerank`.
+
+To reproduce the English benchmark, set `TEST_DATABASE_URL` to a disposable migrated database. From `backend`, run `.venv/bin/python -m benchmarks.retrieval` (Windows PowerShell uses `.\.venv\Scripts\python.exe`). The benchmark reports held-out Recall@8, nDCG@8, exact-identifier hits, results on no-evidence queries, and warmed p95 latency across all three profiles.

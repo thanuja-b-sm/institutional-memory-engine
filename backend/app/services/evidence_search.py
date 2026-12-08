@@ -18,15 +18,16 @@ def lexical_query(question: str):
     return func.to_tsquery("simple", " | ".join(words)) if words else None
 
 
-def passage_scope(query, organization_id: str, source_ids: list[str] | None):
-    scoped = eligible_passages(query.select_from(SourceChunk).join(Source, Source.id == SourceChunk.source_id)).where(
-        Source.organization_id == organization_id,
-    )
+def passage_scope(query, organization_id: str | None, source_ids: list[str] | None):
+    scoped = eligible_passages(query.select_from(SourceChunk).join(Source, Source.id == SourceChunk.source_id))
+    if organization_id is not None:
+        scoped = scoped.where(Source.organization_id == organization_id)
     return scoped.where(Source.id.in_(source_ids)) if source_ids is not None else scoped
 
 
 def find_passages(
     db: Session, *, organization_id: str, question: str, source_ids: list[str] | None,
+    limit: int = PASSAGE_LIMIT, per_source: int = PASSAGES_PER_SOURCE,
 ) -> list[EvidenceReferenceSchema]:
     if source_ids is not None:
         selected = set(source_ids)
@@ -56,8 +57,8 @@ def find_passages(
         select(SourceChunk, Source)
         .join(ranked, ranked.c.chunk_id == SourceChunk.id)
         .join(Source, Source.id == SourceChunk.source_id)
-        .where(ranked.c.source_rank <= PASSAGES_PER_SOURCE)
+        .where(ranked.c.source_rank <= per_source)
         .order_by(ranked.c.source_rank, ranked.c.score.desc(), SourceChunk.id)
-        .limit(PASSAGE_LIMIT)
+        .limit(limit)
     )
     return [serialize_passage(source, chunk) for chunk, source in rows]

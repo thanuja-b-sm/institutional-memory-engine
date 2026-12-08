@@ -46,3 +46,21 @@ typing-inspection==0.4.5
 tzdata==2026.6 ; sys_platform == 'win32'
 urllib3==2.8.0
 uvicorn==0.55.0
+
+# Local retrieval and its runtime.
+fastembed==0.9.1
+filelock==4.3.3
+flatbuffers==25.12.19
+fsspec==2026.9.0
+hf-xet==1.8.2
+huggingface-hub==1.33.0
+loguru==0.7.3
+mmh3==5.3.2
+numpy==2.5.5
+onnxruntime==1.32.0
+pgvector==0.4.2
+pillow==13.0.0
+protobuf==7.36.2
+py-rust-stemmers==0.1.8
+tokenizers==0.23.3
+tqdm==4.70.1
