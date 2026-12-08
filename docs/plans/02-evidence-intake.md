@@ -1,6 +1,6 @@
 # EV-01 — Evidence library, intake, and retrieval foundation
 
-[Requirements](../requirements.md#2-ev-01--evidence-intake) · [Roadmap](../ROADMAP.md#ev-01--evidence-library-and-intake) · [GitHub issue #5](https://github.com/thanuja-b-sm/institutional-memory-engine/issues/5)
+[Requirements](../requirements.md#2-ev-01--evidence-intake) · [Roadmap](../ROADMAP.md#ev-01--evidence-library-and-intake) · [GitHub issue #5](https://github.com/thanuja-b-sm/institutional-memory-engine/issues/5) · [PR #6](https://github.com/thanuja-b-sm/institutional-memory-engine/pull/6)
 
 ## Tasks and design
 
