@@ -45,8 +45,11 @@ class Settings(BaseSettings):
     evidence_s3_bucket: str | None = None
     retrieval_profile: Literal["keyword", "hybrid", "rerank"] = "keyword"
     retrieval_model_cache: Path = REPO_ROOT / "data" / "models"
+    llm_provider: Literal["google", "openrouter"] = "google"
     gemini_api_key: SecretStr | None = None
     gemini_model: str = Field(default="gemini-3.8-flash", min_length=1, max_length=128)
+    openrouter_api_key: SecretStr | None = None
+    openrouter_model: str = Field(default="google/gemma-4-26b-a4b-it:free", min_length=1, max_length=128)
 
     @field_validator("app_public_origin")
     @classmethod

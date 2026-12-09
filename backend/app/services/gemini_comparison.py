@@ -1,6 +1,9 @@
 """Send approved evidence to Gemini and validate the structured answer."""
 
 import logging
+import json
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 import httpx2
 from google import genai
@@ -53,6 +56,8 @@ def call_gemini(settings: Settings, preview: Preview, payload: str) -> Compariso
 def generate_structured[Answer: BaseModel](
     settings: Settings, model: str, payload: str, instructions: str, schema: type[Answer],
 ) -> Answer:
+    if settings.llm_provider == "openrouter":
+        return _generate_openrouter(settings, model, payload, instructions, schema)
     key = settings.gemini_api_key.get_secret_value().strip()
     try:
         with genai.Client(
@@ -95,3 +100,45 @@ def generate_structured[Answer: BaseModel](
         return schema.model_validate_json(response.text)
     except ValidationError as exc:
         raise ComparisonError(502, "Gemini returned an invalid comparison. Continue with manual review.") from exc
+
+
+def _generate_openrouter[Answer: BaseModel](
+    settings: Settings, model: str, payload: str, instructions: str, schema: type[Answer],
+) -> Answer:
+    key = settings.openrouter_api_key.get_secret_value().strip()
+    schema_json = json.dumps(schema.model_json_schema(by_alias=True), separators=(",", ":"))
+    body = json.dumps({
+        "model": model,
+        "messages": [
+            {"role": "system", "content": f"{instructions} Return only JSON matching this schema: {schema_json}"},
+            {"role": "user", "content": payload},
+        ],
+        "response_format": {"type": "json_object"}, "max_tokens": 4096, "temperature": 0,
+    }).encode("utf-8")
+    request = Request(
+        "https://openrouter.ai/api/v1/chat/completions", data=body,
+        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
+                 "HTTP-Referer": "https://institutional-memory-engine.local",
+                 "X-Title": "Institutional Memory Engine"}, method="POST",
+    )
+    try:
+        with urlopen(request, timeout=25) as response:
+            result = json.loads(response.read())
+    except HTTPError as exc:
+        logger.warning("OpenRouter returned HTTP status %s", exc.code)
+        if exc.code in {401, 403}:
+            raise ComparisonError(503, "OpenRouter rejected the server API key. A server administrator can replace it.") from exc
+        if exc.code == 429:
+            raise ComparisonError(429, "OpenRouter quota is unavailable. Continue with manual review.") from exc
+        raise ComparisonError(503, "OpenRouter is unavailable. Continue with manual review.") from exc
+    except (TimeoutError, URLError, json.JSONDecodeError, ValueError) as exc:
+        logger.warning("OpenRouter request failed (%s)", type(exc).__name__)
+        raise ComparisonError(503, "OpenRouter is unavailable. Continue with manual review.") from exc
+    try:
+        choice = result["choices"][0]
+        content = choice["message"]["content"]
+        if choice.get("finish_reason") not in {"stop", "completed"} or not isinstance(content, str):
+            raise ValueError("incomplete model response")
+        return schema.model_validate_json(content)
+    except (KeyError, IndexError, TypeError, ValueError, ValidationError) as exc:
+        raise ComparisonError(502, "OpenRouter returned an invalid structured answer. Continue with manual review.") from exc
