@@ -8,6 +8,7 @@ import { DecisionsPage } from './pages/DecisionsPage';
 import { KnowledgeMapPage } from './pages/KnowledgeMapPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { SearchPage } from './pages/SearchPage';
+import { TimelinePage } from './pages/TimelinePage';
 import { PageState } from './components/common/PageHeading';
 import { LoginPage } from './pages/LoginPage';
 import { WorkspaceSettingsPage } from './pages/WorkspaceSettingsPage';
@@ -186,6 +187,10 @@ function Workspace({ organizationId, href, route, auth, user }: {
           {view.page === 'decisions' && (
             <DecisionsPage key={workspaceHref(view)} route={view} workspace={organizationId} api={memoryApi}
               sources={sources} follow={openCitation} canEdit={canEdit} />
+          )}
+          {view.page === 'timeline' && (
+            <TimelinePage workspace={organizationId} api={memoryApi} sources={sources}
+              canEdit={canEdit} canApprove={canManage} />
           )}
           {view.page === 'knowledge' && (
             <KnowledgeMapPage workspace={organizationId} api={memoryApi} canEdit={canEdit}

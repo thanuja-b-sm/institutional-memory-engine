@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1 --port 5173",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/services/api/memoryApi.test.ts src/services/api/authApi.test.ts src/services/api/knowledgeMap.test.ts"
+    "test": "tsx --test src/services/api/memoryApi.test.ts src/services/api/authApi.test.ts src/services/api/knowledgeMap.test.ts src/services/api/timeline.test.ts"
   },
   "dependencies": {
     "@xyflow/react": "^13.0.3",

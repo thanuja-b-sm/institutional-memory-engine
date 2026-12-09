@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { KnowledgeNodeKind } from '../types/knowledgeMap';
 
-export type WorkspacePage = 'overview' | 'decisions' | 'knowledge' | 'search' | 'ask' | 'documents' | 'account' | 'settings';
+export type WorkspacePage = 'overview' | 'decisions' | 'timeline' | 'knowledge' | 'search' | 'ask' | 'documents' | 'account' | 'settings';
 
 export interface WorkspaceRoute {
   page: WorkspacePage;
@@ -25,6 +25,7 @@ const segments: Record<WorkspacePage, string> = {
   search: 'search',
   ask: 'ask',
   decisions: 'decisions',
+  timeline: 'timeline',
   knowledge: 'knowledge-map',
   documents: 'documents',
   account: 'account',

@@ -1,6 +1,7 @@
 import type { AskMemoryApi } from '../../types/askMemory';
 import type { DecisionApi } from '../../types/decision';
 import type { KnowledgeMapApi } from '../../types/knowledgeMap';
+import type { TimelineApi } from '../../types/timeline';
 import {
   EvidenceSearchRequest,
   EvidenceSearchResult,
@@ -363,4 +364,66 @@ export class HttpMemoryApi implements MemoryApi {
     this.client.requestJson(this.workspacePath(workspace, 'knowledge-map', 'causes', causeId, 'review'), {
       method: 'POST', body,
     });
+
+  public getTimelineFeed: TimelineApi['getTimelineFeed'] = (workspace, filters, signal) => {
+    const params = new URLSearchParams();
+    if (filters.side && filters.side !== 'all') params.set('side', filters.side);
+    if (filters.entryKind) params.set('entryKind', filters.entryKind);
+    if (filters.summaryFilter && filters.summaryFilter !== 'all') params.set('summaryFilter', filters.summaryFilter);
+    if (filters.initiativeId) params.set('initiativeId', filters.initiativeId);
+    if (filters.status) params.set('status', filters.status);
+    if (filters.priority) params.set('priority', filters.priority);
+    if (filters.activityType) params.set('activityType', filters.activityType);
+    if (filters.team) params.set('team', filters.team);
+    if (filters.ownerUserId) params.set('ownerUserId', filters.ownerUserId);
+    if (filters.incidentId) params.set('incidentId', filters.incidentId);
+    if (filters.decisionId) params.set('decisionId', filters.decisionId);
+    if (filters.q?.trim()) params.set('q', filters.q.trim());
+    if (filters.startDate) params.set('startDate', filters.startDate);
+    if (filters.endDate) params.set('endDate', filters.endDate);
+    if (filters.limit) params.set('limit', String(filters.limit));
+    const qs = params.toString();
+    const base = this.workspacePath(workspace, 'timeline');
+    return this.client.requestJson(qs ? `${base}?${qs}` : base, { signal });
+  };
+
+  public createInitiative: TimelineApi['createInitiative'] = (workspace, body) =>
+    this.client.requestJson(this.workspacePath(workspace, 'timeline', 'initiatives'), { method: 'POST', body });
+
+  public getInitiative: TimelineApi['getInitiative'] = (workspace, initiativeId, signal) =>
+    this.client.requestJson(this.workspacePath(workspace, 'timeline', 'initiatives', initiativeId), { signal });
+
+  public updateInitiative: TimelineApi['updateInitiative'] = (workspace, initiativeId, body) =>
+    this.client.requestJson(this.workspacePath(workspace, 'timeline', 'initiatives', initiativeId), {
+      method: 'PATCH', body,
+    });
+
+  public createTimelineItem: TimelineApi['createTimelineItem'] = (workspace, body) =>
+    this.client.requestJson(this.workspacePath(workspace, 'timeline', 'items'), { method: 'POST', body });
+
+  public updateTimelineItem: TimelineApi['updateTimelineItem'] = (workspace, itemId, body) =>
+    this.client.requestJson(this.workspacePath(workspace, 'timeline', 'items', itemId), { method: 'PATCH', body });
+
+  public reviewTimelineSuggestion: TimelineApi['reviewTimelineSuggestion'] = (workspace, itemId, body) =>
+    this.client.requestJson(this.workspacePath(workspace, 'timeline', 'items', itemId, 'review'), {
+      method: 'POST', body,
+    });
+
+  public replaceTimelineAssignment: TimelineApi['replaceTimelineAssignment'] = (workspace, itemId, body) =>
+    this.client.requestJson(this.workspacePath(workspace, 'timeline', 'items', itemId, 'assignments'), {
+      method: 'POST', body,
+    });
+
+  public addTimelineDependency: TimelineApi['addTimelineDependency'] = (workspace, itemId, body) =>
+    this.client.requestJson(this.workspacePath(workspace, 'timeline', 'items', itemId, 'dependencies'), {
+      method: 'POST', body,
+    });
+
+  public removeTimelineDependency: TimelineApi['removeTimelineDependency'] = (workspace, dependencyId) =>
+    this.client.requestJson(this.workspacePath(workspace, 'timeline', 'dependencies', dependencyId), {
+      method: 'DELETE',
+    });
+
+  public extractTimelineSuggestions: TimelineApi['extractTimelineSuggestions'] = (workspace, body) =>
+    this.client.requestJson(this.workspacePath(workspace, 'timeline', 'extract'), { method: 'POST', body });
 }

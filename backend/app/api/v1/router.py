@@ -13,6 +13,7 @@ from app.api.v1.memory import router as memory_router
 from app.api.v1.organization import router as organization_router
 from app.api.v1.review_assistance import router as review_assistance_router
 from app.api.v1.sources import router as sources_router
+from app.api.v1.timeline import router as timeline_router
 from app.api.v1.workspace import router as workspace_router
 
 api_router = APIRouter()
@@ -27,4 +28,5 @@ api_router.include_router(memory_router, tags=["memory"])
 api_router.include_router(ask_memory_router, tags=["ask memory"])
 api_router.include_router(decisions_router, tags=["decisions"])
 api_router.include_router(knowledge_map_router, tags=["knowledge map"])
+api_router.include_router(timeline_router, tags=["timeline"])
 api_router.include_router(review_assistance_router, tags=["review assistance"])
