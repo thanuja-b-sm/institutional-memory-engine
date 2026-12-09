@@ -10,7 +10,7 @@ An operator [provisions the first workspace and owner](DATABASE_MIGRATIONS.md#pr
 
 Open **Needs attention** to find unreviewed findings, open or due decision reviews, and documents with processing errors. Select a row to open its record. Older findings are under **Saved findings**, including a separate archived list.
 
-Use **Ask Memory** to ask across the workspace. Editors can also select **Add evidence**, **New finding**, or **Log incident** directly. **Recent workspace records** shows the latest active documents and findings.
+Use **Ask Memory** to ask across the workspace. Editors can also select **Add evidence**, **New finding**, or **Log incident** directly. **Recent workspace records** shows the latest active documents and findings. Older imported records may show **Date unavailable**.
 
 ## 2. Manage access · W01
 

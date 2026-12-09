@@ -140,7 +140,7 @@ export function AskMemory({ workspace, api, sources, follow, canEdit, active, on
     ? [{ id: location.passageId, label: `${locationName(location)} · ${locationDetail(location)}`, excerpt }] : []) ?? [];
 
   const summary = [
-    kinds.includes('documents') && (eligibleIds.length ? `${eligibleIds.length} selected` : 'All documents'),
+    kinds.includes('documents') && (eligibleIds.length ? `Documents (${eligibleIds.length} selected)` : `All documents (${available.length})`),
     kinds.includes('decisions') && 'Decisions',
     kinds.includes('incidents') && 'Incidents',
   ].filter(Boolean).join(' · ');

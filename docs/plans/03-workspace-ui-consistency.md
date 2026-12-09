@@ -23,3 +23,10 @@ Interaction references [ChatGPT release notes](https://help.openai.com/en/articl
 | Related workflows | File and note intake, decision and incident creation, draft review, and workspace settings use the shared frame and controls. |
 
 Frontend typecheck, 12 tests, and the production build passed. Chrome verification used controlled workspace and Gemini responses at 320, 768, and 1440 CSS pixels. The visual and interaction checks covered layout alignment, long titles and excerpts, keyboard focus, draft saving, mobile touch selection, and 200% reflow. The existing live Gemini billing limitation is tracked under [A01](../ROADMAP.md#a01--ask-memory-and-decision-continuity).
+
+
+## Follow-up verification
+
+A sign-in regression occurred when Overview tried to format imported finding date labels as timestamps. Overview now renders those records with **Date unavailable** and sorts dated records first. An automated rendering check covers the older data format.
+
+Chrome signed in through FastAPI against disposable PostgreSQL data with an imported date label, opened Overview, ran Ask Memory and Search, and returned from a citation. The same flow passed at 320 CSS pixels with the resize observer unavailable. A long-results check at 320 CSS pixels confirmed that citations open at the top and return to the exact result scroll position and link focus. The composer stays visible in an empty Search workspace, and Ask Memory displays the eligible document count for its default scope.

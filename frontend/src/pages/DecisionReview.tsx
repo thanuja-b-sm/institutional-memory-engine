@@ -33,6 +33,7 @@ export function decisionFieldLabel(value: string) {
 
 export function displayDate(timestamp: string) {
   const date = new Date(timestamp);
+  if (!Number.isFinite(date.getTime())) return 'Date unavailable';
   return new Intl.DateTimeFormat(undefined, {
     dateStyle: 'medium',
     ...(timestamp.length === 10 ? { timeZone: 'UTC' } : { timeStyle: 'short' }),

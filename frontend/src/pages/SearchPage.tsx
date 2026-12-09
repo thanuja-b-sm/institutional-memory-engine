@@ -69,19 +69,20 @@ export function SearchPage({ workspace, finding, documentId, sources, api, onOpe
     <div className="page">
       <PageHeading title="Search documents">Find passages across the documents you choose.</PageHeading>
       <div className="reading-column section-space">
-        {available.length === 0 ? (
-          <div className="workspace-panel">
+        <QueryComposer mode="search" value={question} onChange={setQuestion} onRun={() => void run()}
+          ready={eligibleIds.length > 0 && question.trim().length >= 3} busy={pending}
+          guidance={!available.length ? undefined : !eligibleIds.length ? 'Choose up to eight documents to search.' :
+            question.trim().length > 0 && question.trim().length < 3 ? 'Enter at least three characters.' : undefined}
+          scope={<ScopePicker sources={available} selected={eligibleIds} onSelect={setSourceIds} disabled={pending || !available.length}
+            summary={eligibleIds.length ? `Documents · ${eligibleIds.length} selected` : 'Choose documents'} />} />
+        {available.length === 0 && (
+          <div className="workspace-panel mt-5">
             <Database className="mb-3 size-5 text-link" aria-hidden="true" />
             <h2 className="section-title">No searchable documents yet</h2>
             <p className="my-3 text-sm text-copy">Documents appear here when processing is complete.</p>
             <RouteLink href={workspaceHref({ page: 'documents', workspace })} className="action">Open documents</RouteLink>
           </div>
-        ) : <QueryComposer mode="search" value={question} onChange={setQuestion} onRun={() => void run()}
-          ready={eligibleIds.length > 0 && question.trim().length >= 3} busy={pending}
-          guidance={!eligibleIds.length ? 'Choose up to eight documents to search.' :
-            question.trim().length > 0 && question.trim().length < 3 ? 'Enter at least three characters.' : undefined}
-          scope={<ScopePicker sources={available} selected={eligibleIds} onSelect={setSourceIds} disabled={pending}
-            summary={eligibleIds.length ? `Documents · ${eligibleIds.length} selected` : 'Choose documents'} />} />}
+        )}
         {submitted && <QueryTurn question={submitted}>
           {pending && <p className="text-sm text-copy" role="status">Searching the selected documents…</p>}
           {error && <div className="space-y-2">

@@ -381,6 +381,7 @@ test('Empty workspace states render cleanly across all views without fabricated 
     })
   );
   assert.match(searchHtml, /No searchable documents yet/);
+  assert.match(searchHtml, /<textarea[^>]+rows="1"/);
 });
 
 test('Finding evidence retains its source locator and search link', () => {
@@ -443,6 +444,11 @@ test('Finding evidence retains its source locator and search link', () => {
   const landingHtml = renderToStaticMarkup(React.createElement(OverviewPage, props));
   assert.match(landingHtml, /Ask Memory/);
   assert.match(landingHtml, /Needs review/);
+
+  const legacyFinding = { ...finding, id: 'INS-LEGACY', title: 'Legacy date finding', detectedAt: 'Imported from the original report' };
+  const legacyLanding = renderToStaticMarkup(React.createElement(OverviewPage, { ...props, findings: [legacyFinding, finding] }));
+  assert.match(legacyLanding, /Legacy date finding/);
+  assert.match(legacyLanding, /Date unavailable/);
 
   const findingHtml = renderToStaticMarkup(React.createElement(OverviewPage, { ...props, selectedId: finding.id }));
   assert.match(findingHtml, /Shift handover checklist/);

@@ -24,17 +24,25 @@ export function QueryComposer({ mode, value, onChange, onRun, scope, busy, ready
     const input = field.current;
     if (!input) return;
     const fit = () => {
+      if (!input.offsetWidth) return;
       input.style.height = '0px';
       input.style.height = `${input.scrollHeight}px`;
     };
     fit();
-    let width = input.clientWidth;
+
+    const form = input.form;
+    if (!form || typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', fit);
+      return () => window.removeEventListener('resize', fit);
+    }
+
+    let width = form.clientWidth;
     const observer = new ResizeObserver(() => {
-      if (input.clientWidth === width) return;
-      width = input.clientWidth;
+      if (form.clientWidth === width) return;
+      width = form.clientWidth;
       fit();
     });
-    observer.observe(input);
+    observer.observe(form);
     return () => observer.disconnect();
   }, [value]);
 
@@ -98,7 +106,7 @@ export function ScopePicker({ sources, selected, onSelect, disabled, allDocument
         {showDocuments && <section aria-label="Documents" className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-semibold">Documents <span className="ml-1 font-normal text-text-muted" aria-live="polite">
-              {count ? `${count}/${DOCUMENT_LIMIT} selected` : allDocuments ? 'All available' : `0/${DOCUMENT_LIMIT} selected`}
+              {count || !allDocuments ? `${count}/${DOCUMENT_LIMIT} selected` : `All available (${sources.length})`}
             </span></p>
             {count > 0 && <button type="button" className="quiet-link min-h-11" onClick={() => onSelect([])}>
               {allDocuments ? 'Use all documents' : 'Clear selection'}

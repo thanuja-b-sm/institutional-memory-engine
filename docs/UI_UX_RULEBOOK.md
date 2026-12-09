@@ -18,7 +18,7 @@ Use shared buttons, inputs, links, and feedback patterns. Give each control an a
 
 ## Overview
 
-Lead with records that need attention. Each item names its review or processing state and opens the relevant detail. Keep decision review loading and recovery within its group. Place recent active records and access to all saved findings below the queue. Show an all-caught-up state after the queue has loaded.
+Lead with records that need attention. Each item names its review or processing state and opens the relevant detail. Keep decision review loading and recovery within its group. Place recent active records and access to all saved findings below the queue. Show an all-caught-up state after the queue has loaded. Render older records with an unavailable-date label when their imported date cannot be parsed.
 
 ## Intake, feedback, and recovery
 

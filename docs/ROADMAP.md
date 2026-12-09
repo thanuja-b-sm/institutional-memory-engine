@@ -77,6 +77,7 @@ Gemini preview, one-use dispatch, citation validation, and provider failure hand
 ### UX01 — Workspace consistency and retrieval
 
 - Unified the shared page frame and controls, added the Overview attention queue, and brought Ask Memory and document Search onto a shared composer and source picker.
+- Fixed an Overview render failure after sign-in when imported findings carry nonstandard date labels. Rechecked authenticated local retrieval against FastAPI and PostgreSQL.
 - See the [implementation plan](plans/03-workspace-ui-consistency.md) for decisions, acceptance checks, and verification.
 
 ### V01 — Demo rehearsal

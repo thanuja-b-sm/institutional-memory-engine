@@ -1,5 +1,5 @@
 import { RouteLink, type FollowRoute } from './components/common/RouteLink';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AuthUser, DocumentUpdate, FindingWrite, MemoryInsight, NoteSourceInput, UploadSourceInput, Source } from './types/memory';
 import { useAuth } from './context/AuthContext';
 import { WorkspaceHeader } from './components/layout/WorkspaceHeader';
@@ -81,9 +81,9 @@ function Workspace({ organizationId, href, route, auth, user }: {
   const view = origin?.route ?? route;
   const [visitedAsk, setVisitedAsk] = useState(view.page === 'ask');
   useEffect(() => { if (view.page === 'ask') setVisitedAsk(true); }, [view.page]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const returning = !inCitation && wasInCitation.current && citationOrigin?.href === href;
-    if (!inCitation) main.current?.scrollTo(0, returning ? citationOrigin.scroll : 0);
+    main.current?.scrollTo(0, returning ? citationOrigin.scroll : 0);
     if (returning) citationOrigin.link.focus({ preventScroll: true });
     wasInCitation.current = inCitation;
   }, [href, inCitation, citationOrigin]);

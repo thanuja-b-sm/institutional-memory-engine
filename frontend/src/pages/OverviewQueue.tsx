@@ -16,6 +16,11 @@ interface WorkItem {
   href: string;
 }
 
+function dateSortKey(value: string) {
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? time : Number.NEGATIVE_INFINITY;
+}
+
 function WorkList({ items, icon: Icon, label }: { items: WorkItem[]; icon: LucideIcon; label: string }) {
   return <ul className="record-list" aria-label={label}>
     {items.map(({ id, title, detail, href }) => <li key={id}>
@@ -73,9 +78,9 @@ export function OverviewQueue({ workspace, api, findings, sources, onSeeFindings
   const decisionHref = workspaceHref({ page: 'decisions', workspace });
   const documentHref = workspaceHref({ page: 'documents', workspace });
   const activeFindings = findings.filter(({ archivedAt }) => !archivedAt)
-    .sort((a, b) => b.detectedAt.localeCompare(a.detectedAt));
+    .sort((a, b) => dateSortKey(b.detectedAt) - dateSortKey(a.detectedAt));
   const activeSources = sources.filter(({ archivedAt }) => !archivedAt)
-    .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
+    .sort((a, b) => dateSortKey(b.uploadedAt) - dateSortKey(a.uploadedAt));
 
   function findingItem(finding: MemoryInsight, detail: string): WorkItem {
     return { id: finding.id, title: finding.title, detail,
