@@ -100,7 +100,7 @@ Send one multipart `file`. Pass the selected workspace as `organizationId` in th
 
 Send JSON `{ title, text }` with `organizationId` in the query or body when needed. Title is required and up to 255 characters. The note's UTF-8 body is limited to 256 KB and saved as TXT.
 
-Both intake routes require a session, trusted Origin, CSRF, and an owner, admin, or member role. The result is a source summary with `intakeOutcome`. A new source returns `201 created` after publish and indexing. An exact-byte retry returns `200 duplicate`, with the existing ID, original metadata, and archive state. Intake errors return `{ detail, code }` for resource, format, content, and storage failures. Typical codes have HTTP statuses `413`, `415`, `422`, and `503`. Rejected items leave no visible source.
+Both intake routes require a session, trusted Origin, CSRF, and an owner, admin, or member role. The result is a source summary with `intakeOutcome`. A new source returns `201 created` after publish, indexing, and an automatic AI analysis attempt. The source remains available if analysis fails; inspect the document analysis endpoint for its status and retry action. An exact-byte retry returns `200 duplicate`, with the existing ID, original metadata, and archive state. Intake errors return `{ detail, code }` for resource, format, content, and storage failures. Typical codes have HTTP statuses `413`, `415`, `422`, and `503`. Rejected items leave no visible source. The configured external AI provider receives selected text excerpts from newly uploaded documents without a separate workspace approval step.
 
 ### `GET /api/v1/sources/{source_id}`
 
@@ -109,6 +109,15 @@ Accepts `organizationId` and `includePassages` (default true). Returns metadata 
 ### `GET /api/v1/sources/{source_id}/passages/{chunk_id}`
 
 Requires `organizationId` and a current workspace membership. Returns `{ source, passage, previous, following, superseded }`. Neighbors are nullable and belong to the same extraction revision as the cited passage. Each passage includes its `organizationId`, `sourceId`, `revisionId`, `sourceChunkId`, `excerpt`, and nullable `locator`. The source summary includes `hasOriginal` and `archivedAt`. Archived documents and superseded passages remain readable through this endpoint. A missing or mismatched source and passage returns `404`, and an unauthorized workspace returns `403`. Citation responses are private and non-cacheable.
+
+### Document AI analysis
+
+- `GET /api/v1/sources/{source_id}/analysis?organizationId=...` returns the latest stored run or `null`.
+- `POST /api/v1/sources/{source_id}/analysis?organizationId=...` retries analysis for a source. It requires CSRF and a write role. An in-progress run is reused.
+- `PATCH /api/v1/sources/{source_id}/analysis/{analysis_id}/findings/{finding_id}?organizationId=...` edits a draft or marks it dismissed/restored.
+- `POST /api/v1/sources/{source_id}/analysis/{analysis_id}/findings/{finding_id}/approve?organizationId=...` saves the reviewed draft as a normal cited workspace finding. Optional `title` and `statement` fields allow edits during approval.
+
+Analysis responses include run status, model and prompt versions, summary, and findings with source passage IDs and exact quotes. Each citation must match text sent to the provider. Analysis attempts share the existing workspace limit of five provider requests per minute. Finding approval and draft review require a session, trusted Origin, CSRF token, and owner/admin/member role. Review of archived documents is disabled until restored.
 
 ### `GET /api/v1/sources/{source_id}/original`
 
