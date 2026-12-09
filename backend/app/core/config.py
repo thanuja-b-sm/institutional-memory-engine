@@ -50,6 +50,7 @@ class Settings(BaseSettings):
     gemini_model: str = Field(default="gemini-3.8-flash", min_length=1, max_length=128)
     openrouter_api_key: SecretStr | None = None
     openrouter_model: str = Field(default="google/gemma-4-26b-a4b-it:free", min_length=1, max_length=128)
+    openrouter_fallback_models: str = Field(default="", max_length=512)
 
     @field_validator("app_public_origin")
     @classmethod

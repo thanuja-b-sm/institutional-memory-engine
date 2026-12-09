@@ -3,6 +3,8 @@
 from json import dumps
 import logging
 from datetime import timedelta
+import re
+import unicodedata
 from uuid import uuid4
 
 from pydantic import BaseModel, Field, StringConstraints, ValidationError
@@ -66,6 +68,67 @@ def _analysis_schema(row: DocumentAnalysis) -> DocumentAnalysisSchema:
         error_message=row.error_message, started_at=row.started_at.isoformat(),
         completed_at=row.completed_at.isoformat() if row.completed_at else None,
     )
+
+
+_QUOTE_EQUIVALENTS = str.maketrans({
+    "‘": "'", "’": "'", "‛": "'", "“": '"', "”": '"', "‟": '"',
+    "‐": "-", "‑": "-", "‒": "-", "–": "-", "—": "-", "−": "-",
+})
+
+
+def verified_source_quote(excerpt: str, quote: str) -> str | None:
+    """Match a quote despite whitespace/Unicode formatting and return exact source text."""
+    source_tokens = list(re.finditer(r"\S+", excerpt))
+    quote_tokens = list(re.finditer(r"\S+", quote))
+    if not quote_tokens or len(quote_tokens) > len(source_tokens):
+        return None
+
+    def normalized(token: str) -> str:
+        return unicodedata.normalize("NFC", token).translate(_QUOTE_EQUIVALENTS)
+
+    wanted = [normalized(token.group()) for token in quote_tokens]
+    source = [normalized(token.group()) for token in source_tokens]
+    width = len(wanted)
+    for start in range(len(source) - width + 1):
+        if source[start:start + width] == wanted:
+            return excerpt[source_tokens[start].start():source_tokens[start + width - 1].end()]
+    return None
+
+
+def _verified_findings(answer: ModelDocumentAnalysis, chunks: list[SourceChunk], excerpts: list[dict]) -> tuple[list[dict], int]:
+    chunk_by_label = {f"P{index}": chunk for index, chunk in enumerate(chunks[:len(excerpts)], start=1)}
+    excerpt_by_label = {item["label"]: item["excerpt"] for item in excerpts}
+    findings = []
+    invalid_findings = 0
+    for item in answer.findings:
+        citations = []
+        seen: set[int] = set()
+        citation_failed = False
+        for citation in item.citations:
+            chunk = chunk_by_label.get(citation.label)
+            excerpt = excerpt_by_label.get(citation.label)
+            verified_quote = verified_source_quote(excerpt, citation.quote) if excerpt is not None else None
+            if chunk is None or verified_quote is None:
+                citation_failed = True
+                break
+            if chunk.id in seen:
+                continue
+            seen.add(chunk.id)
+            citations.append({
+                "sourceChunkId": chunk.id, "quote": verified_quote,
+                "locator": ({"kind": chunk.locator_kind, "start": chunk.locator_start, "end": chunk.locator_end}
+                            if chunk.locator_kind else None),
+                "pageNumber": chunk.page_number,
+            })
+        if citation_failed or not citations:
+            invalid_findings += 1
+            continue
+        findings.append({
+            "id": str(uuid4()), "title": item.title, "statement": item.statement,
+            "evidenceClassification": item.classification, "citations": citations,
+            "status": "pending", "insightId": None, "reviewedBy": None, "reviewedAt": None,
+        })
+    return findings, invalid_findings
 
 
 def get_latest_analysis(db: Session, *, auth: AuthContext, source_id: str,
@@ -144,36 +207,18 @@ def generate_analysis(db: Session, *, source: Source, settings: Settings) -> Doc
             raise ComparisonError(422, "No searchable text was extracted from this document.")
         payload = dumps({"document_title": source.name, "passages": excerpts}, ensure_ascii=False)
         answer = generate_structured(settings, model, payload, INSTRUCTIONS, ModelDocumentAnalysis)
-        chunk_by_label = {f"P{index}": chunk for index, chunk in enumerate(chunks[:len(excerpts)], start=1)}
-        excerpt_by_label = {item["label"]: item["excerpt"] for item in excerpts}
-        findings = []
-        for item in answer.findings:
-            citations = []
-            seen: set[int] = set()
-            for citation in item.citations:
-                chunk = chunk_by_label.get(citation.label)
-                excerpt = excerpt_by_label.get(citation.label)
-                if chunk is None or excerpt is None or citation.quote not in excerpt:
-                    raise ComparisonError(502, "The AI returned a citation that could not be verified against this document.")
-                if chunk.id in seen:
-                    continue
-                seen.add(chunk.id)
-                citations.append({
-                    "sourceChunkId": chunk.id, "quote": citation.quote,
-                    "locator": ({"kind": chunk.locator_kind, "start": chunk.locator_start, "end": chunk.locator_end}
-                                if chunk.locator_kind else None),
-                    "pageNumber": chunk.page_number,
-                })
-            findings.append({
-                "id": str(uuid4()), "title": item.title, "statement": item.statement,
-                "evidenceClassification": item.classification, "citations": citations,
-                "status": "pending", "insightId": None, "reviewedBy": None, "reviewedAt": None,
-            })
+        row.model = getattr(answer, "_openrouter_model", model)
+        findings, invalid_findings = _verified_findings(answer, chunks, excerpts)
         row.summary = answer.summary
         row.findings = findings
-        row.status = "completed"
+        row.status = "partial" if invalid_findings else "completed"
         row.completed_at = utc_now()
-        row.error_message = None
+        row.error_message = (
+            f"{invalid_findings} {('finding was' if invalid_findings == 1 else 'findings were')} omitted because "
+            f"their citations did not match the supplied passages. "
+            "Retry the analysis to generate them again."
+            if invalid_findings else None
+        )
         db.commit()
     except ComparisonError as exc:
         db.rollback()
@@ -225,7 +270,7 @@ def update_draft(db: Session, *, auth: AuthContext, source_id: str, analysis_id:
                  payload: DocumentFindingDraftUpdate) -> DocumentAnalysisSchema:
     _, row = _locked_analysis(db, auth=auth, source_id=source_id, analysis_id=analysis_id,
                               organization_id=organization_id)
-    if row.status != "completed":
+    if row.status not in {"completed", "partial"}:
         raise ValueError("Only completed analysis drafts can be reviewed.")
     findings = [dict(item) for item in row.findings]
     finding = next((item for item in findings if item["id"] == finding_id), None)
@@ -252,7 +297,7 @@ def approve_draft(db: Session, *, auth: AuthContext, source_id: str, analysis_id
                   payload: DocumentFindingApprove) -> DocumentAnalysisSchema:
     source, row = _locked_analysis(db, auth=auth, source_id=source_id, analysis_id=analysis_id,
                                    organization_id=organization_id)
-    if row.status != "completed":
+    if row.status not in {"completed", "partial"}:
         raise ValueError("Only completed analysis drafts can be approved.")
     findings = [dict(item) for item in row.findings]
     finding = next((item for item in findings if item["id"] == finding_id), None)

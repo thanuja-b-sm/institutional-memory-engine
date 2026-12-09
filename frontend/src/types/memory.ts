@@ -124,7 +124,7 @@ export interface DocumentFindingDraft {
 export interface DocumentAnalysis {
   id: string;
   sourceId: string;
-  status: 'running' | 'completed' | 'failed';
+  status: 'running' | 'completed' | 'partial' | 'failed';
   provider: string;
   model: string;
   promptVersion: string;

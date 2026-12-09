@@ -18,7 +18,7 @@ class DocumentAnalysis(TimestampMixin, Base):
         ForeignKeyConstraint(
             ["organization_id", "source_id"], ["sources.organization_id", "sources.id"], ondelete="CASCADE",
         ),
-        CheckConstraint("status IN ('running', 'completed', 'failed')", name="status_valid"),
+        CheckConstraint("status IN ('running', 'completed', 'partial', 'failed')", name="status_valid"),
         Index("ix_document_analyses_source_created", "organization_id", "source_id", "created_at"),
     )
 
