@@ -1,5 +1,6 @@
 import type { AskMemoryApi } from '../../types/askMemory';
 import type { DecisionApi } from '../../types/decision';
+import type { KnowledgeMapApi } from '../../types/knowledgeMap';
 import {
   EvidenceSearchRequest,
   EvidenceSearchResult,
@@ -309,4 +310,57 @@ export class HttpMemoryApi implements MemoryApi {
       }
     );
   }
+
+  public getKnowledgeGraph: KnowledgeMapApi['getKnowledgeGraph'] = (workspace, filters, signal) => {
+    const params = new URLSearchParams();
+    if (filters.focalKind) params.set('focalKind', filters.focalKind);
+    if (filters.focalId) params.set('focalId', filters.focalId);
+    if (filters.q?.trim()) params.set('q', filters.q.trim());
+    if (filters.includePassages) params.set('includePassages', 'true');
+    if (filters.limit) params.set('limit', String(filters.limit));
+    for (const item of filters.entityTypes ?? []) params.append('entityTypes', item);
+    for (const item of filters.relationshipTypes ?? []) params.append('relationshipTypes', item);
+    for (const item of filters.reviewStatuses ?? []) params.append('reviewStatuses', item);
+    const qs = params.toString();
+    const base = this.workspacePath(workspace, 'knowledge-map', 'graph');
+    return this.client.requestJson(qs ? `${base}?${qs}` : base, { signal });
+  };
+
+  public extractWorkspaceKnowledge: KnowledgeMapApi['extractWorkspaceKnowledge'] = (workspace) =>
+    this.client.requestJson(this.workspacePath(workspace, 'knowledge-map', 'extract'), {
+      method: 'POST',
+    });
+
+  public getIncidentKnowledge: KnowledgeMapApi['getIncidentKnowledge'] = (workspace, incidentId, signal) =>
+    this.client.requestJson(this.workspacePath(workspace, 'incidents', incidentId, 'knowledge'), { signal });
+
+  public analyzeIncidentHistory: KnowledgeMapApi['analyzeIncidentHistory'] = (workspace, incidentId, force = false) =>
+    this.client.requestJson(this.workspacePath(workspace, 'incidents', incidentId, 'analyze'), {
+      method: 'POST', body: { force },
+    });
+
+  public reassessIncident: KnowledgeMapApi['reassessIncident'] = (workspace, incidentId, body) =>
+    this.client.requestJson(this.workspacePath(workspace, 'incidents', incidentId, 'reassessments'), {
+      method: 'POST', body,
+    });
+
+  public createKnowledgeEdge: KnowledgeMapApi['createKnowledgeEdge'] = (workspace, body) =>
+    this.client.requestJson(this.workspacePath(workspace, 'knowledge-map', 'edges'), {
+      method: 'POST', body,
+    });
+
+  public reviewKnowledgeEdge: KnowledgeMapApi['reviewKnowledgeEdge'] = (workspace, edgeId, body) =>
+    this.client.requestJson(this.workspacePath(workspace, 'knowledge-map', 'edges', edgeId, 'review'), {
+      method: 'POST', body,
+    });
+
+  public createCauseHypothesis: KnowledgeMapApi['createCauseHypothesis'] = (workspace, body) =>
+    this.client.requestJson(this.workspacePath(workspace, 'knowledge-map', 'causes'), {
+      method: 'POST', body,
+    });
+
+  public reviewCauseHypothesis: KnowledgeMapApi['reviewCauseHypothesis'] = (workspace, causeId, body) =>
+    this.client.requestJson(this.workspacePath(workspace, 'knowledge-map', 'causes', causeId, 'review'), {
+      method: 'POST', body,
+    });
 }

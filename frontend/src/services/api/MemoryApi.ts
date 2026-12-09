@@ -1,5 +1,6 @@
 import type { AskMemoryApi } from '../../types/askMemory';
 import type { DecisionApi } from '../../types/decision';
+import type { KnowledgeMapApi } from '../../types/knowledgeMap';
 import {
   EvidenceSearchRequest,
   EvidenceSearchResult,
@@ -23,7 +24,7 @@ import {
 /**
  * Authoritative frontend API contract backed exclusively by the FastAPI PostgreSQL backend.
  */
-export interface MemoryApi extends DecisionApi, AskMemoryApi {
+export interface MemoryApi extends DecisionApi, AskMemoryApi, KnowledgeMapApi {
   renameWorkspace(workspace: string, name: string): Promise<Organization>;
   listMembers(workspace: string, signal: AbortSignal): Promise<{ members: WorkspaceMember[] }>;
   assignMember(workspace: string, email: string, role: ManagedWorkspaceRole): Promise<WorkspaceMember>;

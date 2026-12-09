@@ -13,6 +13,7 @@ const pages: { page: WorkspacePage; label: string }[] = [
   { page: 'search', label: 'Search' },
   { page: 'ask', label: 'Ask Memory' },
   { page: 'decisions', label: 'Decisions' },
+  { page: 'knowledge', label: 'Knowledge Map' },
 ];
 
 interface WorkspaceHeaderProps {
