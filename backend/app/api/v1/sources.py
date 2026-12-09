@@ -40,6 +40,7 @@ from app.services.memory_repository import get_passage_detail, get_source, get_s
 from app.services.evidence_formats import IntakeError, intake_limits
 from app.services.evidence_storage import BLOCK_BYTES, StorageError, evidence_storage
 from app.services.source_ingestion import note_filename, save_evidence
+from app.services.document_analysis import generate_analysis
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -145,6 +146,13 @@ def publish_response(
         logger.warning("Evidence intake failed (%s).", type(exc).__name__)
         raise IntakeError("intake_unavailable", "Evidence storage is temporarily unavailable. Try this item again.", 503) from exc
     source = get_source(db, auth=auth, source_id=source_id, organization_id=organization_id, include_chunks=False)
+    if created:
+        source_record = get_source_record(db, auth=auth, source_id=source_id, organization_id=organization_id)
+        try:
+            generate_analysis(db, source=source_record, settings=settings)
+        except Exception as exc:
+            db.rollback()
+            logger.warning("Post-upload document analysis failed (%s).", type(exc).__name__)
     response.status_code = 201 if created else 200
     return IntakeSourceSchema(**source.model_dump(), intake_outcome="created" if created else "duplicate")
 

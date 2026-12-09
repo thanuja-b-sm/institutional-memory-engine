@@ -19,6 +19,7 @@ from app.models.auth import (
 )
 from app.models.base import Base
 from app.models.decision import Decision, DecisionArchiveEvent, DecisionCitation, DecisionReview, DecisionVersion, Incident
+from app.models.document_analysis import DocumentAnalysis
 from app.models.entity import Entity
 from app.models.event import Event
 from app.models.memory_insight import InsightSeverity, InsightStatus, MemoryInsight
@@ -37,6 +38,7 @@ __all__ = [
     "DecisionCitation",
     "DecisionReview",
     "DecisionVersion",
+    "DocumentAnalysis",
     "Entity",
     "Incident",
     "Event",

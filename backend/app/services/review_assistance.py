@@ -9,7 +9,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.models import AskApproval, DecisionVersion, Organization, OrganizationMembership, ReviewAssistance, Source, SourceChunk, User
+from app.models import AskApproval, DecisionVersion, DocumentAnalysis, Organization, OrganizationMembership, ReviewAssistance, Source, SourceChunk, User
 from app.models.base import utc_now
 from app.schemas.review_assistance import ComparisonContext, ComparisonResult, Preview, PreviewPassage, ProviderChange, ReviewProvider
 from app.services.auth_service import AuthorizationError, WRITE_ROLES
@@ -139,6 +139,9 @@ def enforce_provider_budget(db: Session, org: str, now: datetime) -> None:
     usage = sum(db.scalar(select(func.count()).select_from(table).where(
         table.organization_id == org, table.used_at > cutoff,
     )) for table in (ReviewAssistance, AskApproval))
+    usage += db.scalar(select(func.count()).select_from(DocumentAnalysis).where(
+        DocumentAnalysis.organization_id == org, DocumentAnalysis.started_at > cutoff,
+    ))
     if usage >= WORKSPACE_LIMIT:
         raise ComparisonError(429, "This workspace reached its Gemini request limit. Try again in a minute.")
 

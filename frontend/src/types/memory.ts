@@ -102,6 +102,39 @@ export interface PassageDetail {
   superseded: boolean;
 }
 
+export interface DocumentAnalysisCitation {
+  sourceChunkId: number;
+  quote: string;
+  locator?: PassageLocator | null;
+  pageNumber?: number | null;
+}
+
+export interface DocumentFindingDraft {
+  id: string;
+  title: string;
+  statement: string;
+  evidenceClassification: EvidenceClassification;
+  citations: DocumentAnalysisCitation[];
+  status: 'pending' | 'approved' | 'rejected';
+  insightId?: string | null;
+  reviewedBy?: string | null;
+  reviewedAt?: string | null;
+}
+
+export interface DocumentAnalysis {
+  id: string;
+  sourceId: string;
+  status: 'running' | 'completed' | 'failed';
+  provider: string;
+  model: string;
+  promptVersion: string;
+  summary?: string | null;
+  findings: DocumentFindingDraft[];
+  errorMessage?: string | null;
+  startedAt: string;
+  completedAt?: string | null;
+}
+
 export interface MemoryInsight {
   archivedAt?: string | null;
   id: string;

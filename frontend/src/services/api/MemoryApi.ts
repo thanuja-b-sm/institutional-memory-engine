@@ -9,6 +9,7 @@ import {
   Organization,
   PassageDetail,
   Source,
+  DocumentAnalysis,
   UpdateInsightStatusRequest,
   UploadSourceInput,
   IntakeSource,
@@ -34,6 +35,12 @@ export interface MemoryApi extends DecisionApi, AskMemoryApi {
   getSources(organizationId?: string): Promise<Source[]>;
   getSource(sourceId: string, organizationId: string, signal: AbortSignal): Promise<Source>;
   getPassage(sourceId: string, passageId: string, organizationId: string, signal: AbortSignal): Promise<PassageDetail>;
+  getDocumentAnalysis(sourceId: string, organizationId: string, signal: AbortSignal): Promise<DocumentAnalysis | null>;
+  retryDocumentAnalysis(sourceId: string, organizationId: string): Promise<DocumentAnalysis>;
+  updateDocumentFindingDraft(sourceId: string, organizationId: string, analysisId: string, findingId: string,
+    update: { title?: string; statement?: string; rejected?: boolean }): Promise<DocumentAnalysis>;
+  approveDocumentFinding(sourceId: string, organizationId: string, analysisId: string, findingId: string,
+    update: { title?: string; statement?: string }): Promise<DocumentAnalysis>;
   getSourceDownloadUrl(sourceId: string, organizationId: string): string;
   updateDocument(workspace: string, id: string, update: DocumentUpdate): Promise<Source>;
   archiveDocument(workspace: string, id: string): Promise<Source>;
