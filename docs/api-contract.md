@@ -185,7 +185,7 @@ All routes below are under `/api/v1/workspaces/{organizationId}`. Reads require 
 
 ### Gemini review assistance
 
-- `GET /review-provider` returns `configured`, `enabled`, and `approvedAt`. Workspace owners and admins use `PUT /review-provider` with `enabled` and `termsConfirmed`. Enabling requires `termsConfirmed: true`. Workspaces start disabled.
+- `GET /review-provider` returns `provider` (`google` or `openrouter`), `configured`, `enabled`, and `approvedAt`. Workspace owners and admins use `PUT /review-provider` with `enabled` and `termsConfirmed`. Enabling requires `termsConfirmed: true`. Workspaces start disabled.
 - An editor with an open review of an approved decision can `POST /decisions/{id}/reviews/{reviewId}/assistance/preview` with one to eight current `passageIds`. The response contains the outgoing context, excerpts, model, request ID, and expiration. It includes workspace evidence references for preview display.
 - `POST /decisions/{id}/reviews/{reviewId}/assistance/generate` accepts the preview's `requestId`. The app consumes that ID before dispatch and validates the approved workspace, reviewer, active version, selected evidence, and payload. Results include a status, verified findings and citations, and evidence gaps. `409` indicates a preview that needs to be rebuilt, `429` a request limit or provider quota, `502` invalid provider output, `503` provider unavailability, and `504` a timeout.
 

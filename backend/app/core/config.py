@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     app_env: Literal["development", "staging", "production", "test"] = "development"
     cors_origins: str = "http://127.0.0.1:5173,http://localhost:5173"
     app_public_origin: str = "http://127.0.0.1:5173"
+    trace_log_file: Path = REPO_ROOT / "logs" / "request-trace.log"
 
     database_url: SecretStr | None = None
     test_database_url: SecretStr | None = None
@@ -49,7 +50,7 @@ class Settings(BaseSettings):
     gemini_api_key: SecretStr | None = None
     gemini_model: str = Field(default="gemini-3.8-flash", min_length=1, max_length=128)
     openrouter_api_key: SecretStr | None = None
-    openrouter_model: str = Field(default="google/gemma-4-26b-a4b-it:free", min_length=1, max_length=128)
+    openrouter_model: str = Field(default="meta/muse-ember-1.1:free", min_length=1, max_length=128)
     openrouter_fallback_models: str = Field(default="", max_length=512)
 
     @field_validator("app_public_origin")

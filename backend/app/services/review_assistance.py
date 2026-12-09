@@ -9,6 +9,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
+from app.core.request_trace import trace
 from app.models import AskApproval, DecisionVersion, DocumentAnalysis, Organization, OrganizationMembership, ReviewAssistance, Source, SourceChunk, User
 from app.models.base import utc_now
 from app.schemas.review_assistance import ComparisonContext, ComparisonResult, Preview, PreviewPassage, ProviderChange, ReviewProvider
@@ -32,6 +33,11 @@ def generation_model(settings: Settings) -> str:
     return settings.openrouter_model if settings.llm_provider == "openrouter" else settings.gemini_model
 
 
+def generation_payload_digest(settings: Settings, payload: str) -> str:
+    fallback = settings.openrouter_fallback_models if settings.llm_provider == "openrouter" else ""
+    return sha256(dumps([settings.llm_provider, generation_model(settings), fallback, payload]).encode()).hexdigest()
+
+
 def get_organization(db: Session, org: str, *, lock: bool = False) -> Organization:
     query = select(Organization).where(Organization.id == org).execution_options(populate_existing=True)
     row = db.scalar(query.with_for_update() if lock else query)
@@ -41,15 +47,15 @@ def get_organization(db: Session, org: str, *, lock: bool = False) -> Organizati
 
 
 def provider_status(row: Organization, settings: Settings) -> ReviewProvider:
-    return ReviewProvider(configured=provider_configured(settings), enabled=row.gemini_approved_at is not None,
-                          approved_at=row.gemini_approved_at)
+    return ReviewProvider(provider=settings.llm_provider, configured=provider_configured(settings),
+                          enabled=row.gemini_approved_at is not None, approved_at=row.gemini_approved_at)
 
 
 def change_provider(db: Session, org: str, actor: str, payload: ProviderChange, settings: Settings) -> ReviewProvider:
     row = get_organization(db, org, lock=True)
     require_current_role(db, org, actor, frozenset({"owner", "admin"}))
     if payload.enabled and not payload.terms_confirmed:
-        raise ValueError("Confirm that this workspace is approved to send selected excerpts to Gemini.")
+        raise ValueError("Confirm that this workspace is approved to send selected excerpts to the configured AI provider.")
     row.gemini_approved_at = utc_now() if payload.enabled else None
     row.gemini_approved_by = actor if payload.enabled else None
     db.commit()
@@ -66,9 +72,9 @@ def require_current_role(db: Session, org: str, actor: str, roles: frozenset[str
 
 def _require_provider(row: Organization, settings: Settings) -> None:
     if row.gemini_approved_at is None:
-        raise AuthorizationError("Gemini is disabled for this workspace.")
+        raise AuthorizationError("AI review assistance is disabled for this workspace.")
     if not provider_configured(settings):
-        raise ComparisonError(503, "Gemini has no server-side API key. Continue with manual review.")
+        raise ComparisonError(503, "The AI provider has no server-side API key. Continue with manual review.", "provider_unconfigured")
 
 
 def _current_version(db: Session, org: str, decision_id: str, review_id: str) -> DecisionVersion:
@@ -127,14 +133,15 @@ def create_preview(db: Session, org: str, actor: str, decision_id: str, review_i
         expires_at=now + PREVIEW_LIFETIME,
     )
     preview = _build_preview(db, request, version)
-    request.payload_digest = sha256(_outgoing(preview).encode()).hexdigest()
+    request.payload_digest = generation_payload_digest(settings, _outgoing(preview))
     db.add(request)
     db.commit()
+    trace("comparison_preview_created", organization_id=org, preview_id=request.id, excerpts=len(preview.passages))
     return preview
 
 
 def enforce_provider_budget(db: Session, org: str, now: datetime) -> None:
-    # Both callers hold the organization lock until consumption commits.
+    # Callers hold the organization lock until consumption commits.
     cutoff = now - USAGE_WINDOW
     usage = sum(db.scalar(select(func.count()).select_from(table).where(
         table.organization_id == org, table.used_at > cutoff,
@@ -143,7 +150,8 @@ def enforce_provider_budget(db: Session, org: str, now: datetime) -> None:
         DocumentAnalysis.organization_id == org, DocumentAnalysis.started_at > cutoff,
     ))
     if usage >= WORKSPACE_LIMIT:
-        raise ComparisonError(429, "This workspace reached its Gemini request limit. Try again in a minute.")
+        trace("workspace_provider_budget_exhausted", warning=True, organization_id=org, usage=usage, limit=WORKSPACE_LIMIT)
+        raise ComparisonError(429, "This workspace reached its AI request limit. Try again in a minute.", "workspace_rate_limit")
 
 
 def generate(db: Session, org: str, actor: str, decision_id: str, review_id: str,
@@ -165,14 +173,15 @@ def generate(db: Session, org: str, actor: str, decision_id: str, review_id: str
         raise ReviewConflict("The active decision changed. Create a new preview.")
     preview = _build_preview(db, request, version)
     payload = _outgoing(preview)
-    if request.payload_digest != sha256(payload.encode()).hexdigest():
-        raise ReviewConflict("The outgoing excerpts changed. Create a new preview.")
+    if request.payload_digest != generation_payload_digest(settings, payload):
+        raise ReviewConflict("The excerpts or provider settings changed. Create a new preview.")
     sent_at = utc_now()
     if request.expires_at <= sent_at:
         raise ReviewConflict("The preview expired while checking evidence. Create a new preview.")
     enforce_provider_budget(db, org, sent_at)
     request.used_at = sent_at
     db.commit()
+    trace("comparison_preview_consumed", organization_id=org, preview_id=request_id, excerpts=len(preview.passages))
     result = call_gemini(settings, preview, payload)
 
     # Recheck access and review state after the network call, without holding database locks during inference.
@@ -184,4 +193,5 @@ def generate(db: Session, org: str, actor: str, decision_id: str, review_id: str
     current = _current_version(db, org, decision_id, review_id)
     if current.id != request.version_id or _outgoing(_build_preview(db, request, current)) != payload:
         raise ReviewConflict("Evidence changed during the request. Create a new preview.")
+    trace("comparison_verified", organization_id=org, preview_id=request_id, status=result.status, findings=len(result.findings))
     return result

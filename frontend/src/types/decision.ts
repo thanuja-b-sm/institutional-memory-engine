@@ -157,6 +157,7 @@ export interface DecisionApi {
 }
 
 export interface ReviewProviderState {
+  provider: 'google' | 'openrouter';
   configured: boolean;
   enabled: boolean;
   approvedAt: string | null;

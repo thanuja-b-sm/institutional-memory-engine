@@ -33,7 +33,7 @@ def test_unverified_finding_is_omitted_while_verified_finding_is_retained():
             },
         ],
     })
-    chunk = SimpleNamespace(id=17, locator_kind=None, locator_start=None, locator_end=None, page_number=3)
+    chunk = SimpleNamespace(id=17, locator_kind=None, locator_start=None, locator_end=None, page_number=3, pdf_page=3)
 
     findings, invalid_count = _verified_findings(
         answer, [chunk], [{"label": "P1", "excerpt": source_quote}],
@@ -43,3 +43,10 @@ def test_unverified_finding_is_omitted_while_verified_finding_is_retained():
     assert len(findings) == 1
     assert findings[0]["title"] == "Verified finding"
     assert findings[0]["citations"][0]["quote"] == source_quote
+    assert findings[0]["citations"][0]["locator"] == {"kind": "page", "start": 3, "end": 3}
+
+
+def test_quotes_match_within_punctuation_and_preserve_decomposed_source():
+    assert verified_source_quote("The cafe\u0301 reported a 12 bar peak.", "café reported a 12 bar peak") == "cafe\u0301 reported a 12 bar peak"
+    assert verified_source_quote("Pressure reached 112 bar.", "12 bar") is None
+    assert verified_source_quote("First line. Other text. Second line.", "First line. Second line.") is None

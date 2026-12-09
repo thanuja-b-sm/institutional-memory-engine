@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 
 from app.api.v1.decisions import Database, ReadAuth, WriteAuth, workspace_scope
 from app.core.config import Settings, get_settings
+from app.core.request_trace import trace
 from app.schemas.review_assistance import (
     ComparisonResult, GenerateRequest, Preview, PreviewRequest, ProviderChange, ReviewProvider,
 )
@@ -22,6 +23,7 @@ def provider_errors():
     try:
         yield
     except ComparisonError as exc:
+        trace("provider_operation_rejected", warning=True, status=exc.status, code=exc.code)
         raise HTTPException(exc.status, exc.message, headers={"Cache-Control": "no-store"}) from exc
 
 

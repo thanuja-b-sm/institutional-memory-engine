@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 export function useRequest<T>(load: (signal: AbortSignal) => Promise<T>) {
   const [attempt, setAttempt] = useState(0);
@@ -14,12 +14,15 @@ export function useRequest<T>(load: (signal: AbortSignal) => Promise<T>) {
       });
     return () => controller.abort();
   }, [attempt, load]);
+  const update = useCallback((change: (data: T) => T) => setResult((previous) =>
+    previous?.load === load && previous.attempt === attempt && previous.data !== undefined
+      ? { ...previous, data: change(previous.data) }
+      : previous
+  ), [attempt, load]);
   return {
     data: result?.load === load && result.attempt === attempt ? result.data : undefined,
     failed: result?.load === load && result.attempt === attempt && result.failed === true,
     retry: () => setAttempt((value) => value + 1),
-    update: (change: (data: T) => T) => setResult((previous) =>
-      previous?.data ? { ...previous, data: change(previous.data) } : previous
-    ),
+    update,
   };
 }

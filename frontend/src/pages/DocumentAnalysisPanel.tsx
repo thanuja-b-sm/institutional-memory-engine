@@ -1,6 +1,7 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DocumentAnalysis, DocumentFindingDraft } from '../types/memory';
 import type { MemoryApi } from '../services/api/MemoryApi';
+import { apiFeedback } from '../services/api/apiClient';
 import { useRequest } from '../services/useRequest';
 import { RouteLink } from '../components/common/RouteLink';
 import { workspaceHref } from '../utils/workspaceRoute';
@@ -15,22 +16,57 @@ export function DocumentAnalysisPanel({ sourceId, workspace, api, canReview, onF
   const { data, failed, retry, update } = useRequest(load);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [refreshFailed, setRefreshFailed] = useState(false);
+  const lock = useRef(false);
 
-  async function run(action: () => Promise<DocumentAnalysis | null>) {
-    if (busy) return;
+  useEffect(() => {
+    if (data?.status !== 'running' || busy) return;
+    const controller = new AbortController();
+    const deadline = performance.now() + 130_000;
+    let timer: ReturnType<typeof setTimeout>;
+    async function poll() {
+      try {
+        const next = await load(AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]));
+        if (controller.signal.aborted) return;
+        setRefreshFailed(false);
+        update(() => next);
+        if (next?.status !== 'running') return;
+      } catch {
+        if (controller.signal.aborted) return;
+        setRefreshFailed(true);
+      }
+      if (performance.now() < deadline) timer = setTimeout(poll, 3_000);
+      else setRefreshFailed(true);
+    }
+    timer = setTimeout(poll, 3_000);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [busy, data?.id, data?.status, load, update]);
+
+  async function run(action: () => Promise<DocumentAnalysis>) {
+    if (lock.current) return;
+    lock.current = true;
     setBusy(true);
     setError('');
     try {
       const result = await action();
       update(() => result);
-    } catch {
-      setError('Couldn’t update the AI findings. Try again.');
+    } catch (failure) {
+      setError(apiFeedback(failure, 'Couldn’t update the AI analysis. Reload to check its status.'));
     } finally {
+      lock.current = false;
       setBusy(false);
     }
   }
 
   function apply(next: DocumentAnalysis) { update(() => next); }
+  function reload() {
+    setError('');
+    setRefreshFailed(false);
+    retry();
+  }
 
   return (
     <section className="mt-7 border-t border-border-subtle pt-6" aria-labelledby="document-analysis-heading">
@@ -48,7 +84,10 @@ export function DocumentAnalysisPanel({ sourceId, workspace, api, canReview, onF
           {busy ? 'Generating…' : 'Generate summary and findings'}
         </button>}
       </div>}
-      {data?.status === 'running' && <p className="mt-4 text-sm text-text-muted" role="status">Generating the summary and findings…</p>}
+      {data?.status === 'running' && <p className="mt-4 text-sm text-text-muted" role="status">
+        {refreshFailed ? 'Couldn’t refresh analysis status.' : 'Generating the summary and findings…'}
+        {refreshFailed && <button className="quiet-link ml-2" type="button" onClick={reload}>Reload analysis</button>}
+      </p>}
       {data?.status === 'failed' && <div className="mt-4">
         <p className="ev-error" role="alert">{data.errorMessage || 'AI analysis failed.'}</p>
         {canReview && <button className="action mt-3" type="button" disabled={busy}
@@ -79,7 +118,9 @@ export function DocumentAnalysisPanel({ sourceId, workspace, api, canReview, onF
             onRun={run} onChange={apply} api={api} onFindingApproved={onFindingApproved} />)}
         </div>
       </>}
-      {error && <p className="ev-error mt-3" role="alert">{error}</p>}
+      {error && <p className="ev-error mt-3" role="alert">
+        {error} <button className="quiet-link" type="button" disabled={busy} onClick={reload}>Reload analysis</button>
+      </p>}
     </section>
   );
 }
