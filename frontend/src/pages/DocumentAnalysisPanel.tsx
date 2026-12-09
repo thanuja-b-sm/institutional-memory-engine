@@ -56,7 +56,16 @@ export function DocumentAnalysisPanel({ sourceId, workspace, api, canReview, onF
           {busy ? 'Retrying…' : 'Retry analysis'}
         </button>}
       </div>}
-      {data?.status === 'completed' && <>
+      {data?.status === 'partial' && <div className="mt-4">
+        <p className="ev-error" role="status">
+          {data.errorMessage || 'Some findings were omitted because their citations could not be verified. You can review the verified findings below.'}
+        </p>
+        {canReview && <button className="action ml-3" type="button" disabled={busy}
+          onClick={() => void run(() => api.retryDocumentAnalysis(sourceId, workspace))}>
+          {busy ? 'Retrying…' : 'Retry analysis'}
+        </button>}
+      </div>}
+      {(data?.status === 'completed' || data?.status === 'partial') && <>
         <p className="mt-2 text-xs text-text-muted">Generated with {data.model} via {data.provider} · prompt {data.promptVersion}</p>
         {data.summary && <div className="mt-4 rounded-lg border border-border-subtle bg-surface p-4">
           <h3 className="font-semibold">Summary</h3>

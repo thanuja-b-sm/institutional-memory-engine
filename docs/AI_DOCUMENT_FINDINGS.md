@@ -12,15 +12,15 @@ Document analysis does not use the workspace approval switches for Ask Memory or
 2. A new source starts a versioned analysis run. Exact-byte duplicates return the existing source and do not start another run.
 3. The analysis service selects up to twenty active passages, sampled across the document, and sends up to 30,000 characters total. Each passage excerpt is capped at 1,500 characters and receives a request-local citation label.
 4. The model returns JSON containing a summary and up to twelve findings. A finding includes a title, statement, evidence classification, and one or more citations.
-5. The backend maps citation labels to stored passage IDs and checks every quoted string against the exact excerpt sent to the model. An unknown label or non-verbatim quote fails the run rather than becoming a saved citation.
+5. The backend maps citation labels to stored passage IDs and checks each quoted string against the exact excerpt sent to the model. Matching normalizes whitespace and equivalent Unicode punctuation, then stores the exact source text. A finding with an unverified citation is omitted; other verified findings remain available in a partial run.
 6. The run, provider, model, prompt version, summary, findings, timestamps, and status are persisted. The original document remains available if AI analysis fails.
 7. A member can edit, dismiss, or restore each draft. Approving a draft creates a reviewed `MemoryInsight` plus supporting `InsightEvidence` links. The saved finding then appears in Overview and uses the existing source citation, archive, and review behavior.
 
-The configured provider request limit is shared with the other Gemini features and allows five requests per workspace per minute. Analysis runs execute synchronously as part of intake, with a provider timeout of approximately 25 seconds. A failed run can be retried from the document page.
+The configured provider request limit is shared with the other Gemini features and allows five requests per workspace per minute. Analysis runs execute synchronously as part of intake, with a provider timeout of approximately 25 seconds. Failed and partial runs can be retried from the document page.
 
 ## Storage
 
-The Alembic migration `b17d9c3a90e1` creates `document_analyses`. Each row represents one run for a source and workspace. It stores the state (`running`, `completed`, or `failed`), provider/model, prompt version, generated summary, and finding draft data in JSONB. Each finding carries its own review state (`pending`, `rejected`, or `approved`), citations, and review metadata.
+The Alembic migration `b17d9c3a90e1` creates `document_analyses`; migration `c281d340f9a1` adds the `partial` state. Each row represents one run for a source and workspace. It stores the state (`running`, `completed`, `partial`, or `failed`), provider/model, prompt version, generated summary, and finding draft data in JSONB. Each finding carries its own review state (`pending`, `rejected`, or `approved`), citations, and review metadata.
 
 Approved findings are also written to the existing `memory_insights` and `insight_evidence` tables. Their citations point to active source passages and remain subject to the current workspace and source ownership constraints.
 
@@ -31,6 +31,7 @@ The service uses the existing server settings:
 - `LLM_PROVIDER`: `google` or `openrouter`
 - `GEMINI_API_KEY` and `GEMINI_MODEL` for direct Google Gemini
 - `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` for OpenRouter
+- Optional `OPENROUTER_FALLBACK_MODELS`, a comma-separated ordered list of backup OpenRouter model IDs. Choose models compatible with structured JSON output and review their current pricing before enabling them.
 
 OpenRouter requests use the existing structured generation adapter. Keep API keys in the ignored server `.env` or deployment secret store. A workspace does not need to enable Gemini in Workspace settings for document analysis. Only the selected excerpts and document title are included in the analysis request; the original file bytes are not sent by this feature.
 

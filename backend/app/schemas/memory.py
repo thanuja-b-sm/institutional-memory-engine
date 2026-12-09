@@ -135,7 +135,7 @@ class DocumentFindingDraftSchema(CamelModel):
 class DocumentAnalysisSchema(CamelModel):
     id: str
     source_id: str
-    status: Literal["running", "completed", "failed"]
+    status: Literal["running", "completed", "partial", "failed"]
     provider: str
     model: str
     prompt_version: str
