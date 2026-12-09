@@ -58,7 +58,7 @@ def _active_version(db: Session, decision: Decision) -> DecisionVersion | None:
     return db.get(DecisionVersion, decision.active_version_id) if decision.active_version_id else None
 
 
-def _citation_references(
+def citation_references(
     db: Session, org: str, *, review_ids: list[str] | None = None, version_ids: list[str] | None = None,
     incident_id: str | None = None,
 ) -> dict[str, list[EvidenceReferenceSchema]]:
@@ -99,7 +99,7 @@ def _review_view(row: DecisionReview, evidence: list[EvidenceReferenceSchema]) -
 
 
 def review_view(db: Session, row: DecisionReview) -> ReviewView:
-    citations = _citation_references(db, row.organization_id, review_ids=[row.id])
+    citations = citation_references(db, row.organization_id, review_ids=[row.id])
     return _review_view(row, citations[row.id])
 
 
@@ -166,6 +166,11 @@ def _summaries(db: Session, query) -> list[DecisionSummary]:
     return [DecisionSummary.model_validate(row) for row in db.execute(query).mappings()]
 
 
+def decision_summary(db: Session, decision: Decision) -> DecisionSummary:
+    query = _decision_summaries(decision.organization_id).where(Decision.id == decision.id)
+    return DecisionSummary.model_validate(db.execute(query).mappings().one())
+
+
 def list_decisions(db: Session, org: str, offset: int, filters: DecisionFilters) -> list[DecisionSummary]:
     return _summaries(db, _decision_summaries(org, filters).limit(PAGE_SIZE).offset(offset))
 
@@ -190,9 +195,9 @@ def decision_detail(db: Session, decision: Decision) -> DecisionDetail:
         .order_by(DecisionReview.closed_at.desc().nulls_first(), DecisionReview.id)
     ))
     pending = next((row for row in reviews if row.closed_at is None and row.base_version_id == decision.active_version_id), None)
-    citations = _citation_references(db, decision.organization_id,
+    citations = citation_references(db, decision.organization_id,
                                      review_ids=[row.id for row in reviews], version_ids=[row.id for row in versions])
-    summary = _summaries(db, _decision_summaries(decision.organization_id).where(Decision.id == decision.id))[0]
+    summary = decision_summary(db, decision)
     archive_history = db.scalars(select(DecisionArchiveEvent).where(
         DecisionArchiveEvent.organization_id == decision.organization_id,
         DecisionArchiveEvent.decision_id == decision.id,
@@ -215,7 +220,7 @@ def incident_detail(db: Session, incident: Incident) -> IncidentDetail:
     return IncidentDetail(
         id=incident.id, title=incident.title, description=incident.description, occurred_at=incident.occurred_at,
         identifiers=[Identifier.model_validate(item) for item in incident.identifiers],
-        evidence=_citation_references(db, org, incident_id=incident.id)[incident.id],
+        evidence=citation_references(db, org, incident_id=incident.id)[incident.id],
         decisions=_summaries(db, _decision_summaries(org).where(Decision.id.in_(linked))),
     )
 

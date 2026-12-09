@@ -182,3 +182,47 @@ class MatchResult(CamelModel):
     incidents: list[RelatedRecord]
     passages: list[EvidenceReferenceSchema]
     retrieval: Literal["keyword", "indexing", "hybrid"] = "keyword"
+
+
+class AuditPacketWorkspace(CamelModel):
+    id: str
+    name: str
+
+
+class AuditPacketIncident(CamelModel):
+    id: str
+    title: str
+    occurred_at: datetime
+
+
+class AuditPacketVersion(VersionView):
+    is_active: bool
+    created_at: datetime
+
+
+class AuditPacketReview(CamelModel):
+    id: str
+    revision: int
+    status: Literal["open", "closed"]
+    outcome: Outcome | None
+    outcome_label: str
+    reason: str | None
+    reviewer_name: str | None
+    created_at: datetime
+    closed_at: datetime | None
+    base_version_number: int | None
+    approved_version_number: int | None
+    incident: AuditPacketIncident | None
+    fields: DecisionFields
+    evidence: list[EvidenceReferenceSchema]
+
+
+class AuditPacket(CamelModel):
+    packet_version: Literal["1.0"] = "1.0"
+    generated_at: datetime
+    workspace: AuditPacketWorkspace
+    decision: DecisionSummary
+    active_version: AuditPacketVersion | None
+    versions: list[AuditPacketVersion]
+    timeline: list[AuditPacketReview]
+    open_review: AuditPacketReview | None

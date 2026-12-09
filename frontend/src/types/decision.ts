@@ -74,6 +74,7 @@ export interface IncidentWrite {
 }
 
 export type ReviewOutcome = 'approve' | 'revise' | 'reaffirm' | 'defer' | 'expire' | 'revoke';
+export type AuditPacketFormat = 'markdown' | 'json';
 
 export interface ReviewView {
   id: string;
@@ -151,6 +152,8 @@ export interface DecisionApi {
   previewGemini(workspace: string, decisionId: string, reviewId: string, passageIds: number[]): Promise<GeminiPreview>;
   compareWithGemini(workspace: string, decisionId: string, reviewId: string, requestId: string): Promise<GeminiComparison>;
   matchRecords(workspace: string, input: MatchRequest, signal: AbortSignal): Promise<MatchResult>;
+  getDecisionAuditPacketUrl(workspace: string, decisionId: string, format: AuditPacketFormat): string;
+  downloadDecisionAuditPacket(workspace: string, decisionId: string, format: AuditPacketFormat): Promise<{ blob: Blob; filename: string }>;
 }
 
 export interface ReviewProviderState {

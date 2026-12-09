@@ -1,10 +1,10 @@
-import { ArrowLeft, ChevronRight, FilePlus2, Scale, Search, SlidersHorizontal, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Download, FilePlus2, Scale, Search, SlidersHorizontal, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { PageHeading, PageState } from '../components/common/PageHeading';
 import { RouteLink } from '../components/common/RouteLink';
 import { Citations, IdentifierFields, RecordMatching, SelectedEvidence, recordHref, type MatchingProps } from '../components/common/RecordMatching';
 import { useRequest } from '../services/useRequest';
-import type { DecisionDetail, DecisionFilters, DecisionSummary, Identifier } from '../types/decision';
+import type { AuditPacketFormat, DecisionDetail, DecisionFilters, DecisionSummary, Identifier } from '../types/decision';
 import type { EvidenceReference } from '../types/memory';
 import { navigate, workspaceHref, type WorkspaceRoute } from '../utils/workspaceRoute';
 import { DecisionReview, DecisionSnapshot, displayDate, outcomeLabel, showError, togglePassage } from './DecisionReview';
@@ -290,10 +290,32 @@ function DecisionRecord({ id, fromIncident, version, field, citationBack, ...mat
   const load = useCallback((signal: AbortSignal) => api.getDecision(workspace, id, signal), [api, workspace, id]);
   const { data, failed, retry, update } = useRequest(load);
   const [busy, setBusy] = useState(false);
+  const [exporting, setExporting] = useState<AuditPacketFormat | null>(null);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState('');
   const [stale, setStale] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
+
+  async function exportPacket(format: AuditPacketFormat) {
+    if (exporting) return;
+    setExporting(format);
+    setError('');
+    setSaved('');
+    try {
+      const { blob, filename } = await api.downloadDecisionAuditPacket(workspace, id, format);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setSaved(`Audit packet exported (${format === 'markdown' ? 'Markdown' : 'JSON'})`);
+    } catch (failure) {
+      setError(showError(failure, 'Couldn’t export the audit packet. Try again.'));
+    } finally { setExporting(null); }
+  }
 
   async function start() {
     if (busy) return;
@@ -360,10 +382,20 @@ function DecisionRecord({ id, fromIncident, version, field, citationBack, ...mat
     <RouteLink className="quiet-link mb-4 min-h-11" href={recordHref(workspace, fromIncident ? 'incidents' : 'decisions', fromIncident)}>
       <ArrowLeft className="size-4" aria-hidden="true" /> {fromIncident ? 'Back to incident' : 'Back to decisions'}
     </RouteLink>
-    <PageHeading title={data.title} actions={mayReview && active && !data.openReview &&
-      <button type="button" className="action action-primary" disabled={busy} onClick={() => void start()}>
-        {busy ? 'Opening…' : fromIncident ? 'Review from this incident' : 'Start a review'}
-      </button>}>
+    <PageHeading title={data.title} actions={<div className="flex flex-wrap items-center gap-3">
+      <button type="button" className="action" disabled={exporting !== null}
+        aria-label="Export audit packet as Markdown" onClick={() => void exportPacket('markdown')}>
+        <Download size={16} aria-hidden="true" /> {exporting === 'markdown' ? 'Exporting .md…' : 'Export .md'}
+      </button>
+      <button type="button" className="action" disabled={exporting !== null}
+        aria-label="Export audit packet as JSON" onClick={() => void exportPacket('json')}>
+        <Download size={16} aria-hidden="true" /> {exporting === 'json' ? 'Exporting .json…' : 'Export .json'}
+      </button>
+      {mayReview && active && !data.openReview &&
+        <button type="button" className="action action-primary" disabled={busy} onClick={() => void start()}>
+          {busy ? 'Opening…' : fromIncident ? 'Review from this incident' : 'Start a review'}
+        </button>}
+    </div>}>
       {statusLabel(data)}
     </PageHeading>
     <div className="mt-4 flex flex-wrap items-center gap-3">

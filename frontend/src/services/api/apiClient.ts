@@ -197,11 +197,43 @@ export class ApiClient {
     );
   }
 
-  private async execute<T>(
+  public async requestBlob(
+    path: string,
+    options: {
+      query?: Record<string, string | undefined>;
+      accept?: string;
+      signal?: AbortSignal;
+      fallbackFilename?: string;
+    } = {}
+  ): Promise<{ blob: Blob; filename: string }> {
+    const url = this.buildUrl(path, options.query);
+    const response = await this.sendRequest(url, {
+      method: 'GET',
+      headers: options.accept ? { Accept: options.accept } : {},
+      credentials: 'include',
+      signal: options.signal,
+    });
+    const disposition = response.headers.get('content-disposition') ?? '';
+    const utf8Match = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
+    const plainMatch = /filename="?([^";]+)"?/i.exec(disposition);
+    let filename = options.fallbackFilename ?? 'download';
+    if (utf8Match?.[1]) {
+      try {
+        filename = decodeURIComponent(utf8Match[1].trim());
+      } catch {
+        filename = utf8Match[1].trim();
+      }
+    } else if (plainMatch?.[1]) {
+      filename = plainMatch[1].trim();
+    }
+    return { blob: await response.blob(), filename };
+  }
+
+  private async sendRequest(
     url: string,
     init: RequestInit,
     options: { skipUnauthorizedHandler?: boolean; onUploadProgress?: (ratio: number) => void } = {}
-  ): Promise<T> {
+  ): Promise<Response> {
     let response: Response;
     try {
       response = options.onUploadProgress && typeof XMLHttpRequest !== 'undefined'
@@ -229,6 +261,16 @@ export class ApiClient {
         isNetworkError: false,
       });
     }
+
+    return response;
+  }
+
+  private async execute<T>(
+    url: string,
+    init: RequestInit,
+    options: { skipUnauthorizedHandler?: boolean; onUploadProgress?: (ratio: number) => void } = {}
+  ): Promise<T> {
+    const response = await this.sendRequest(url, init, options);
 
     if (response.status === 204) {
       return undefined as T;

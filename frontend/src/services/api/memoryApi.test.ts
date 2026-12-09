@@ -175,3 +175,28 @@ test('Ask Memory record citations survive sign-in and preview sends only the cho
   ]);
   assert.equal(preview.requestId, 'test-preview');
 });
+
+test('HttpMemoryApi exports decision audit packets in Markdown and JSON with credentials', async () => {
+  const requests: Array<{ url: string; init?: RequestInit }> = [];
+  const mockFetch: FetchLike = async (input, init) => {
+    const url = typeof input === 'string' ? input : input.toString();
+    requests.push({ url, init });
+    return new Response('# Audit Packet', {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/markdown; charset=utf-8',
+        'Content-Disposition': "attachment; filename*=UTF-8''seal-review-audit-packet.md",
+      },
+    });
+  };
+  const api = new HttpMemoryApi(new ApiClient({ baseUrl: '/api/v1', fetchFn: mockFetch }));
+  assert.equal(
+    api.getDecisionAuditPacketUrl('org-a', 'dec 1', 'json'),
+    '/api/v1/workspaces/org-a/decisions/dec%201/audit-packet?format=json'
+  );
+  const result = await api.downloadDecisionAuditPacket('org-a', 'dec 1', 'markdown');
+  assert.equal(requests[0].url, '/api/v1/workspaces/org-a/decisions/dec%201/audit-packet?format=markdown');
+  assert.equal(requests[0].init?.credentials, 'include');
+  assert.equal(result.filename, 'seal-review-audit-packet.md');
+  assert.equal(await result.blob.text(), '# Audit Packet');
+});

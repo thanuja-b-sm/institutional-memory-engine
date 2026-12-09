@@ -121,6 +121,16 @@ export class HttpMemoryApi implements MemoryApi {
       method: 'POST', body: { question, requestId },
     });
 
+  public getDecisionAuditPacketUrl: DecisionApi['getDecisionAuditPacketUrl'] = (workspace, decisionId, format) =>
+    this.client.buildUrl(this.workspacePath(workspace, 'decisions', decisionId, 'audit-packet'), { format });
+
+  public downloadDecisionAuditPacket: DecisionApi['downloadDecisionAuditPacket'] = (workspace, decisionId, format) =>
+    this.client.requestBlob(this.workspacePath(workspace, 'decisions', decisionId, 'audit-packet'), {
+      query: { format },
+      accept: format === 'json' ? 'application/json' : 'text/markdown',
+      fallbackFilename: `decision-${decisionId.slice(0, 8)}-audit-packet.${format === 'markdown' ? 'md' : 'json'}`,
+    });
+
   public renameWorkspace(workspace: string, name: string): Promise<Organization> {
     return this.client.requestJson(`/organization/${encodeURIComponent(workspace)}`, {
       method: 'PATCH', body: { name },
