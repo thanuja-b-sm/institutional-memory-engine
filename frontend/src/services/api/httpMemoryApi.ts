@@ -9,6 +9,7 @@ import {
   Organization,
   PassageDetail,
   Source,
+  DocumentAnalysis,
   UpdateInsightStatusRequest,
   UploadSourceInput,
   IntakeSource,
@@ -198,6 +199,34 @@ export class HttpMemoryApi implements MemoryApi {
       query: { organizationId },
       signal,
     });
+  }
+
+  public getDocumentAnalysis(sourceId: string, organizationId: string, signal: AbortSignal): Promise<DocumentAnalysis | null> {
+    return this.client.requestJson(`/sources/${encodeURIComponent(sourceId)}/analysis`, {
+      query: { organizationId }, signal,
+    });
+  }
+
+  public retryDocumentAnalysis(sourceId: string, organizationId: string): Promise<DocumentAnalysis> {
+    return this.client.requestJson(`/sources/${encodeURIComponent(sourceId)}/analysis`, {
+      method: 'POST', query: { organizationId },
+    });
+  }
+
+  public updateDocumentFindingDraft(sourceId: string, organizationId: string, analysisId: string, findingId: string,
+    update: { title?: string; statement?: string; rejected?: boolean }): Promise<DocumentAnalysis> {
+    return this.client.requestJson(
+      `/sources/${encodeURIComponent(sourceId)}/analysis/${encodeURIComponent(analysisId)}/findings/${encodeURIComponent(findingId)}`,
+      { method: 'PATCH', query: { organizationId }, body: update },
+    );
+  }
+
+  public approveDocumentFinding(sourceId: string, organizationId: string, analysisId: string, findingId: string,
+    update: { title?: string; statement?: string }): Promise<DocumentAnalysis> {
+    return this.client.requestJson(
+      `/sources/${encodeURIComponent(sourceId)}/analysis/${encodeURIComponent(analysisId)}/findings/${encodeURIComponent(findingId)}/approve`,
+      { method: 'POST', query: { organizationId }, body: update },
+    );
   }
 
   public updateDocument(workspace: string, id: string, update: DocumentUpdate): Promise<Source> {

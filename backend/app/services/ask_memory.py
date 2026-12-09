@@ -28,7 +28,7 @@ from app.services.gemini_comparison import ComparisonError, generate_structured
 from app.services.local_retrieval import retrieve_evidence
 from app.services.memory_repository import lock_available_passages, serialize_passage
 from app.services.review_assistance import (
-    MAX_EXCERPT, PREVIEW_LIFETIME, USAGE_WINDOW, enforce_provider_budget, get_organization, provider_configured,
+    MAX_EXCERPT, PREVIEW_LIFETIME, USAGE_WINDOW, enforce_provider_budget, generation_model, get_organization, provider_configured,
     require_current_role,
 )
 
@@ -206,7 +206,7 @@ def preview(db: Session, org: str, actor: str, question: str, keys: list[Evidenc
         AskApproval.organization_id == org, AskApproval.actor_id == actor, AskApproval.used_at.is_(None),
     ))
     request = AskApproval(
-        id=str(uuid4()), organization_id=org, actor_id=actor, model=settings.gemini_model,
+        id=str(uuid4()), organization_id=org, actor_id=actor, model=generation_model(settings),
         consent_at=workspace.ask_approved_at, expires_at=now + PREVIEW_LIFETIME,
         references=KEYS.dump_python(keys, mode="json"), payload_digest=_digest(_outgoing(question, evidence)),
     )
@@ -240,7 +240,7 @@ def generate(db: Session, org: str, actor: str, request_id: str, question: str, 
     if request is None or request.used_at or request.expires_at <= now:
         raise ReviewConflict("This preview expired or was used. Create a new preview.")
     consent_at, model = request.consent_at, request.model
-    if consent_at != workspace.ask_approved_at or model != settings.gemini_model:
+    if consent_at != workspace.ask_approved_at or model != generation_model(settings):
         raise ReviewConflict("Provider settings changed. Create a new preview.")
     keys = KEYS.validate_python(request.references)
     evidence = _resolve(db, org, keys, question)

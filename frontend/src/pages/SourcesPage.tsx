@@ -9,13 +9,17 @@ import { useRequest } from '../services/useRequest';
 import { workspaceHref } from '../utils/workspaceRoute';
 import { EvidenceIntake } from './EvidenceIntake';
 import { PassageDetail } from './PassageDetail';
+import { DocumentAnalysisPanel } from './DocumentAnalysisPanel';
 
 type SourceApi = Pick<MemoryApi, 'getSource' | 'getSourceDownloadUrl' | 'getSourceLibrary' | 'getPassage'>;
+type AnalysisApi = Pick<MemoryApi,
+  'getDocumentAnalysis' | 'retryDocumentAnalysis' | 'updateDocumentFindingDraft' | 'approveDocumentFinding'>;
 
 interface SourcesPageProps {
   activeOrg: Organization;
   isUploadAvailable: boolean;
   sourceApi: SourceApi;
+  analysisApi?: AnalysisApi;
   sources: Source[];
   selectedId?: string;
   passageId?: string;
@@ -24,6 +28,7 @@ interface SourcesPageProps {
   onUploadSource: (input: UploadSourceInput) => Promise<IntakeSource>;
   onCreateNote: (input: NoteSourceInput) => Promise<IntakeSource>;
   onChangeDocument?: (id: string, changes: DocumentUpdate) => Promise<void>;
+  onFindingApproved?: () => Promise<void>;
 }
 
 const formatDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
@@ -59,7 +64,8 @@ export function SourcesPage(props: SourcesPageProps) {
         ) : selectedId ? (
           <SourceDetail key={selectedId} id={selectedId} workspace={workspace} api={sourceApi}
             initial={sources.find((source) => source.id === selectedId)} heading={heading}
-            onChange={props.onChangeDocument} />
+            onChange={props.onChangeDocument} canReview={isUploadAvailable}
+            onFindingApproved={props.onFindingApproved} analysisApi={props.analysisApi} />
         ) : (
           <>
             <PageHeading title="Documents" headingRef={heading} actions={isUploadAvailable && (
@@ -176,10 +182,13 @@ function LibraryResults({ workspace, api, query, archived, sourceHref, addHref }
   );
 }
 
-function SourceDetail({ id, workspace, api, initial, heading, onChange }: {
+function SourceDetail({ id, workspace, api, initial, heading, onChange, canReview, onFindingApproved, analysisApi }: {
   id: string; workspace: string; api: SourceApi; initial?: Source;
   heading: React.RefObject<HTMLHeadingElement | null>;
   onChange?: SourcesPageProps['onChangeDocument'];
+  canReview: boolean;
+  onFindingApproved?: () => Promise<void>;
+  analysisApi?: AnalysisApi;
 }) {
   const load = useCallback((signal: AbortSignal) => api.getSource(id, workspace, signal), [api, id, workspace]);
   const { data, failed, retry, update } = useRequest(load);
@@ -266,6 +275,8 @@ function SourceDetail({ id, workspace, api, initial, heading, onChange }: {
           <button className="action" type="button" disabled={busy} onClick={() => { setEdit(undefined); setError(''); }}>Cancel</button>
         </div>
       </form>}
+      {analysisApi && <DocumentAnalysisPanel sourceId={id} workspace={workspace} api={analysisApi} canReview={canReview && !source.archivedAt}
+        onFindingApproved={onFindingApproved} />}
     </article>
   );
 }

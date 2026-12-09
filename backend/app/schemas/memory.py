@@ -27,6 +27,8 @@ EvidenceClassificationLiteral = Literal[
     "unknown",
 ]
 
+Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
+
 
 class PassageLocator(CamelModel):
     kind: Literal["page", "line", "record"]
@@ -111,6 +113,50 @@ class PassageDetailSchema(CamelModel):
     superseded: bool
 
 
+class DocumentFindingCitationSchema(CamelModel):
+    source_chunk_id: int
+    quote: str
+    locator: PassageLocator | None = None
+    page_number: int | None = None
+
+
+class DocumentFindingDraftSchema(CamelModel):
+    id: str
+    title: str
+    statement: str
+    evidence_classification: EvidenceClassificationLiteral
+    citations: list[DocumentFindingCitationSchema]
+    status: Literal["pending", "approved", "rejected"]
+    insight_id: str | None = None
+    reviewed_by: str | None = None
+    reviewed_at: str | None = None
+
+
+class DocumentAnalysisSchema(CamelModel):
+    id: str
+    source_id: str
+    status: Literal["running", "completed", "failed"]
+    provider: str
+    model: str
+    prompt_version: str
+    summary: str | None = None
+    findings: list[DocumentFindingDraftSchema] = Field(default_factory=list)
+    error_message: str | None = None
+    started_at: str
+    completed_at: str | None = None
+
+
+class DocumentFindingDraftUpdate(CamelModel):
+    title: Title | None = None
+    statement: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1800)] | None = None
+    rejected: bool = False
+
+
+class DocumentFindingApprove(CamelModel):
+    title: Title | None = None
+    statement: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1800)] | None = None
+
+
 class IntakePolicySchema(CamelModel):
     file_bytes: dict[str, int]
     pdf_pages: int
@@ -185,7 +231,6 @@ class InsightStatusUpdateRequest(CamelModel):
     reviewed_by: str | None = None
 
 
-Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
 DepartmentName = Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)]
 
 

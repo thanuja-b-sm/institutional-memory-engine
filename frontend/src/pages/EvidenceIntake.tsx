@@ -127,6 +127,7 @@ export function EvidenceIntake({ workspace, mode, heading, api, onUpload, onNote
           </RouteLink>
         ))}
       </nav>
+      <p className="ev-hint mb-4">The configured external AI provider receives selected document text excerpts to create a summary and draft findings.</p>
       {failed && <p className="ev-message" role="alert">Couldn’t load upload limits. <button className="quiet-link" onClick={retry}>Try again</button></p>}
       {!failed && !data && <p className="ev-message" role="status">Loading intake…</p>}
       {data && (mode === 'files' ? (
@@ -215,7 +216,7 @@ function IntakeOutcome({ outcome, workspace, sourceHref, showQueued = false }: {
   if (outcome.error) return <p className="ev-error" role="alert">{outcome.error}</p>;
   if (outcome.working) return outcome.progress !== undefined && outcome.progress < 1
     ? <div className="ev-transfer"><span>Uploading</span><progress aria-label="Upload progress" max={1} value={outcome.progress} /></div>
-    : <p role="status">{outcome.progress === 1 || !showQueued ? 'Preparing for search…' : 'Starting upload…'}</p>;
+    : <p role="status">{outcome.progress === 1 || !showQueued ? 'Preparing searchable text and AI findings…' : 'Starting upload…'}</p>;
   if (outcome.source) return <div className="ev-outcome" role="status">
     <span>{outcome.source.intakeOutcome === 'duplicate'
       ? outcome.source.archivedAt ? 'Already added · Archived' : 'Already added'

@@ -128,6 +128,11 @@ function Workspace({ organizationId, href, route, auth, user }: {
     update((current) => ({ ...current, sources: current.sources.map((item) => item.id === id ? document : item) }));
   };
 
+  const refreshFindings = async () => {
+    const refreshed = await memoryApi.getInsights(organizationId);
+    update((current) => ({ ...current, insights: refreshed }));
+  };
+
   const updateFinding = (finding: MemoryInsight) => update((current) => ({
     ...current,
     insights: current.insights.some(({ id }) => id === finding.id)
@@ -197,10 +202,12 @@ function Workspace({ organizationId, href, route, auth, user }: {
         )}
         {route.page === 'documents' && (
           <SourcesPage activeOrg={organization} isUploadAvailable={canEdit} sourceApi={memoryApi}
+            analysisApi={memoryApi}
             sources={sources} selectedId={route.document} passageId={route.passage}
             citationBack={origin && { href: origin.href, label: origin.route.page === 'ask' ? 'Back to Ask Memory' : origin.route.page === 'search' ? 'Back to search results' : origin.route.page === 'decisions' ? 'Back to record' : 'Back to finding' }}
             intake={route.intake} onUploadSource={onUpload} onCreateNote={onNote}
             onChangeDocument={canEdit ? changeDocument : undefined}
+            onFindingApproved={canEdit ? refreshFindings : undefined}
           />
         )}
         {route.page === 'settings' && (canManage ? (

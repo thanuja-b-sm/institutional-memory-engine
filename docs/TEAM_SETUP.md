@@ -92,7 +92,7 @@ To reproduce the English benchmark, set `TEST_DATABASE_URL` to a disposable migr
 
 ## Optional Gemini comparison and Ask Memory
 
-Set `GEMINI_API_KEY` in the server environment or the ignored root `.env`, then restart FastAPI. `GEMINI_MODEL` defaults to `gemini-3.8-flash`. Use an approved billing-enabled project before sending institutional evidence. Enable the provider from Workspace settings only after the workspace's data is approved for this use.
+For direct Google Gemini, set `GEMINI_API_KEY` in the server environment or ignored root `.env`; `GEMINI_MODEL` defaults to `gemini-3.8-flash`. To use OpenRouter's currently free Google model, create a key at [OpenRouter API Keys](https://openrouter.ai/keys) and set `LLM_PROVIDER=openrouter`, `OPENROUTER_API_KEY`, and optionally `OPENROUTER_MODEL` (defaults to `google/gemma-4-26b-a4b-it:free`). OpenRouter currently lists free Google Gemma models; Gemini models are separate and may be paid. Free model availability and limits can change. Restart FastAPI after setting the server-side key. Document summaries and finding drafts use these server settings automatically when each new source is uploaded; source text is sent to that provider without a separate workspace approval step. Ask Memory and decision comparison retain their existing workspace approval flows.
 
 To check the integration, create a disposable workspace with synthetic notes. Approve a synthetic decision, open a review, and select a passage in **Compare with Gemini**. Confirm the preview contains the intended decision fields and excerpts. Send the comparison, check that its citations open the corresponding passages, and disable Gemini in that workspace when the check is finished.
 
