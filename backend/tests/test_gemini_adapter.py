@@ -76,3 +76,20 @@ def test_sdk_provider_failures_are_safe(monkeypatch, config, code, details, prov
         gemini_comparison.call_gemini(*config, '{"synthetic": true}')
     assert raised.value.status == expected
     assert "provider diagnostics" not in str(raised.value)
+
+
+def test_sdk_reports_truncation_even_if_partial_text_is_valid_json(monkeypatch, config):
+    def generate(**kwargs):
+        schema = kwargs["config"].response_json_schema
+        assert "maxItems" not in schema["properties"]["findings"]
+        return types.GenerateContentResponse(candidates=[
+            types.Candidate(
+                finish_reason=types.FinishReason.MAX_TOKENS,
+                content=types.Content(parts=[types.Part(text='{"status":"insufficient_evidence","findings":[],"gaps":["Gap"]}')]),
+            ),
+        ])
+
+    fake_client(monkeypatch, generate)
+    with pytest.raises(gemini_comparison.ComparisonError) as raised:
+        gemini_comparison.call_gemini(*config, '{"synthetic": true}')
+    assert raised.value.code == "output_limit"

@@ -4,17 +4,26 @@ export class ApiError extends Error {
   public readonly status: number;
   public readonly detail?: unknown;
   public readonly isNetworkError: boolean;
+  public readonly requestId?: string;
 
   constructor(
     message: string,
-    options: { status: number; detail?: unknown; isNetworkError?: boolean }
+    options: { status: number; detail?: unknown; isNetworkError?: boolean; requestId?: string | null }
   ) {
     super(message);
     this.name = 'ApiError';
     this.status = options.status;
     this.detail = options.detail;
     this.isNetworkError = Boolean(options.isNetworkError);
+    this.requestId = options.requestId ?? undefined;
   }
+}
+
+export function apiFeedback(failure: unknown, fallback: string): string {
+  if (!(failure instanceof ApiError)) return fallback;
+  const detail = failure.detail as { detail?: unknown } | undefined;
+  const message = typeof detail?.detail === 'string' ? detail.detail : fallback;
+  return failure.requestId ? `${message} (Request ${failure.requestId})` : message;
 }
 
 export interface ApiClientConfig {
@@ -96,7 +105,10 @@ function uploadRequest(url: string, init: RequestInit, progress: (ratio: number)
     request.upload.onload = () => progress(1);
     request.onload = () => resolve(new Response(request.responseText, {
       status: request.status,
-      headers: { 'Content-Type': request.getResponseHeader('Content-Type') ?? 'text/plain' },
+      headers: {
+        'Content-Type': request.getResponseHeader('Content-Type') ?? 'text/plain',
+        'X-Request-ID': request.getResponseHeader('X-Request-ID') ?? '',
+      },
     }));
     request.onerror = () => reject(new Error('The upload connection was interrupted.'));
     request.onabort = () => reject(new DOMException('Upload cancelled', 'AbortError'));
@@ -259,6 +271,7 @@ export class ApiClient {
         status: response.status,
         detail,
         isNetworkError: false,
+        requestId: response.headers.get('X-Request-ID'),
       });
     }
 
@@ -283,6 +296,7 @@ export class ApiClient {
         status: response.status,
         detail: err,
         isNetworkError: false,
+        requestId: response.headers.get('X-Request-ID'),
       });
     }
   }

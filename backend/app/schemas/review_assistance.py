@@ -13,6 +13,7 @@ PositiveId = Annotated[int, Field(gt=0)]
 
 
 class ReviewProvider(CamelModel):
+    provider: Literal["google", "openrouter"]
     configured: bool
     enabled: bool
     approved_at: datetime | None

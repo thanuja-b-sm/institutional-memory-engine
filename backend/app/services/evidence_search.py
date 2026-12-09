@@ -5,6 +5,7 @@ import re
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.request_trace import trace
 from app.models.source import Source, SourceChunk
 from app.schemas.memory import EvidenceReferenceSchema
 from app.services.memory_repository import NotFoundError, eligible_passages, serialize_passage
@@ -35,10 +36,13 @@ def find_passages(
             select(Source.id).where(Source.organization_id == organization_id, Source.id.in_(selected))
         ))
         if visible != selected:
+            trace("search_scope_rejected", warning=True, organization_id=organization_id,
+                  selected_documents=len(selected), visible_documents=len(visible))
             raise NotFoundError("One or more documents are unavailable in this workspace.")
 
     query = lexical_query(question)
     if query is None:
+        trace("keyword_search_finished", organization_id=organization_id, passages=0, reason="no_searchable_terms")
         return []
     vector = SourceChunk.search_vector
     score = func.ts_rank_cd(vector, query)
@@ -61,4 +65,7 @@ def find_passages(
         .order_by(ranked.c.source_rank, ranked.c.score.desc(), SourceChunk.id)
         .limit(limit)
     )
-    return [serialize_passage(source, chunk) for chunk, source in rows]
+    passages = [serialize_passage(source, chunk) for chunk, source in rows]
+    trace("keyword_search_finished", organization_id=organization_id, passages=len(passages),
+          selected_documents=len(source_ids) if source_ids is not None else None, limit=limit, per_source=per_source)
+    return passages

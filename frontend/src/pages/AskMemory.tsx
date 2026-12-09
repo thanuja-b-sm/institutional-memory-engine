@@ -5,13 +5,14 @@ import { QueryComposer, QueryPage, QueryTurn, ScopePicker } from '../components/
 import { FindingEditor } from '../components/common/FindingEditor';
 import { RouteLink, type FollowRoute } from '../components/common/RouteLink';
 import type { MemoryApi } from '../services/api/MemoryApi';
+import { apiFeedback } from '../services/api/apiClient';
 import { useRequest } from '../services/useRequest';
 import type { AskAnswer, AskEvidence, AskMatches, AskPreview, AskSearch, EvidenceKey, EvidenceKind, EvidenceLocation } from '../types/askMemory';
 import type { FindingWrite, Source } from '../types/memory';
 import { locatorLabel } from '../utils/evidenceDisplay';
 import { workspaceHref } from '../utils/workspaceRoute';
 import { displayDate, decisionFieldLabel } from './DecisionReview';
-import { geminiFeedback } from './GeminiReview';
+import { providerName } from './GeminiReview';
 
 const kindLabels: Record<EvidenceKind, string> = {
   documents: 'Documents and notes', decisions: 'Approved decisions', incidents: 'Incidents',
@@ -68,12 +69,12 @@ export function AskMemory({ workspace, api, sources, follow, canEdit, active, on
   const resultHeading = useRef<HTMLHeadingElement>(null);
   const previewHeading = useRef<HTMLHeadingElement>(null);
   const answerHeading = useRef<HTMLHeadingElement>(null);
-  const actionStatus = { search: 'Searching this workspace…', preview: 'Preparing the preview…', send: 'Waiting for Gemini…' };
-
   const loadProvider = useCallback((signal: AbortSignal) =>
     active && canEdit ? api.getAskProvider(workspace, signal) : Promise.resolve(undefined),
   [active, api, canEdit, workspace]);
   const { data: provider, failed: providerFailed, retry } = useRequest(loadProvider);
+  const name = providerName(provider?.provider);
+  const actionStatus = { search: 'Searching this workspace…', preview: 'Preparing the preview…', send: `Waiting for ${name}…` };
   const canSend = canEdit && provider?.configured && provider.enabled;
   const available = sources.filter((source) => source.status === 'completed' && !source.archivedAt);
   const eligibleIds = documents.filter((id) => available.some((source) => source.id === id));
@@ -95,8 +96,8 @@ export function AskMemory({ workspace, api, sources, follow, canEdit, active, on
       await work();
     } catch (failure) {
       const message = operation === 'search' ? 'Couldn’t search this workspace. Try again.'
-        : 'Couldn’t complete the Gemini request. Use the local results or create a new preview.';
-      setError({ operation, message: geminiFeedback(failure, message) });
+        : 'Couldn’t complete the AI request. Use the local results or create a new preview.';
+      setError({ operation, message: apiFeedback(failure, message) });
     } finally {
       setBusy(undefined);
       lock.current = false;
@@ -185,9 +186,13 @@ export function AskMemory({ workspace, api, sources, follow, canEdit, active, on
         </div>
         {hasMatches && canEdit && <div className="flex flex-wrap items-center gap-2">
           {canSend && <p className="text-sm text-copy">{hasUnsavedScope ? 'Search again to use the changed question or scope.'
-            : 'Select up to eight excerpts to preview for Gemini.'}</p>}
-          {!canSend && provider && <p className="text-sm text-copy">Gemini is unavailable for Ask Memory in this workspace. You can still use these results.</p>}
-          {providerFailed && <button className="action" onClick={retry}>Reload Gemini availability</button>}
+            : `Select up to eight excerpts to preview for ${name}.`}</p>}
+          {!canSend && provider && <p className="text-sm text-copy">
+            {!provider.configured
+              ? `A server administrator needs to configure the API key for ${name}.`
+              : 'A workspace owner or admin can enable external AI for Ask Memory in Workspace settings.'}
+          </p>}
+          {providerFailed && <button className="action" onClick={retry}>Reload AI availability</button>}
         </div>}
         {evidenceKinds.map((kind) => result.matches[kind].length > 0 && <section key={kind}>
           <div className="flex items-center justify-between gap-3 pb-2">
@@ -205,9 +210,9 @@ export function AskMemory({ workspace, api, sources, follow, canEdit, active, on
                 icon={kind === 'documents' ? FileText : kind === 'decisions' ? Scale : TriangleAlert}>
                 {canSend && <label className="inline-flex min-h-11 items-center gap-2 text-sm text-copy">
                   <input type="checkbox" className="size-4 accent-action" checked={checked}
-                    aria-label={`Include ${locationName(location)}, ${locationDetail(location)} in Gemini preview`}
+                    aria-label={`Include ${locationName(location)}, ${locationDetail(location)} in AI preview`}
                     disabled={!!busy || hasUnsavedScope || (!checked && selected.length >= 8)} onChange={() => toggle(item)} />
-                  Include in Gemini preview
+                  Include in AI preview
                 </label>}
               </EvidenceRow>;
             })}
@@ -221,13 +226,13 @@ export function AskMemory({ workspace, api, sources, follow, canEdit, active, on
             setPreview(undefined);
             setAnswer(undefined);
             setPreview(await api.askPreview(workspace, result.scope.question, selected.map(({ location }) => selectionKey(location))));
-          })}><Sparkles className="size-4" aria-hidden="true" /> Preview for Gemini ({selected.length}/8)</button>}
+          })}><Sparkles className="size-4" aria-hidden="true" /> Preview for {name} ({selected.length}/8)</button>}
         </div>}
         {busy && busy !== 'search' && <p className="text-sm text-copy" role="status">{actionStatus[busy]}</p>}
         {error && error.operation !== 'search' && <p className="break-words text-sm text-feedback" role="alert">{error.message}</p>}
       </section>}
       {preview && <section className="workspace-panel section-space space-y-4">
-        <h2 className="section-title focus-target" ref={previewHeading} tabIndex={-1}>Review what will be sent to Gemini</h2>
+        <h2 className="section-title focus-target" ref={previewHeading} tabIndex={-1}>Review what will be sent to {name}</h2>
         <p className="text-sm text-copy">Model {preview.model} · Expires {displayDate(preview.expiresAt)}</p>
         <p className="whitespace-pre-wrap break-words text-sm">{preview.question}</p>
         <ol className="record-list">
@@ -240,13 +245,13 @@ export function AskMemory({ workspace, api, sources, follow, canEdit, active, on
           <button type="button" className="action action-primary" disabled={!!busy || !canSend || hasUnsavedScope} onClick={() => void run('send', async () => {
             setPreview(undefined);
             setAnswer(await api.askGenerate(workspace, preview.question, preview.requestId));
-          })}><Send className="size-4" aria-hidden="true" /> Send to Gemini</button>
+          })}><Send className="size-4" aria-hidden="true" /> Send to {name}</button>
           <button type="button" className="action" disabled={!!busy} onClick={() => setPreview(undefined)}>Cancel preview</button>
         </div>
       </section>}
-      {answer && <section className="section-space space-y-4" aria-label="Gemini answer">
+      {answer && <section className="section-space space-y-4" aria-label="AI answer">
         <h2 className="section-title focus-target" ref={answerHeading} tabIndex={-1}>
-          {answer.status === 'answer' ? 'Answer from Gemini' : 'Gemini found insufficient evidence'}
+          {answer.status === 'answer' ? `Answer from ${name}` : 'Insufficient evidence for an AI answer'}
         </h2>
         <ol className="space-y-4">
           {answer.claims.map((claim, index) => <li key={index} className="space-y-2 border-b border-border-subtle pb-4">

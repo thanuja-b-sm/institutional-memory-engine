@@ -2,7 +2,6 @@
 
 from collections import Counter
 from itertools import islice
-from logging import getLogger
 from typing import Literal
 
 from sqlalchemy import func, select
@@ -10,6 +9,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
+from app.core.request_trace import trace
 from app.models import PassageEmbedding, Source, SourceChunk
 from app.schemas.memory import EvidenceReferenceSchema
 from app.services.evidence_search import PASSAGE_LIMIT, PASSAGES_PER_SOURCE, find_passages, passage_scope
@@ -21,7 +21,6 @@ RERANK_LIMIT = 20
 RRF_K = 60
 MIN_SIMILARITY = 0.55
 RetrievalStatus = Literal["keyword", "indexing", "hybrid"]
-logger = getLogger(__name__)
 
 
 def _dense(
@@ -89,7 +88,7 @@ def retrieve_evidence(
             "Represent this sentence for searching relevant passages: " + semantic_question[:1000],
         )))
     except Exception as error:
-        logger.warning("Local query embedding unavailable (%s)", type(error).__name__)
+        trace("local_retrieval_fallback", warning=True, stage="embedding", error_type=type(error).__name__)
         return _diversify(lexical), "indexing" if indexing else "keyword"
 
     dense = _dense(db, organization_id, source_ids, vector, min_similarity)
@@ -111,5 +110,5 @@ def retrieve_evidence(
             pairs = list(zip(sample, grades, strict=True))
             ranked_ids[:len(sample)] = [item_id for item_id, _ in sorted(pairs, key=lambda pair: -pair[1])]
         except Exception as error:
-            logger.warning("Local reranking unavailable (%s)", type(error).__name__)
+            trace("local_retrieval_fallback", warning=True, stage="reranking", error_type=type(error).__name__)
     return _diversify([candidates[item_id] for item_id in ranked_ids]), "indexing" if indexing else "hybrid"

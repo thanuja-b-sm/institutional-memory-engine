@@ -5,7 +5,7 @@ from io import BytesIO
 import json
 from urllib.error import HTTPError
 
-from pydantic import BaseModel, SecretStr
+from pydantic import BaseModel, Field, SecretStr
 import pytest
 
 from app.core.config import Settings
@@ -55,7 +55,7 @@ def test_openrouter_requests_schema_and_optional_model_fallback(monkeypatch):
     )
 
     assert result.value == "ok"
-    assert result._openrouter_model == "backup/first"
+    assert result._provider_model == "backup/first"
     assert captured["authorization"] == "Bearer test-key"
     assert captured["timeout"] == 25
     assert captured["body"]["models"] == ["primary/model", "backup/first", "backup/second"]
@@ -63,6 +63,51 @@ def test_openrouter_requests_schema_and_optional_model_fallback(monkeypatch):
     assert captured["body"]["response_format"]["json_schema"]["strict"] is True
     assert captured["body"]["response_format"]["json_schema"]["schema"]["additionalProperties"] is False
     assert captured["body"]["provider"]["require_parameters"] is True
+
+
+def test_openrouter_uses_simple_wire_schema_and_still_enforces_runtime_limits(monkeypatch):
+    class BoundedAnswer(BaseModel):
+        values: list[str] = Field(max_length=1)
+
+    class ExcessValues(FakeResponse):
+        def read(self):
+            return json.dumps({
+                "choices": [{"finish_reason": "stop", "message": {"content": '{"values":["a","b"]}'}}],
+            }).encode()
+
+    def open_request(request, timeout):
+        wire_schema = json.loads(request.data)["response_format"]["json_schema"]["schema"]
+        assert wire_schema["properties"]["values"]["items"] == {"type": "string"}
+        assert "maxItems" not in wire_schema["properties"]["values"]
+        return ExcessValues()
+
+    monkeypatch.setattr(gemini_comparison, "urlopen", open_request)
+    with pytest.raises(gemini_comparison.ComparisonError) as raised:
+        gemini_comparison.generate_structured(
+            settings(), "primary/model", "{}", "Return JSON.", BoundedAnswer,
+        )
+    assert raised.value.code == "output_invalid"
+
+
+@pytest.mark.parametrize(
+    ("envelope", "expected_code"),
+    [
+        ({"choices": [{"finish_reason": "length", "message": {"content": '{"value":"a"}'}}]}, "output_limit"),
+        ({"error": {"code": 429, "message": "private upstream detail"}}, "provider_rate_limit"),
+    ],
+)
+def test_openrouter_rejects_incomplete_or_error_envelopes(monkeypatch, envelope, expected_code):
+    class ProviderResponse(FakeResponse):
+        def read(self):
+            return json.dumps(envelope).encode()
+
+    monkeypatch.setattr(gemini_comparison, "urlopen", lambda *_args, **_kwargs: ProviderResponse())
+    with pytest.raises(gemini_comparison.ComparisonError) as raised:
+        gemini_comparison.generate_structured(
+            settings(), "primary/model", "{}", "Return JSON.", AdapterAnswer,
+        )
+    assert raised.value.code == expected_code
+    assert "private upstream detail" not in raised.value.message
 
 
 @pytest.mark.parametrize(

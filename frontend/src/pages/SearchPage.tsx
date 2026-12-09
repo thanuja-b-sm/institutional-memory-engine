@@ -6,6 +6,7 @@ import { DOCUMENT_LIMIT, QueryComposer, QueryPage, QueryTurn, ScopePicker } from
 import { FindingEditor } from '../components/common/FindingEditor';
 import { EvidenceList } from '../components/common/EvidenceList';
 import type { MemoryApi } from '../services/api/MemoryApi';
+import { apiFeedback } from '../services/api/apiClient';
 import type { EvidenceSearchResult, FindingWrite, MemoryInsight, Source } from '../types/memory';
 import { workspaceHref } from '../utils/workspaceRoute';
 
@@ -56,8 +57,8 @@ export function SearchPage({ workspace, finding, documentId, sources, api, onOpe
         organizationId: workspace, question: text, sourceIds: eligibleIds,
       }, controller.signal);
       if (!controller.signal.aborted) setResult(response);
-    } catch {
-      if (!controller.signal.aborted) setError("Couldn’t find passages. Try again.");
+    } catch (failure) {
+      if (!controller.signal.aborted) setError(apiFeedback(failure, "Couldn’t search the selected documents. Try again."));
     } finally {
       if (!controller.signal.aborted) setPending(false);
       request.current = null;

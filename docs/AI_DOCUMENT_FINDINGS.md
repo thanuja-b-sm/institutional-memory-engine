@@ -16,7 +16,7 @@ Document analysis does not use the workspace approval switches for Ask Memory or
 6. The run, provider, model, prompt version, summary, findings, timestamps, and status are persisted. The original document remains available if AI analysis fails.
 7. A member can edit, dismiss, or restore each draft. Approving a draft creates a reviewed `MemoryInsight` plus supporting `InsightEvidence` links. The saved finding then appears in Overview and uses the existing source citation, archive, and review behavior.
 
-The configured provider request limit is shared with the other Gemini features and allows five requests per workspace per minute. Analysis runs execute synchronously as part of intake, with a provider timeout of approximately 25 seconds. Failed and partial runs can be retried from the document page.
+Ask Memory, decision comparison, and document analysis share a limit of five requests per workspace per minute. Analysis runs execute synchronously as part of intake. Each provider attempt has a 25-second timeout and OpenRouter can retry transient failures once. The document page checks in-progress runs and offers retry for failed, partial, and expired runs.
 
 ## Storage
 
@@ -33,7 +33,21 @@ The service uses the existing server settings:
 - `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` for OpenRouter
 - Optional `OPENROUTER_FALLBACK_MODELS`, a comma-separated ordered list of backup OpenRouter model IDs. Choose models compatible with structured JSON output and review their current pricing before enabling them.
 
-OpenRouter requests use the existing structured generation adapter. Keep API keys in the ignored server `.env` or deployment secret store. A workspace does not need to enable Gemini in Workspace settings for document analysis. Only the selected excerpts and document title are included in the analysis request; the original file bytes are not sent by this feature.
+Both adapters request a JSON schema with the response shape. The backend applies field and collection constraints after receiving the answer, then verifies each cited quote against its labeled excerpt. For OpenRouter, choose a model that supports strict JSON schema responses, such as `google/gemini-3.8-flash`. Keep API keys in the ignored server `.env` or deployment secret store.
+
+## Trace a request
+
+The backend writes rotating JSON Lines to `logs/request-trace.log` by default. Set `TRACE_LOG_FILE` to override the path. Each file rotates at 5 MiB with three backups. For multiple backend service instances, give each instance its own log path.
+
+In the browser Network panel, select the request and copy the response's `X-Request-ID`. Filter the log for that ID to follow these stages.
+
+| Workflow | What to look for |
+| --- | --- |
+| Search documents | `keyword_search_finished` records the number of workspace-scoped passage matches. Search runs in PostgreSQL. |
+| Ask Memory | `ask_search_finished` records local matches by evidence type. A model call starts after workspace approval, excerpt selection, and explicit send. Look for `ask_preview_consumed` and `provider_started` on the send request. |
+| Document analysis | `document_passages_prepared` records the number and size of excerpts sent. `provider_response` records the actual model and finish reason. `citation_rejected` identifies a missing label or quote mismatch. `document_analysis_stored` records the run ID and final state. |
+
+The trace stores operational metadata, including provider response IDs when available. Keys, document text, questions, and raw provider response bodies stay out of this file. A failed document analysis can still return HTTP 200 with a stored `failed` status. Check that status and the run's error message when diagnosing a completed HTTP request.
 
 ## API
 
@@ -42,7 +56,7 @@ All endpoints require an `organizationId` query parameter and are scoped to the 
 | Endpoint | Purpose | Access |
 | --- | --- | --- |
 | `GET /api/v1/sources/{sourceId}/analysis` | Read the latest analysis run or `null` | Workspace member |
-| `POST /api/v1/sources/{sourceId}/analysis` | Retry analysis; an in-progress run is reused | CSRF-protected write role |
+| `POST /api/v1/sources/{sourceId}/analysis` | Start or retry analysis. Returns an existing in-progress run or HTTP 429 if the workspace limit is reached. | CSRF-protected write role |
 | `PATCH /api/v1/sources/{sourceId}/analysis/{analysisId}/findings/{findingId}` | Edit, dismiss, or restore a draft | CSRF-protected write role |
 | `POST /api/v1/sources/{sourceId}/analysis/{analysisId}/findings/{findingId}/approve` | Approve and save a cited finding; optional title/statement edits are accepted | CSRF-protected write role |
 

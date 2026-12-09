@@ -56,11 +56,11 @@ From an incident, choose **Choose a decision to review**. Search by identifier o
 
 Use **Save draft** to continue later. To record an outcome, choose reaffirm, revise, defer, expire, or revoke, then add a reason, and select **Record outcome**. Find earlier versions, reviewers, reasons, and source passages under **Review history**. When another editor saves first, reload the current review and choose which draft to keep before retrying.
 
-## 7. Compare evidence with Gemini
+## 7. Compare evidence with AI
 
-A workspace owner or admin can enable **Gemini review assistance** in **Workspace settings** after the server operator configures a key and confirms the workspace is approved for provider use.
+A workspace owner or admin can enable **AI review assistance** in **Workspace settings** after confirming that the workspace can send excerpts to the configured provider.
 
-Open a review for an approved decision and use **Find matches**. Under **Compare with Gemini**, select up to eight current passages and choose **Preview what will be sent**. Check the exact decision context and excerpts. Choose **Send selected excerpts** to request a comparison, then open the citations to check the findings against the original passages. Use **Evidence still needed** to see gaps. You can record a manual outcome if evidence is insufficient or Gemini is unavailable.
+Open a review for an approved decision and use **Find matches**. Under **AI evidence comparison**, select up to eight current passages and choose **Preview what will be sent**. Check the exact decision context and excerpts. Choose **Send selected excerpts** to request a comparison, then open the citations to check the findings against the original passages. Use **Evidence still needed** to see gaps. You can record a manual outcome if evidence is insufficient or the provider is unavailable.
 
 
 ## 8. Find and verify a decision
@@ -74,7 +74,7 @@ Open a review for an approved decision and use **Find matches**. Under **Compare
 
 1. Open **Ask Memory** and enter a question. Use the scope control in the composer to choose evidence types. By default, Ask Memory searches all eligible documents, approved decisions, and incidents. Select up to eight documents to narrow the document scope.
 2. Press Enter or select the arrow to look up local evidence. Use Shift+Enter to add a line. Results show the submitted question and group matches by evidence type. Open a source link to verify the excerpt, locator, or approved decision version.
-3. If your workspace permits Gemini, select up to eight excerpts and choose **Preview for Gemini**. Review the exact question, excerpts, and model, then select **Send to Gemini**. Run the local lookup again after editing the question or scope.
+3. A workspace owner or admin enables **AI for Ask Memory** in **Workspace settings**. With access enabled, select up to eight excerpts and preview them for the named provider. Review the question, excerpts, and model, then send the preview. Run the local lookup again after editing the question or scope.
 4. Open the numbered citations beside each answer claim and check **Evidence gaps**. Local results remain available when the provider is unavailable. Editors can use **Save as finding** to write a durable summary with document passage citations.
 
 Ask Memory shows one question and its response at a time. Save durable work as a finding before reloading or signing out.

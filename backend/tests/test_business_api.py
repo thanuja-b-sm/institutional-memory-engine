@@ -5,6 +5,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from hashlib import sha256
 from io import BytesIO
+from json import loads
+from threading import Event
 from time import monotonic, sleep
 from urllib.parse import urlparse, urlunparse
 
@@ -110,6 +112,7 @@ def seeded_client(
         login_rate_limit_pepper=TEST_PEPPER,
         max_upload_size_mb=1,
         evidence_directory=tmp_path / "originals",
+        trace_log_file=tmp_path / "request-trace.log",
     )
     app = create_application(test_settings)
 
@@ -1061,7 +1064,7 @@ def test_gemini_requires_workspace_consent_and_one_exact_preview(seeded_client, 
     client.app.dependency_overrides[get_settings] = lambda: settings
     root = "/api/v1/workspaces/org-alpha-test"
     provider = root + "/review-provider"
-    assert client.get(provider).json() == {"configured": True, "enabled": False, "approvedAt": None}
+    assert client.get(provider).json() == {"provider": "google", "configured": True, "enabled": False, "approvedAt": None}
     assert client.put(provider, headers=headers, json={"enabled": True}).status_code == 400
     draft = client.post(root + "/decisions", headers=headers, json={"title": "Seal replacement"}).json()
     detail = root + "/decisions/" + draft["id"]
@@ -1389,3 +1392,92 @@ def test_ask_discards_result_if_workspace_revokes_consent_during_generation(seed
     })
     assert sent.status_code == 403 and sent.headers["Cache-Control"] == "no-store", sent.text
     assert "noon" not in sent.text
+
+
+def test_document_analysis_persists_verified_drafts_and_correlates_trace(seeded_client, monkeypatch):
+    from pydantic import SecretStr
+
+    from app.services import document_analysis
+
+    client, sessions, headers = seeded_client
+    settings = client.app.dependency_overrides[get_settings]()
+    settings.llm_provider = "openrouter"
+    settings.openrouter_api_key = SecretStr("test-key-must-not-be-logged")
+    quote = "The calibration valve held 12 bar."
+    with sessions() as db:
+        source_id, _ = save_evidence(
+            db, storage=evidence_storage(settings), settings=settings, organization_id="org-alpha-test",
+            uploaded_by="Alex Taylor", filename="test-calibration.txt", department=None,
+            stream=BytesIO(quote.encode()),
+        )
+    url = f"/api/v1/sources/{source_id}/analysis"
+    params = {"organizationId": "org-alpha-test"}
+    assert client.get(url, params=params).json() is None
+
+    def generate(_settings, _model, payload, _instructions, schema):
+        assert loads(payload)["passages"] == [{"label": "P1", "excerpt": quote}]
+        finding = {
+            "title": "Pressure test", "statement": quote, "classification": "documented_fact",
+            "citations": [{"label": "P1", "quote": "calibration valve held 12 bar"}],
+        }
+        return schema.model_validate({
+            "summary": quote,
+            "findings": [finding, {**finding, "citations": [{"label": "P9", "quote": quote}]}],
+        })
+
+    monkeypatch.setattr(document_analysis, "generate_structured", generate)
+    response = client.post(url, params=params, headers=headers)
+    assert response.status_code == 200 and response.headers["Cache-Control"] == "no-store", response.text
+    result = response.json()
+    assert result["status"] == "partial" and result["summary"] == quote
+    assert result["provider"] == "openrouter" and len(result["findings"]) == 1
+    assert result["findings"][0]["citations"][0]["quote"] == "calibration valve held 12 bar"
+    assert result == client.get(url, params=params).json()
+    log = settings.trace_log_file.read_text()
+    request_events = [loads(line) for line in log.splitlines() if response.headers["X-Request-ID"] in line]
+    assert {event["event"] for event in request_events} >= {
+        "request_started", "document_passages_prepared", "citation_rejected", "document_analysis_stored", "request_finished",
+    }
+    assert quote not in log and "test-key-must-not-be-logged" not in log
+
+
+def test_document_analysis_reuses_running_run_and_rejects_an_archived_source(seeded_client, monkeypatch):
+    from pydantic import SecretStr
+
+    from app.models.base import utc_now
+    from app.services import document_analysis
+
+    client, sessions, headers = seeded_client
+    settings = client.app.dependency_overrides[get_settings]()
+    settings.gemini_api_key = SecretStr("fake-key")
+    with sessions() as db:
+        source_id, _ = save_evidence(
+            db, storage=evidence_storage(settings), settings=settings, organization_id="org-alpha-test",
+            uploaded_by="Alex Taylor", filename="running-calibration.txt", department=None,
+            stream=BytesIO(b"The calibration is complete."),
+        )
+    url = f"/api/v1/sources/{source_id}/analysis"
+    params = {"organizationId": "org-alpha-test"}
+    dispatched, finish = Event(), Event()
+
+    def generate(_settings, _model, _payload, _instructions, schema):
+        dispatched.set()
+        assert finish.wait(8)
+        return schema(summary="The calibration is complete.", findings=[])
+
+    monkeypatch.setattr(document_analysis, "generate_structured", generate)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        first = pool.submit(client.post, url, params=params, headers=headers)
+        try:
+            assert dispatched.wait(5)
+            duplicate = client.post(url, params=params, headers=headers)
+            assert duplicate.json()["status"] == "running"
+            with sessions.begin() as db:
+                db.execute(text("SET LOCAL lock_timeout = '1000ms'"))
+                db.get(Source, source_id).archived_at = utc_now()
+        finally:
+            finish.set()
+        result = first.result(timeout=8).json()
+    assert result["id"] == duplicate.json()["id"]
+    assert result["status"] == "failed" and result["summary"] is None
+    assert "document changed" in result["errorMessage"]

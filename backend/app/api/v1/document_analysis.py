@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_auth, raise_http_for_service_error, require_csrf
+from app.api.v1.review_assistance import provider_errors
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
 from app.schemas.memory import DocumentAnalysisSchema, DocumentFindingApprove, DocumentFindingDraftUpdate
@@ -38,7 +39,8 @@ def retry_analysis(
     try:
         require_organization(db, auth=auth, organization_id=organization_id, allowed_roles=WRITE_ROLES)
         source = get_source_record(db, auth=auth, source_id=source_id, organization_id=organization_id)
-        return generate_analysis(db, source=source, settings=settings)
+        with provider_errors():
+            return generate_analysis(db, source=source, settings=settings)
     except Exception as exc:
         raise_http_for_service_error(exc)
 
