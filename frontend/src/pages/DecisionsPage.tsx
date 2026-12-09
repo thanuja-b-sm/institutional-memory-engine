@@ -1,5 +1,5 @@
-import { ArrowLeft, ChevronRight, FilePlus2, Scale, SlidersHorizontal, TriangleAlert } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { ArrowLeft, ChevronRight, FilePlus2, Scale, Search, SlidersHorizontal, TriangleAlert } from 'lucide-react';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { PageHeading, PageState } from '../components/common/PageHeading';
 import { RouteLink } from '../components/common/RouteLink';
 import { Citations, IdentifierFields, RecordMatching, SelectedEvidence, recordHref, type MatchingProps } from '../components/common/RecordMatching';
@@ -87,14 +87,13 @@ function statusLabel(record: DecisionSummary) {
   ].filter(Boolean).join(' · ');
 }
 
-function ExplorerFilters({ apply }: { apply: (filters: DecisionFilters) => void }) {
+function ExplorerFilters({ id, open, apply }: { id: string; open: boolean; apply: (filters: DecisionFilters) => void }) {
   const [fields, setFields] = useState<DecisionFilters>({});
   const [error, setError] = useState('');
   const textFilters = [['owner', 'Owner'], ['department', 'Department or process'], ['asset', 'Asset'], ['lot', 'Lot']] as const;
   const dates = [['effectiveFrom', 'Effective from'], ['effectiveTo', 'Effective through']] as const;
-  return <details className="mb-5 border-b border-border-subtle pb-4">
-    <summary className="action cursor-pointer"><SlidersHorizontal className="size-4" aria-hidden="true" /> Filter decisions</summary>
-    <form className="mt-4 space-y-4" onSubmit={(event) => {
+  return <form id={id} hidden={!open} aria-label="Decision filters" className="mb-4 space-y-4 rounded-xl border border-border-subtle bg-surface p-4 sm:p-5"
+    onSubmit={(event) => {
       event.preventDefault();
       if (fields.effectiveFrom && fields.effectiveTo && fields.effectiveFrom > fields.effectiveTo) {
         setError('Enter an end date on or after the start date.');
@@ -103,40 +102,39 @@ function ExplorerFilters({ apply }: { apply: (filters: DecisionFilters) => void 
       setError('');
       apply(fields);
     }}>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="grid gap-1 text-sm font-semibold">Lifecycle
-          <select className="field capitalize font-normal" value={fields.status ?? ''}
-            onChange={(event) => setFields({ ...fields, status: event.target.value as DecisionFilters['status'] })}>
-            <option value="">Any status</option>
-            {['draft', 'scheduled', 'active', 'expired', 'revoked'].map((item) => <option key={item}>{item}</option>)}
-          </select>
-        </label>
-        <label className="grid gap-1 text-sm font-semibold">Review
-          <select className="field font-normal" value={fields.review ?? ''}
-            onChange={(event) => setFields({ ...fields, review: event.target.value as DecisionFilters['review'] })}>
-            <option value="">Any review state</option><option value="open">Open</option><option value="due">Due</option>
-          </select>
-        </label>
-        {textFilters.map(([key, label]) => <label key={key} className="grid min-w-0 gap-1 text-sm font-semibold">{label}
-          <input className="field font-normal" maxLength={key === 'asset' || key === 'lot' ? 120 : 255} value={fields[key] ?? ''}
-            onChange={(event) => setFields({ ...fields, [key]: event.target.value })} /></label>)}
-        {dates.map(([key, label]) => <label key={key} className="grid min-w-0 gap-1 text-sm font-semibold">{label}
-          <input type="date" className="field min-w-0 font-normal" value={fields[key] ?? ''}
-            onChange={(event) => setFields({ ...fields, [key]: event.target.value })} /></label>)}
-      </div>
-      <div className="flex flex-wrap gap-4">
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-action"
-          checked={fields.missingEvidence ?? false} onChange={(event) => setFields({ ...fields, missingEvidence: event.target.checked })} />Missing evidence</label>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-action"
-          checked={fields.archived ?? false} onChange={(event) => setFields({ ...fields, archived: event.target.checked })} />Archived only</label>
-      </div>
-      {error && <p role="alert" className="text-sm text-feedback">{error}</p>}
-      <div className="flex flex-wrap gap-2">
-        <button type="submit" className="action">Apply filters</button>
-        <button type="button" className="action" onClick={() => { setFields({}); setError(''); apply({}); }}>Clear filters</button>
-      </div>
-    </form>
-  </details>;
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <label className="grid gap-1 text-sm font-semibold">Lifecycle
+        <select className="field capitalize font-normal" value={fields.status ?? ''}
+          onChange={(event) => setFields({ ...fields, status: event.target.value as DecisionFilters['status'] })}>
+          <option value="">Any status</option>
+          {['draft', 'scheduled', 'active', 'expired', 'revoked'].map((item) => <option key={item}>{item}</option>)}
+        </select>
+      </label>
+      <label className="grid gap-1 text-sm font-semibold">Review
+        <select className="field font-normal" value={fields.review ?? ''}
+          onChange={(event) => setFields({ ...fields, review: event.target.value as DecisionFilters['review'] })}>
+          <option value="">Any review state</option><option value="open">Open</option><option value="due">Due</option>
+        </select>
+      </label>
+      {textFilters.map(([key, label]) => <label key={key} className="grid min-w-0 gap-1 text-sm font-semibold">{label}
+        <input className="field font-normal" maxLength={key === 'asset' || key === 'lot' ? 120 : 255} value={fields[key] ?? ''}
+          onChange={(event) => setFields({ ...fields, [key]: event.target.value })} /></label>)}
+      {dates.map(([key, label]) => <label key={key} className="grid min-w-0 gap-1 text-sm font-semibold">{label}
+        <input type="date" className="field min-w-0 font-normal" value={fields[key] ?? ''}
+          onChange={(event) => setFields({ ...fields, [key]: event.target.value })} /></label>)}
+    </div>
+    <div className="flex flex-wrap gap-4">
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-action"
+        checked={fields.missingEvidence ?? false} onChange={(event) => setFields({ ...fields, missingEvidence: event.target.checked })} />Missing evidence</label>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-action"
+        checked={fields.archived ?? false} onChange={(event) => setFields({ ...fields, archived: event.target.checked })} />Archived only</label>
+    </div>
+    {error && <p role="alert" className="text-sm text-feedback">{error}</p>}
+    <div className="flex flex-wrap gap-2">
+      <button type="submit" className="action">Apply filters</button>
+      <button type="button" className="action" onClick={() => { setFields({}); setError(''); apply({}); }}>Clear filters</button>
+    </div>
+  </form>;
 }
 
 function RecordsList({ incident, fromIncident, api, workspace, canEdit, ...rest }: RecordProps & {
@@ -145,7 +143,10 @@ function RecordsList({ incident, fromIncident, api, workspace, canEdit, ...rest 
 }) {
   const [offset, setOffset] = useState(0);
   const [filters, setFilters] = useState<DecisionFilters>({});
-  const filtering = Object.values(filters).some(Boolean);
+  const filterCount = Object.values(filters).filter(Boolean).length;
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterId = useId();
+  const matchingHeading = useRef<HTMLHeadingElement>(null);
   const kind = incident ? 'incidents' : 'decisions';
   const load = useCallback(async (signal: AbortSignal) => incident
     ? api.listIncidents(workspace, offset, signal) : api.listDecisions(workspace, offset, signal, filters),
@@ -159,19 +160,37 @@ function RecordsList({ incident, fromIncident, api, workspace, canEdit, ...rest 
       {incident ? <TriangleAlert className="size-4" aria-hidden="true" /> : <FilePlus2 className="size-4" aria-hidden="true" />}
       {incident ? 'Log incident' : 'Draft a decision'}
     </RouteLink>} />
-    <nav className="workspace-tabs mt-4" aria-label="Record lists">
-      <RouteLink aria-current={!incident ? 'page' : undefined} href={recordHref(workspace, 'decisions', undefined, fromIncident)}><Scale className="size-4" aria-hidden="true" /> Decisions</RouteLink>
-      <RouteLink aria-current={incident ? 'page' : undefined} href={recordHref(workspace, 'incidents')}><TriangleAlert className="size-4" aria-hidden="true" /> Incidents</RouteLink>
-    </nav>
-    {fromIncident && <RouteLink className="quiet-link mt-4" href={recordHref(workspace, 'incidents', fromIncident)}>Back to linked incident</RouteLink>}
-    <div className="section-space workspace-columns workspace-detail">
+    <div className="register-toolbar">
+      <nav className="workspace-tabs" aria-label="Record lists">
+        <RouteLink aria-current={!incident ? 'page' : undefined} href={recordHref(workspace, 'decisions', undefined, fromIncident)}>
+          <Scale className="size-4" aria-hidden="true" /> Decisions
+        </RouteLink>
+        <RouteLink aria-current={incident ? 'page' : undefined} href={recordHref(workspace, 'incidents')}>
+          <TriangleAlert className="size-4" aria-hidden="true" /> Incidents
+        </RouteLink>
+      </nav>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className="action hidden lg:inline-flex" onClick={() => matchingHeading.current?.focus()}>
+          <Search className="size-4" aria-hidden="true" /> Find related records
+        </button>
+        {!incident && <button type="button" className="action" aria-expanded={filtersOpen} aria-controls={filterId}
+          onClick={() => setFiltersOpen((open) => !open)}>
+          <SlidersHorizontal className="size-4" aria-hidden="true" /> Filter decisions
+          {filterCount > 0 && <span className="rounded-md bg-elevated px-1.5 text-xs tabular-nums text-copy">{filterCount}</span>}
+        </button>}
+      </div>
+    </div>
+    {fromIncident && <RouteLink className="quiet-link mt-4" href={recordHref(workspace, 'incidents', fromIncident)}>
+      <ArrowLeft className="size-4" aria-hidden="true" /> Back to linked incident
+    </RouteLink>}
+    <div className="mt-4">
       <section aria-label={title}>
-        {!incident && <ExplorerFilters apply={(next) => { setOffset(0); setFilters(next); }} />}
-        {filtering && <p className="mb-3 text-sm text-copy" role="status">{filters.archived ? 'Showing archived decisions' : 'Decision filters applied'}</p>}
+        {!incident && <ExplorerFilters id={filterId} open={filtersOpen} apply={(next) => { setOffset(0); setFilters(next); }} />}
+        {filterCount > 0 && <p className="mb-3 text-sm text-copy" role="status">{filters.archived ? 'Showing archived decisions' : 'Decision filters applied'}</p>}
         {failed && <><p role="alert" className="text-sm text-feedback">Couldn’t load {kind}.</p>
           <button type="button" className="action mt-3" onClick={retry}>Try again</button></>}
         {!failed && !data && <p role="status" className="text-sm text-copy">Loading {kind}…</p>}
-        {data?.length === 0 && <p className="text-sm text-copy">{offset ? 'No more records.' : incident ? 'No incidents logged yet.' : filtering ? 'No decisions match these filters.' : 'No decisions drafted yet.'}</p>}
+        {data?.length === 0 && <p className="text-sm text-copy">{offset ? 'No more records.' : incident ? 'No incidents logged yet.' : filterCount ? 'No decisions match these filters.' : 'No decisions drafted yet.'}</p>}
         {data && data.length > 0 && <ul className="record-list">
           {data.map((record) => <li key={record.id}>
             <RouteLink className="record-button" href={recordHref(workspace, kind, record.id, fromIncident)}>
@@ -191,7 +210,11 @@ function RecordsList({ incident, fromIncident, api, workspace, canEdit, ...rest 
           <button type="button" className="action" disabled={data?.length !== PAGE_SIZE} onClick={() => setOffset(offset + PAGE_SIZE)}>Next page</button>
         </div>}
       </section>
-      <RecordMatching workspace={workspace} api={api} {...rest} context={{ incidentId: fromIncident }} />
+      <div className="section-space border-t border-border-subtle pt-6">
+        <div className="reading-column">
+          <RecordMatching workspace={workspace} api={api} {...rest} context={{ incidentId: fromIncident }} headingRef={matchingHeading} />
+        </div>
+      </div>
     </div>
   </div>;
 }
@@ -206,7 +229,7 @@ function IncidentRecord({ id, field, citationBack, ...matching }: RecordProps & 
   if (!data) return <PageState>Loading incident…</PageState>;
   return <div className="page">
     <RouteLink className="quiet-link mb-4 min-h-11" href={citationBack ?? recordHref(workspace, 'incidents')}>
-      {citationBack ? 'Back to Ask Memory' : 'Back to incidents'}
+      <ArrowLeft className="size-4" aria-hidden="true" /> {citationBack ? 'Back to Ask Memory' : 'Back to incidents'}
     </RouteLink>
     <div tabIndex={field === 'title' ? -1 : undefined}
       ref={field === 'title' ? (element) => { focus.current = element; } : undefined}>
@@ -317,9 +340,9 @@ function DecisionRecord({ id, fromIncident, version, field, citationBack, ...mat
 
   if (version) return <div className="page">
     <RouteLink className="quiet-link mb-4 min-h-11" href={citationBack ?? recordHref(workspace, 'decisions', id, fromIncident)}>
-      {citationBack ? 'Back to Ask Memory' : 'Back to decision'}
+      <ArrowLeft className="size-4" aria-hidden="true" /> {citationBack ? 'Back to Ask Memory' : 'Back to decision'}
     </RouteLink>
-    {cited ? <div className="reading-column">
+    {cited ? <div className="reading-column lg:max-w-none">
       <PageHeading title={cited.fields.title}>
         Approved version {cited.number}{active?.id !== cited.id ? ' · Historical'
           : data.status !== 'active' ? ` · ${data.status}` : ''}{data.archivedAt && ' · Archived'}
@@ -358,14 +381,14 @@ function DecisionRecord({ id, fromIncident, version, field, citationBack, ...mat
     {saved && <p role="status" className="mt-4 text-sm text-copy">{saved}.</p>}
     {error && <p role="alert" className="mt-4 text-sm text-feedback">{error}</p>}
     {stale && <button className="action mt-3" type="button" onClick={() => { setError(''); setStale(false); retry(); }}>Reload decision</button>}
-    <div className="reading-column">
+    <div className="reading-column lg:max-w-none">
       {active && <section className="section-space space-y-5" aria-label="Active decision">
         <DecisionSnapshot fields={active.fields} />
         <div><h2 className="section-title mb-3">Decision evidence</h2>
           <Citations evidence={active.evidence} workspace={workspace} follow={follow} /></div>
       </section>}
       {data.openReview && <DecisionReview key={data.openReview.id} {...matching} decision={data} review={data.openReview} canEdit={canEdit && !data.archivedAt} onSave={publish} />}
-      {!data.openReview && !data.archivedAt && <div className="section-space">
+      {!data.openReview && !data.archivedAt && <div className="reading-column section-space border-t border-border-subtle pt-6">
         <RecordMatching {...matching} context={{ decisionId: id, incidentId: fromIncident }} />
       </div>}
       <DecisionHistory data={data} workspace={workspace} follow={follow} />

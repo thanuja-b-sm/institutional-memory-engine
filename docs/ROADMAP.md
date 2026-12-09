@@ -78,6 +78,7 @@ Gemini preview, one-use dispatch, citation validation, and provider failure hand
 
 - Unified the shared page frame and controls, added the Overview attention queue, and brought Ask Memory and document Search onto a shared composer and source picker.
 - Fixed an Overview render failure after sign-in when imported findings carry nonstandard date labels. Rechecked authenticated local retrieval against FastAPI and PostgreSQL.
+- Aligned the desktop Decisions register with Documents and centered the shared Ask Memory and Search layout.
 - See the [implementation plan](plans/03-workspace-ui-consistency.md) for decisions, acceptance checks, and verification.
 
 ### V01 — Demo rehearsal

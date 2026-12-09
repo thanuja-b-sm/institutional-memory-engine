@@ -10,7 +10,7 @@ Use the Documents library as the reference for finding, adding, and inspecting e
 
 Use the workspace theme in `frontend/src/index.css` for color, typography, surfaces, controls, and focus. A feature view should read as part of the same app when reached from the workspace navigation. Extend shared tokens when a reusable need comes up. Use semantic warning and error colors with text labels.
 
-Use the same workspace frame and scroll container for every signed-in route. Keep the title and content on the frame’s left edge. Use a narrower reading column for focused work and allow wider collections where they need space. Reserve scrollbar space as content grows.
+Use the same workspace frame and scroll container for every signed-in route. Align page titles and full-width record lists to the frame’s left edge. Center the shared Ask Memory and Search column on desktop, and keep their composers and responses the same width. Keep record matching below the Decisions list so both registers use the same width as Documents. Reserve scrollbar space as content grows.
 
 Place back navigation above the title, page actions at the trailing edge of the title row, and filters above the records they affect. On narrow screens, stack actions immediately beneath the title. Put save and cancel at the end of an editing task. Use an icon and a plain label for repeated actions, and apply the same treatment for destructive actions wherever they appear.
 

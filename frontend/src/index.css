@@ -142,6 +142,20 @@
     @apply w-full min-w-0 max-w-[54rem];
   }
 
+  .lookup-page .page-intro { @apply lg:hidden; }
+
+  .lookup-column {
+    @apply w-full min-w-0 lg:mx-auto lg:mt-8 lg:max-w-[68rem];
+  }
+
+  .register-toolbar {
+    @apply mt-4 flex flex-wrap items-end gap-x-5 gap-y-3 lg:mt-8 lg:items-center lg:justify-between;
+  }
+
+  .register-toolbar .workspace-tabs {
+    @apply w-full lg:w-auto lg:border-b-0;
+  }
+
   .query-composer {
     @apply grid min-w-0 gap-3 rounded-2xl border border-border-subtle bg-surface p-3 sm:p-4;
   }

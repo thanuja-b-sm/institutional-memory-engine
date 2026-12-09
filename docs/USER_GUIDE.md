@@ -65,7 +65,7 @@ Open a review for an approved decision and use **Find matches**. Under **Compare
 
 ## 8. Find and verify a decision
 
-1. Open **Decisions → Filter decisions**. Apply a lifecycle or review filter, or find decisions by owner, department or process, asset, lot, or effective date. Owner, department, and identifiers use exact matching without regard to letter case.
+1. Open **Decisions**, then select **Filter decisions** in the record toolbar. On desktop, **Find related records** takes you to the matching tools below the register. Apply a lifecycle or review filter, or find decisions by owner, department or process, asset, lot, or effective date. Owner, department, and identifiers use exact matching without regard to letter case.
 2. Open a decision and choose **Why does this decision exist?** to see the approved version, its fields, and linked evidence. The review timeline shows who recorded each outcome and why.
 3. Set a review or expiry date when drafting or revising a decision. Dates are UTC calendar dates. A due indicator calls for attention. An editor records **Expire decision** or **Revoke decision** from an open review and provides a reason.
 4. Archive a draft or a closed-out decision from its detail. Use **Archived only** to find it and **Restore decision** to make it visible again. Archive history records both actions.

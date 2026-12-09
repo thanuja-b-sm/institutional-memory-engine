@@ -1,9 +1,17 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowUp, Check, FileText, Search, SlidersHorizontal } from 'lucide-react';
 import type { Source } from '../../types/memory';
+import { PageHeading } from './PageHeading';
 import { WorkspaceDialog } from './WorkspaceDialog';
 
 export const DOCUMENT_LIMIT = 8;
+
+export function QueryPage({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+  return <div className="page lookup-page">
+    <PageHeading title={title}>{description}</PageHeading>
+    <div className="lookup-column section-space">{children}</div>
+  </div>;
+}
 
 export function QueryComposer({ mode, value, onChange, onRun, scope, busy, ready, guidance }: {
   mode: 'ask' | 'search';

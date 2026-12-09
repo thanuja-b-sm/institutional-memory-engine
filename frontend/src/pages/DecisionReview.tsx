@@ -63,7 +63,7 @@ export function DecisionSnapshot({ fields, focusField }: { fields: DecisionField
       if (!value && key !== 'effectiveDate' && !requiredFields.some(([required]) => required === key)) return null;
       return <div className={key === 'rationale' ? 'sm:col-span-2' : ''} key={key}>
         <dt ref={key === target ? focus : undefined} tabIndex={key === target ? -1 : undefined} className="text-sm font-semibold">{label}</dt>
-        <dd className="mt-1 whitespace-pre-wrap break-words text-sm text-copy">
+        <dd className="mt-1 max-w-[72ch] whitespace-pre-wrap break-words text-sm text-copy">
           {value && key.endsWith('Date') ? displayDate(value) : (value || '—')}
         </dd>
       </div>;
