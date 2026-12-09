@@ -22,6 +22,8 @@ npm --prefix frontend ci
 
 ## 2. Prepare the database and first account
 
+For the shared practice case, follow [Weligama exercise setup](DEMO_EXERCISE.md#set-up-or-reset-the-exercise) and then continue to step 3 below. For an empty workspace, use the steps here.
+
 1. [Create the databases and configure the connection](DATABASE_SETUP.md).
 2. [Apply migrations and provision an owner](DATABASE_MIGRATIONS.md).
 3. Use the default private evidence directory for a laptop, or configure [hosted S3 storage](DATABASE_MIGRATIONS.md#evidence-storage-and-upgrade).

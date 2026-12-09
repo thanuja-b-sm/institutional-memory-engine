@@ -6,6 +6,8 @@ A workspace for preserving the evidence behind team decisions, reviewing those d
 
 Use Python 3.13, Node 24, and PostgreSQL 17. The [team setup guide](docs/TEAM_SETUP.md) covers dependency installation, database migration, and provisioning the first workspace and owner. Sign in at `http://127.0.0.1:5173`.
 
+For a fresh team walkthrough, load the [Weligama Learning Centre Network exercise](docs/DEMO_EXERCISE.md). It includes local role accounts, a case with cited evidence, and follow-up material for a second round.
+
 ## Use the workspace
 
 1. In **Documents**, choose **Add evidence** to upload PDF, TXT, CSV, or TSV files, or write or paste a note. Open a source to search it or download its original.
