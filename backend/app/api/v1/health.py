@@ -32,7 +32,7 @@ class ReadinessResponse(CamelModel):
 
 @router.get("/health", response_model=HealthResponse, summary="Check API liveness")
 def get_health(settings: Settings = Depends(get_settings)) -> HealthResponse:
-    """Verify FastAPI liveness without requiring database or Gemini credentials."""
+    """Verify FastAPI liveness without requiring database credentials."""
     return HealthResponse(
         status="ok",
         service=settings.app_name,

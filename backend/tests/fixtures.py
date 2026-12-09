@@ -1,4 +1,4 @@
-"""Minimal test-only PostgreSQL workspace fixtures (no demonstration/Nexora fixtures)."""
+"""Minimal test-only PostgreSQL workspace fixtures."""
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -17,6 +17,7 @@ from app.models import (
     RelationshipEvidence,
     Source,
     SourceChunk,
+    ExtractionRevision,
 )
 
 
@@ -164,8 +165,11 @@ def seed_test_workspace(
         chunk_1 = next(c for c in existing_chunks if c.chunk_index == 0)
         chunk_2 = next(c for c in existing_chunks if c.chunk_index == 1)
     else:
+        revision = ExtractionRevision(source_id="SRC-T1", pipeline_version="fixture")
+        session.add(revision)
+        session.flush()
         chunk_1 = SourceChunk(
-            source_id="SRC-T1",
+            source_id="SRC-T1", revision_id=revision.id,
             chunk_index=0,
             page_number=14,
             chapter_section="Section 2.1",
@@ -173,7 +177,7 @@ def seed_test_workspace(
             content="The Systems Assurance Unit retained advisory review status under program control.",
         )
         chunk_2 = SourceChunk(
-            source_id="SRC-T1",
+            source_id="SRC-T1", revision_id=revision.id,
             chunk_index=1,
             page_number=18,
             chapter_section="Section 2.4",
@@ -379,6 +383,7 @@ def seed_test_workspace(
     insight_evidence = [
         InsightEvidence(
             insight_id="INS-1",
+            organization_id="org-alpha-test",
             source_id="SRC-T1",
             source_chunk_id=chunk_1.id,
             evidence_role="contextual",
@@ -386,6 +391,7 @@ def seed_test_workspace(
         ),
         InsightEvidence(
             insight_id="INS-1",
+            organization_id="org-alpha-test",
             source_id="SRC-T1",
             source_chunk_id=chunk_2.id,
             evidence_role="challenges",

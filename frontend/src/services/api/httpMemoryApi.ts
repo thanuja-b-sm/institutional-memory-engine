@@ -1,21 +1,22 @@
+import type { AskMemoryApi } from '../../types/askMemory';
+import type { DecisionApi } from '../../types/decision';
 import {
-  Entity,
-  ComparisonRequest,
-  ComparisonResult,
+  EvidenceSearchRequest,
+  EvidenceSearchResult,
   DocumentUpdate,
-  EntityDetailData,
   FindingWrite,
-  GraphData,
   MemoryInsight,
   Organization,
-  OrganizationalEvent,
-  OverviewData,
-  Relationship,
+  PassageDetail,
   Source,
-  TimelineFilters,
   UpdateInsightStatusRequest,
   UploadSourceInput,
+  IntakeSource,
+  NoteSourceInput,
+  SourceLibrary,
   WorkspaceData,
+  WorkspaceMember,
+  ManagedWorkspaceRole,
 } from '../../types/memory';
 import { ApiClient } from './apiClient';
 import { MemoryApi } from './MemoryApi';
@@ -31,18 +32,139 @@ export class HttpMemoryApi implements MemoryApi {
     this.client = client;
   }
 
+  private workspacePath(workspace: string, ...parts: string[]): string {
+    return ['/workspaces', encodeURIComponent(workspace), ...parts.map(encodeURIComponent)].join('/');
+  }
+
+  public listDecisions: DecisionApi['listDecisions'] = (workspace, offset, signal, filters = {}) => {
+    const query = { offset: String(offset) };
+    for (const [key, value] of Object.entries(filters)) {
+      if (value) Object.assign(query, { [key]: String(value) });
+    }
+    return this.client.requestJson(this.workspacePath(workspace, 'decisions'), { query, signal });
+  };
+
+  public setDecisionArchived: DecisionApi['setDecisionArchived'] = (workspace, id, archived) =>
+    this.client.requestJson(this.workspacePath(workspace, 'decisions', id, 'archive'), {
+      method: 'PATCH', body: { archived },
+    });
+
+  public createDecision: DecisionApi['createDecision'] = (workspace, title, incidentId) =>
+    this.client.requestJson(this.workspacePath(workspace, 'decisions'), { method: 'POST', body: { title, incidentId } });
+
+  public getDecision: DecisionApi['getDecision'] = (workspace, id, signal) =>
+    this.client.requestJson(this.workspacePath(workspace, 'decisions', id), { signal });
+
+  public listIncidents: DecisionApi['listIncidents'] = (workspace, offset, signal) =>
+    this.client.requestJson(this.workspacePath(workspace, 'incidents'), { query: { offset: String(offset) }, signal });
+
+  public logIncident: DecisionApi['logIncident'] = (workspace, body) =>
+    this.client.requestJson(this.workspacePath(workspace, 'incidents'), { method: 'POST', body });
+
+  public getIncident: DecisionApi['getIncident'] = (workspace, id, signal) =>
+    this.client.requestJson(this.workspacePath(workspace, 'incidents', id), { signal });
+
+  public startDecisionReview: DecisionApi['startDecisionReview'] = (workspace, decisionId, incidentId) =>
+    this.client.requestJson(this.workspacePath(workspace, 'decisions', decisionId, 'reviews'), {
+      method: 'POST', body: { incidentId },
+    });
+
+  public saveDecisionReview: DecisionApi['saveDecisionReview'] = (workspace, decisionId, reviewId, body) =>
+    this.client.requestJson(this.workspacePath(workspace, 'decisions', decisionId, 'reviews', reviewId), {
+      method: 'PUT', body,
+    });
+
+  public submitDecisionReview: DecisionApi['submitDecisionReview'] = (workspace, decisionId, reviewId, body) =>
+    this.client.requestJson(this.workspacePath(workspace, 'decisions', decisionId, 'reviews', reviewId, 'outcome'), {
+      method: 'POST', body,
+    });
+
+  public matchRecords: DecisionApi['matchRecords'] = (workspace, body, signal) =>
+    this.client.requestJson(this.workspacePath(workspace, 'memory', 'matches'), { method: 'POST', body, signal });
+
+  public getReviewProvider: DecisionApi['getReviewProvider'] = (workspace, signal) =>
+    this.client.requestJson(this.workspacePath(workspace, 'review-provider'), { signal });
+
+  public setReviewProvider: DecisionApi['setReviewProvider'] = (workspace, enabled, termsConfirmed) =>
+    this.client.requestJson(this.workspacePath(workspace, 'review-provider'), {
+      method: 'PUT', body: { enabled, termsConfirmed },
+    });
+
+  public previewGemini: DecisionApi['previewGemini'] = (workspace, decisionId, reviewId, passageIds) =>
+    this.client.requestJson(this.workspacePath(workspace, 'decisions', decisionId, 'reviews', reviewId, 'assistance', 'preview'), {
+      method: 'POST', body: { passageIds },
+    });
+
+  public compareWithGemini: DecisionApi['compareWithGemini'] = (workspace, decisionId, reviewId, requestId) =>
+    this.client.requestJson(this.workspacePath(workspace, 'decisions', decisionId, 'reviews', reviewId, 'assistance', 'generate'), {
+      method: 'POST', body: { requestId },
+    });
+
+  public getAskProvider: AskMemoryApi['getAskProvider'] = (workspace, signal) =>
+    this.client.requestJson(this.workspacePath(workspace, 'memory', 'ask', 'provider'), { signal });
+
+  public setAskProvider: AskMemoryApi['setAskProvider'] = (workspace, enabled, termsConfirmed) =>
+    this.client.requestJson(this.workspacePath(workspace, 'memory', 'ask', 'provider'), {
+      method: 'PUT', body: { enabled, termsConfirmed },
+    });
+
+  public askSearch: AskMemoryApi['askSearch'] = (workspace, body) =>
+    this.client.requestJson(this.workspacePath(workspace, 'memory', 'ask', 'search'), { method: 'POST', body });
+
+  public askPreview: AskMemoryApi['askPreview'] = (workspace, question, evidence) =>
+    this.client.requestJson(this.workspacePath(workspace, 'memory', 'ask', 'preview'), {
+      method: 'POST', body: { question, evidence },
+    });
+
+  public askGenerate: AskMemoryApi['askGenerate'] = (workspace, question, requestId) =>
+    this.client.requestJson(this.workspacePath(workspace, 'memory', 'ask', 'generate'), {
+      method: 'POST', body: { question, requestId },
+    });
+
+  public getDecisionAuditPacketUrl: DecisionApi['getDecisionAuditPacketUrl'] = (workspace, decisionId, format) =>
+    this.client.buildUrl(this.workspacePath(workspace, 'decisions', decisionId, 'audit-packet'), { format });
+
+  public downloadDecisionAuditPacket: DecisionApi['downloadDecisionAuditPacket'] = (workspace, decisionId, format) =>
+    this.client.requestBlob(this.workspacePath(workspace, 'decisions', decisionId, 'audit-packet'), {
+      query: { format },
+      accept: format === 'json' ? 'application/json' : 'text/markdown',
+      fallbackFilename: `decision-${decisionId.slice(0, 8)}-audit-packet.${format === 'markdown' ? 'md' : 'json'}`,
+    });
+
+  public renameWorkspace(workspace: string, name: string): Promise<Organization> {
+    return this.client.requestJson(`/organization/${encodeURIComponent(workspace)}`, {
+      method: 'PATCH', body: { name },
+    });
+  }
+
+  public listMembers(workspace: string, signal: AbortSignal): Promise<{ members: WorkspaceMember[] }> {
+    return this.client.requestJson(`/organization/${encodeURIComponent(workspace)}/members`, { signal });
+  }
+
+  public assignMember(workspace: string, email: string, role: ManagedWorkspaceRole): Promise<WorkspaceMember> {
+    return this.client.requestJson(`/organization/${encodeURIComponent(workspace)}/members`, {
+      method: 'POST', body: { email, role },
+    });
+  }
+
+  public changeMemberRole(workspace: string, id: string, role: ManagedWorkspaceRole): Promise<WorkspaceMember> {
+    return this.client.requestJson(`/organization/${encodeURIComponent(workspace)}/members/${encodeURIComponent(id)}`, {
+      method: 'PATCH', body: { role },
+    });
+  }
+
+  public removeMember(workspace: string, id: string): Promise<void> {
+    return this.client.requestJson(`/organization/${encodeURIComponent(workspace)}/members/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+  }
+
   public createWorkspace(name: string): Promise<Organization> {
     return this.client.requestJson<Organization>('/organization', { method: 'POST', body: { name } });
   }
 
   public async getOrganization(organizationId?: string): Promise<Organization> {
     return this.client.requestJson<Organization>('/organization', {
-      query: { organizationId },
-    });
-  }
-
-  public async getOverview(organizationId?: string): Promise<OverviewData> {
-    return this.client.requestJson<OverviewData>('/overview', {
       query: { organizationId },
     });
   }
@@ -54,25 +176,6 @@ export class HttpMemoryApi implements MemoryApi {
     });
   }
 
-  public getGraph(organizationId?: string, signal?: AbortSignal): Promise<GraphData> {
-    return this.client.requestJson<GraphData>('/graph', {
-      query: { organizationId },
-      signal,
-    });
-  }
-
-  public getEntity(entityId: string, organizationId?: string): Promise<EntityDetailData> {
-    return this.client.requestJson<EntityDetailData>(
-      `/graph/${encodeURIComponent(entityId)}`, { query: { organizationId } }
-    );
-  }
-
-  public getEntityNeighborhood(entityId: string, organizationId?: string): Promise<GraphData> {
-    return this.client.requestJson<GraphData>(
-      `/graph/${encodeURIComponent(entityId)}/neighborhood`, { query: { organizationId } }
-    );
-  }
-
   public async getSources(organizationId?: string): Promise<Source[]> {
     return this.client.requestJson<Source[]>('/sources', {
       query: { organizationId },
@@ -81,13 +184,20 @@ export class HttpMemoryApi implements MemoryApi {
 
   public getSource(sourceId: string, organizationId: string, signal: AbortSignal): Promise<Source> {
     return this.client.requestJson<Source>(`/sources/${encodeURIComponent(sourceId)}`, {
-      query: { organizationId },
+      query: { organizationId, includePassages: 'false' },
       signal,
     });
   }
 
   public getSourceDownloadUrl(sourceId: string, organizationId: string): string {
     return this.client.buildUrl(`/sources/${encodeURIComponent(sourceId)}/original`, { organizationId });
+  }
+
+  public getPassage(sourceId: string, passageId: string, organizationId: string, signal: AbortSignal): Promise<PassageDetail> {
+    return this.client.requestJson(`/sources/${encodeURIComponent(sourceId)}/passages/${encodeURIComponent(passageId)}`, {
+      query: { organizationId },
+      signal,
+    });
   }
 
   public updateDocument(workspace: string, id: string, update: DocumentUpdate): Promise<Source> {
@@ -115,38 +225,36 @@ export class HttpMemoryApi implements MemoryApi {
     });
   }
 
-  public async uploadSource(input: UploadSourceInput): Promise<Source> {
-    const formData = new FormData();
-    formData.append('file', input.file);
-    if (input.department) {
-      formData.append('department', input.department);
-    }
-    if (input.organizationId) {
-      formData.append('organizationId', input.organizationId);
-    }
-
-    return this.client.requestJson<Source>('/sources/upload', { method: 'POST', body: formData });
-  }
-
-  public compareRecords(request: ComparisonRequest, signal: AbortSignal): Promise<ComparisonResult> {
-    return this.client.requestJson<ComparisonResult>('/memory/compare', {
-      method: 'POST', body: request, signal,
+  public getSourceLibrary(workspace: string, options: {
+    query?: string; archived?: boolean; cursor?: string; signal: AbortSignal;
+  }): Promise<SourceLibrary> {
+    return this.client.requestJson('/sources/library', {
+      query: {
+        organizationId: workspace, q: options.query, cursor: options.cursor,
+        archived: options.archived ? 'true' : undefined,
+      },
+      signal: options.signal,
     });
   }
 
-  public async getTimeline(
-    filters?: TimelineFilters,
-    signal?: AbortSignal
-  ): Promise<OrganizationalEvent[]> {
-    return this.client.requestJson<OrganizationalEvent[]>('/timeline', {
-      signal,
-      query: {
-        organizationId: filters?.organizationId,
-        category: filters?.category && filters.category !== 'all' ? filters.category : undefined,
-        department:
-          filters?.department && filters.department !== 'all' ? filters.department : undefined,
-        q: filters?.searchQuery,
-      },
+  public uploadSource(input: UploadSourceInput): Promise<IntakeSource> {
+    const body = new FormData();
+    body.append('file', input.file);
+    if (input.department) body.append('department', input.department);
+    if (input.delimiter) body.append('delimiter', input.delimiter);
+    return this.client.requestJson('/sources/upload', {
+      method: 'POST', body, query: { organizationId: input.organizationId },
+      signal: input.signal, onUploadProgress: input.onProgress,
+    });
+  }
+
+  public createNote({ organizationId, signal, ...body }: NoteSourceInput): Promise<IntakeSource> {
+    return this.client.requestJson('/sources/note', { method: 'POST', body, query: { organizationId }, signal });
+  }
+
+  public searchEvidence(request: EvidenceSearchRequest, signal: AbortSignal): Promise<EvidenceSearchResult> {
+    return this.client.requestJson<EvidenceSearchResult>('/memory/search', {
+      method: 'POST', body: request, signal,
     });
   }
 

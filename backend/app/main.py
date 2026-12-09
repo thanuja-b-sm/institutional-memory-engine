@@ -1,10 +1,12 @@
 """FastAPI application entrypoint for Institutional Memory Engine."""
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
+from app.services.evidence_formats import IntakeError
 
 ALLOWED_CORS_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 ALLOWED_CORS_HEADERS = ["Content-Type", "Accept", "X-CSRF-Token"]
@@ -31,6 +33,11 @@ def create_application(settings: Settings | None = None) -> FastAPI:
         allow_methods=ALLOWED_CORS_METHODS,
         allow_headers=ALLOWED_CORS_HEADERS,
     )
+
+    @application.exception_handler(IntakeError)
+    async def evidence_error(_request: Request, error: IntakeError) -> JSONResponse:
+        headers = {"Retry-After": "5"} if error.code == "intake_busy" else None
+        return JSONResponse({"detail": str(error), "code": error.code}, status_code=error.status, headers=headers)
 
     application.include_router(api_router, prefix=resolved_settings.api_v1_prefix)
 

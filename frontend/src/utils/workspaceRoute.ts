@@ -1,33 +1,41 @@
 import { useSyncExternalStore } from 'react';
 
-export type WorkspacePage = 'overview' | 'compare' | 'timeline' | 'documents' | 'connections' | 'account';
+export type WorkspacePage = 'overview' | 'decisions' | 'search' | 'ask' | 'documents' | 'account' | 'settings';
 
 export interface WorkspaceRoute {
   page: WorkspacePage;
   workspace?: string;
   finding?: string;
   record?: string;
+  version?: string;
+  field?: string;
+  incident?: string;
+  records?: 'decisions' | 'incidents';
+  create?: boolean;
   document?: string;
+  passage?: string;
+  intake?: 'files' | 'note';
 }
 
 const segments: Record<WorkspacePage, string> = {
   overview: '',
-  compare: 'search',
-  timeline: 'timeline',
+  search: 'search',
+  ask: 'ask',
+  decisions: 'decisions',
   documents: 'documents',
-  connections: 'graph',
   account: 'account',
+  settings: 'settings',
 };
 const pages = Object.keys(segments) as WorkspacePage[];
 
 function readLegacyRoute(hash: string): WorkspaceRoute {
   const params = new URLSearchParams(hash.slice(1));
-  const page = pages.find((item) => item === params.get('view')) ?? 'overview';
+  const view = params.get('view');
+  const page = view === 'compare' ? 'search' : pages.find((item) => item === view) ?? 'overview';
   return {
     page,
     workspace: params.get('workspace') || undefined,
     finding: params.get('finding') || undefined,
-    record: params.get('record') || undefined,
     document: params.get('document') || undefined,
   };
 }
@@ -51,10 +59,22 @@ export function readWorkspaceRoute(href: string): WorkspaceRoute {
   }
   const section = match[2] ?? '';
   if (section === 'findings') return { page: 'overview', workspace, finding: detail };
+  if (section === 'decisions' || section === 'incidents') {
+    return {
+      page: 'decisions', workspace, records: section, record: detail,
+      incident: section === 'decisions' ? url.searchParams.get('incident') ?? undefined : undefined,
+      version: detail && section === 'decisions' ? url.searchParams.get('version') ?? undefined : undefined,
+      field: detail ? url.searchParams.get('field') ?? undefined : undefined,
+      create: !detail && url.searchParams.get('new') === '1',
+    };
+  }
   const page = pages.find((item) => segments[item] === section) ?? 'overview';
-  if (page === 'documents') return { page, workspace, document: detail };
-  if (page === 'connections') return { page, workspace, record: detail };
-  if (page === 'compare') {
+  if (page === 'documents') {
+    const add = url.searchParams.get('add');
+    if (!detail && (add === 'files' || add === 'note')) return { page, workspace, intake: add };
+    return { page, workspace, document: detail, ...(detail && { passage: url.searchParams.get('passage') ?? undefined }) };
+  }
+  if (page === 'search') {
     return {
       page, workspace,
       finding: url.searchParams.get('finding') || undefined,
@@ -64,14 +84,26 @@ export function readWorkspaceRoute(href: string): WorkspaceRoute {
   return { page, workspace };
 }
 
-export function workspaceHref({ page, workspace, finding, record, document }: WorkspaceRoute): string {
+export function workspaceHref({ page, workspace, finding, document, passage, intake, records, record, incident, create, version, field }: WorkspaceRoute): string {
   if (!workspace) return '/';
   const root = `/workspaces/${encodeURIComponent(workspace)}`;
   if (page === 'overview') return finding ? `${root}/findings/${encodeURIComponent(finding)}` : root;
+  if (page === 'decisions') {
+    const query = new URLSearchParams();
+    if (record && version && records !== 'incidents') query.set('version', version);
+    if (record && field) query.set('field', field);
+    if (create && !record) query.set('new', '1');
+    if (incident && records !== 'incidents') query.set('incident', incident);
+    const base = `${root}/${records ?? 'decisions'}`;
+    return `${base}${record ? '/' + encodeURIComponent(record) : ''}${query.size ? '?' + query : ''}`;
+  }
   const path = `${root}/${segments[page]}`;
-  if (page === 'documents' && document) return `${path}/${encodeURIComponent(document)}`;
-  if (page === 'connections' && record) return `${path}/${encodeURIComponent(record)}`;
-  if (page === 'compare') {
+  if (page === 'documents' && intake) return `${path}?add=${intake}`;
+  if (page === 'documents' && document) {
+    const query = passage === undefined ? '' : `?${new URLSearchParams({ passage })}`;
+    return `${path}/${encodeURIComponent(document)}${query}`;
+  }
+  if (page === 'search') {
     const query = new URLSearchParams();
     if (document) query.set('document', document);
     else if (finding) query.set('finding', finding);
@@ -98,9 +130,9 @@ export function useWorkspaceLocation() {
   return useSyncExternalStore(subscribe, currentHref, () => '/');
 }
 
-export function navigate(href: string, replace = false) {
+export function navigate(href: string, replace = false, state: unknown = null) {
   if (href === currentHref()) return;
-  if (replace) window.history.replaceState(null, '', href);
-  else window.history.pushState(null, '', href);
+  if (replace) window.history.replaceState(state, '', href);
+  else window.history.pushState(state, '', href);
   window.dispatchEvent(new Event('workspace-navigation'));
 }

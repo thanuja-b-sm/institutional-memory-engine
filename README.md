@@ -1,42 +1,31 @@
 # Institutional Memory Engine
 
-A workspace for team documents, past decisions, and the evidence supporting them. You can start with your own documents. The Space Shuttle investigation is optional sample data.
-
-[Read the user guide](docs/USER_GUIDE.md) for the everyday workflow, creating an empty workspace, and the current CRUD limits.
-
-## What works
-
-- Open **Overview** to add or search documents and review saved findings. Use **Timeline** and **Related records** when the workspace already contains those records.
-- Open source records with publishers, links, retrieval metadata, and page or section locators. The seed verifies selected strings against the original records and matches the full text of the three passages cited in the lead finding. Unverified wording is shown as a summary.
-- Upload a text-based PDF, UTF-8 TXT, or UTF-8 CSV in **Documents** as an owner, admin, or member. The app extracts text locally, stores the original and its passages, and displays them in the workspace. Re-uploading the same bytes in the same workspace returns the existing record. Viewers can read documents and download originals.
-- Use local accounts with organization-scoped authorization and persistent review status.
-
-Uploading makes passages available in **Search**. Choose documents and select **Find passages** to search locally. A server configured with `GEMINI_API_KEY` can run a draft comparison after you review the passages. Drafts remain separate from reviewed findings. See the [prototype work plan](docs/PROTOTYPE_PLAN.md).
+A workspace for preserving the evidence behind team decisions, reviewing those decisions as circumstances change, and finding cited evidence.
 
 ## Run locally
 
-The app uses Python 3.13, Node 24, and PostgreSQL 17. Follow the [team setup guide](docs/TEAM_SETUP.md) for databases, environment variables, migrations, your first account, and optional sample data. Use `npm ci` in `frontend/` for the locked frontend dependencies.
+Use Python 3.13, Node 24, and PostgreSQL 17. The [team setup guide](docs/TEAM_SETUP.md) covers dependency installation, database migration, and provisioning the first workspace and owner. Sign in at `http://127.0.0.1:5173`.
 
-After pulling an update with migrations, run the following from the repository root with the backend environment activated.
+## Use the workspace
 
-```sh
-alembic -c backend/alembic.ini upgrade head
-```
+1. In **Documents**, choose **Add evidence** to upload PDF, TXT, CSV, or TSV files, or write or paste a note. Open a source to search it or download its original.
+2. In **Search**, select documents and enter a question or keywords. Open a match to inspect the passage and its source.
+3. In **Decisions**, draft a decision or log an incident. Attach evidence, record a human review outcome, and reopen the approved rationale and versions from the timeline.
+4. In **Ask Memory**, select evidence types and ask a question. Open document passages, approved versions, or incidents from the local results. Editors in an approved workspace can preview selected excerpts and send them to Gemini.
+5. Select **Save as finding** to write a summary with supporting document passages. Open the finding from **Overview** to review, edit, or archive it.
 
-To refresh the curated case in an existing development database, run `PYTHONPATH=backend backend/.venv/bin/python -m app.seed` from the repository root. The import updates the case while retaining review status and user uploads.
-
-Once signed in, open **Documents**, choose a document, and check that its passages and **Download original** link appear. The server defaults to a 25 MB file limit. PDFs must contain selectable text, with a maximum of 200 pages. For validation and response details, see the [API contract](docs/api-contract.md).
+See the [user guide](docs/USER_GUIDE.md), [architecture](docs/architecture.md), and [API contract](docs/api-contract.md). Planned work is tracked in the [roadmap](docs/ROADMAP.md) against the [product requirements](docs/requirements.md).
 
 ## Repository
 
 | Path | Purpose |
 | --- | --- |
-| `backend/app` | FastAPI endpoints, authorization, PostgreSQL models, and source extraction |
+| `backend/app` | FastAPI routes, application services, and PostgreSQL models |
 | `backend/alembic` | Database migrations |
-| `backend/scripts` | Fetch, verify, and import the sample case |
-| `backend/tests` | Backend tests, including tests that require a dedicated PostgreSQL test database |
-| `frontend` | React UI and API client |
-| `data/source_registry` | Tracked manifests and curated case data |
-| `docs` | [Architecture](docs/architecture.md), [API](docs/api-contract.md), [setup](docs/TEAM_SETUP.md), and [work plan](docs/PROTOTYPE_PLAN.md) |
+| `backend/tests` | Unit and integration tests with test-only fixtures |
+| `frontend` | React pages and the API client |
+| `docs` | Setup and product documentation |
 
-Develop from `develop` and use reviewed changes to integrate work. Run backend tests against a dedicated test database, check Alembic, and run the frontend typecheck, tests, and build. Keep secrets, database dumps, downloaded caches, and user documents out of Git.
+Branch from `feature/product-baseline` for the Decision Continuity release and target that branch in reviewed pull requests. Run backend tests against a dedicated test database, then run the frontend typecheck, tests, and build. Keep credentials, database dumps, and workspace files out of Git.
+
+See the [UI and UX rulebook](docs/UI_UX_RULEBOOK.md) for the project’s interface patterns.

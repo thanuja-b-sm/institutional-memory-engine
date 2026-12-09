@@ -158,27 +158,34 @@ The first useful implementation should include:
 - rationale, assumptions, scope, authority, effective date, and review condition fields;
 - source and passage evidence links;
 - lifecycle and immutable decision history;
-- a Decision Explorer list and detail view;
+- a Decision Explorer list and detail view with status, review, missing evidence, and ownership filters;
 - a **Why does this decision exist?** action;
 - manual review initiation and recording;
 - explicit human outcomes: reaffirm, revise, expire, or revoke;
 - existing authentication and organization-level access control; and
 - one end-to-end demonstration using the 7:30 PM scenario.
 
-## 12. Later scope
+## 12. Ask Memory
+
+- A workspace member with read access can ask one question at a time across documents, notes, approved decision versions, and incidents. A user can choose evidence types and narrow the document scope.
+- Local results show ranked excerpts. Links open the exact passage, decision version and field, or incident field.
+- Workspace owners and admins approve external use independently from Gemini decision comparisons. An editor reviews the exact question and chosen excerpts before sending. The resulting claims cite the supplied excerpts. Insufficient evidence and provider failure preserve the local results.
+- Questions and answers are transient. An editor can save a separate finding with document passage citations.
+
+## 13. Later scope
 
 The following should follow the MVP rather than block it:
 
 - connectors to TeaLeaf, ERP, Google Drive, Slack, email, Jira, or other systems;
 - scheduled ingestion and change detection;
+- recurring, multi-turn Ask Memory conversations and offline answer generation;
 - automatic entity and relationship extraction;
 - review suggestions from new evidence;
 - recurring-issue and trend detection;
-- natural-language Ask Memory across authorized records;
 - notifications and review assignments; and
 - dashboards for quality, maintenance, compliance, and operational learning.
 
-## 13. Non-functional requirements
+## 14. Non-functional requirements
 
 - **Traceability:** every important generated statement links to its source evidence.
 - **Access control:** users can only see decisions and evidence within authorized organizations and workspaces.
@@ -188,7 +195,7 @@ The following should follow the MVP rather than block it:
 - **Data safety:** secrets remain server-side; sensitive records are not sent to an AI provider without an explicit data-policy decision.
 - **Usability:** a new manager should understand an inherited decision without needing the original decision-maker present.
 
-## 14. Success criteria
+## 15. Success criteria
 
 The MVP is successful when a new manager can:
 

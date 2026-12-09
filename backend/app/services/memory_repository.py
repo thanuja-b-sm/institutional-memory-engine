@@ -1,26 +1,25 @@
 """Organization-scoped PostgreSQL repository and serialization helpers."""
 
+from base64 import urlsafe_b64decode, urlsafe_b64encode
+from binascii import Error as Base64Error
 from collections.abc import Sequence
-from uuid import uuid4
 from datetime import datetime, timezone
 from typing import Any
+from uuid import uuid4
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import or_, select, tuple_
 from sqlalchemy.orm import Session
 
 from app.models import (
-    Entity,
-    Event,
-    EventEntity,
+    ExtractionRevision,
     InsightEvidence,
     MemoryInsight,
     Organization,
-    Relationship,
-    RelationshipEvidence,
     Source,
     SourceChunk,
 )
 from app.models.base import utc_now
+from app.models.source import SourceStatus
 from app.services.auth_service import (
     READ_ROLES,
     WRITE_ROLES,
@@ -29,25 +28,15 @@ from app.services.auth_service import (
     authorize_organization_access,
 )
 from app.schemas.memory import (
-    AssumptionShiftSchema,
-    ConnectedEntityItem,
-    EntityDetailResponse,
-    EntitySchema,
-    EventSchema,
     EvidenceReferenceSchema,
-    ExtractedEntityPreviewSchema,
-    GraphResponse,
     FindingWriteRequest,
     InsightAssumptionSideSchema,
     InsightEvidenceItemSchema,
     InsightSchema,
     InsightStatusUpdateRequest,
-    LayoutHintSchema,
     OrganizationSchema,
-    OverviewResponse,
-    OverviewStatsSchema,
-    ProposedRelationshipPreviewSchema,
-    RelationshipSchema,
+    PassageDetailSchema,
+    PassageLocator,
     SourceChunkSchema,
     SourceSchema,
     SourceUpdateRequest,
@@ -90,175 +79,11 @@ def _serialize_organization(org: Organization) -> OrganizationSchema:
     )
 
 
-def _serialize_entity(entity: Entity) -> EntitySchema:
-    raw_meta = dict(entity.metadata_ or {})
-    role = raw_meta.pop("role", None)
-    status = raw_meta.pop("status", None)
-    raw_refs = raw_meta.pop("evidenceRefs", [])
-
-    clean_metadata = {
-        str(k): str(v) for k, v in raw_meta.items() if v is not None
-    }
-    evidence_refs = [
-        EvidenceReferenceSchema.model_validate(ref)
-        for ref in raw_refs
-        if isinstance(ref, dict)
-    ]
-    layout_hint = (
-        LayoutHintSchema.model_validate(entity.layout_hint)
-        if isinstance(entity.layout_hint, dict)
-        else None
-    )
-
-    return EntitySchema(
-        id=entity.id,
-        code=entity.code or entity.id,
-        name=entity.name,
-        type=entity.type,
-        department=entity.department or "Management",
-        description=entity.description or "",
-        role=str(role) if role is not None else None,
-        status=str(status) if status is not None else None,
-        created_at=_format_iso(entity.created_at),
-        updated_at=_format_iso(entity.updated_at),
-        metadata=clean_metadata,
-        evidence_refs=evidence_refs,
-        layout_hint=layout_hint,
-    )
-
-
-def _batch_load_relationship_evidence(
-    db: Session,
-    relationship_ids: list[str],
-) -> tuple[dict[str, RelationshipEvidence], dict[str, Source], dict[int, SourceChunk]]:
-    if not relationship_ids:
-        return {}, {}, {}
-
-    ev_rows = list(
-        db.scalars(
-            select(RelationshipEvidence)
-            .where(RelationshipEvidence.relationship_id.in_(relationship_ids))
-            .order_by(RelationshipEvidence.id.asc())
-        ).all()
-    )
-    available_by_rel: dict[str, RelationshipEvidence] = {}
-    source_ids: set[str] = set()
-    chunk_ids: set[int] = set()
-    for ev in ev_rows:
-        # Never present unavailable failed-source records as available citations
-        if ev.availability_status == "available" and ev.relationship_id not in available_by_rel:
-            available_by_rel[ev.relationship_id] = ev
-            source_ids.add(ev.source_id)
-            if ev.source_chunk_id is not None:
-                chunk_ids.add(ev.source_chunk_id)
-
-    sources_by_id: dict[str, Source] = {}
-    if source_ids:
-        for src in db.scalars(select(Source).where(Source.id.in_(source_ids))).all():
-            sources_by_id[src.id] = src
-
-    chunks_by_id: dict[int, SourceChunk] = {}
-    if chunk_ids:
-        for chunk in db.scalars(select(SourceChunk).where(SourceChunk.id.in_(chunk_ids))).all():
-            chunks_by_id[chunk.id] = chunk
-
-    return available_by_rel, sources_by_id, chunks_by_id
-
-
 def _linked_chunk(
-    evidence: RelationshipEvidence | InsightEvidence, chunks: dict[int, SourceChunk]
+    evidence: InsightEvidence, chunks: dict[int, SourceChunk]
 ) -> SourceChunk | None:
     chunk = chunks.get(evidence.source_chunk_id) if evidence.source_chunk_id is not None else None
     return chunk if chunk is not None and chunk.source_id == evidence.source_id else None
-
-
-def _serialize_relationship(
-    rel: Relationship,
-    evidence_by_rel: dict[str, RelationshipEvidence],
-    sources_by_id: dict[str, Source],
-    chunks_by_id: dict[int, SourceChunk],
-) -> RelationshipSchema:
-    meta = dict(rel.metadata_ or {})
-    ev = evidence_by_rel.get(rel.id)
-    evidence_ref: EvidenceReferenceSchema | None = None
-    if ev is not None:
-        chunk = _linked_chunk(ev, chunks_by_id)
-        resolved_excerpt = chunk.content if chunk is not None else ev.excerpt
-        if resolved_excerpt:
-            src = sources_by_id.get(ev.source_id)
-            ev_meta = ev.metadata_ or {}
-            doc_code = str(
-                ev_meta.get("documentCode")
-                or (src.metadata_.get("code") if src and src.metadata_ else None)
-                or ev.source_id
-            )
-            doc_title = src.name if src is not None else doc_code
-            evidence_ref = EvidenceReferenceSchema(
-                id=str(ev_meta.get("evidenceRefId") or f"rel-ev-{ev.id}"),
-                source_id=ev.source_id,
-                source_chunk_id=chunk.id if chunk is not None else None,
-                document_code=doc_code,
-                document_title=doc_title,
-                page_number=chunk.page_number if chunk is not None else ev.page_number,
-                pdf_page=chunk.pdf_page if chunk is not None else None,
-                verbatim=chunk.verbatim if chunk is not None else False,
-                section=chunk.chapter_section if chunk is not None else ev_meta.get("section"),
-                heading=chunk.heading if chunk is not None else None,
-                excerpt=resolved_excerpt,
-                evidence_classification=ev.evidence_classification,  # type: ignore[arg-type]
-                captured_at=_format_iso(ev.created_at),
-            )
-
-    return RelationshipSchema(
-        id=rel.id,
-        source_id=rel.source_entity_id,
-        target_id=rel.target_entity_id,
-        source_entity_id=rel.source_entity_id,
-        target_entity_id=rel.target_entity_id,
-        type=rel.type,
-        label=str(meta.get("label") or rel.type),
-        description=str(meta.get("description") or ""),
-        verified=rel.review_status == "verified",
-        review_status=rel.review_status,  # type: ignore[arg-type]
-        evidence_status=rel.evidence_status,  # type: ignore[arg-type]
-        confidence=float(rel.confidence) if rel.confidence is not None else None,
-        created_at=_format_iso(rel.created_at),
-        metadata=meta,
-        evidence_ref=evidence_ref,
-    )
-
-
-def _serialize_relationships(
-    db: Session,
-    relationships: list[Relationship],
-) -> list[RelationshipSchema]:
-    rel_ids = [r.id for r in relationships]
-    evidence_by_rel, sources_by_id, chunks_by_id = _batch_load_relationship_evidence(db, rel_ids)
-    return [
-        _serialize_relationship(r, evidence_by_rel, sources_by_id, chunks_by_id)
-        for r in relationships
-    ]
-
-
-def _attach_entity_evidence_refs(
-    entities: list[EntitySchema],
-    relationships: list[RelationshipSchema],
-) -> None:
-    """Populate derived entity evidenceRefs from connected RelationshipEvidence chunks."""
-    refs_by_entity: dict[str, dict[tuple[str, int | None], EvidenceReferenceSchema]] = {}
-    for rel in relationships:
-        if rel.evidence_ref is None:
-            continue
-        dedup_key = (rel.evidence_ref.source_id, rel.evidence_ref.source_chunk_id)
-        for eid in (rel.source_entity_id, rel.target_entity_id):
-            bucket = refs_by_entity.setdefault(eid, {})
-            bucket.setdefault(dedup_key, rel.evidence_ref)
-
-    for ent in entities:
-        if not ent.evidence_refs:
-            derived = refs_by_entity.get(ent.id)
-            if derived:
-                ent.evidence_refs = list(derived.values())
 
 
 def require_organization(
@@ -308,196 +133,6 @@ def list_organizations_for_auth(
     return [_serialize_organization(o) for o in orgs]
 
 
-def get_graph(
-    db: Session,
-    *,
-    auth: AuthContext,
-    organization_id: str | None = None,
-) -> GraphResponse:
-    """Return all entities and directional relationships scoped to an authorized organization."""
-    org = require_organization(db, auth=auth, organization_id=organization_id)
-    entities = list(
-        db.scalars(
-            select(Entity)
-            .where(Entity.organization_id == org.id)
-            .order_by(Entity.created_at.asc(), Entity.id.asc())
-        ).all()
-    )
-    relationships = list(
-        db.scalars(
-            select(Relationship)
-            .where(Relationship.organization_id == org.id)
-            .order_by(Relationship.id.asc())
-        ).all()
-    )
-    entity_schemas = [_serialize_entity(e) for e in entities]
-    rel_schemas = _serialize_relationships(db, relationships)
-    _attach_entity_evidence_refs(entity_schemas, rel_schemas)
-    return GraphResponse(
-        entities=entity_schemas,
-        relationships=rel_schemas,
-    )
-
-
-def get_entity_detail(
-    db: Session,
-    entity_id: str,
-    *,
-    auth: AuthContext,
-    organization_id: str | None = None,
-) -> EntityDetailResponse:
-    """Return focal entity details, connected entities, decisions, and documents."""
-    org = require_organization(db, auth=auth, organization_id=organization_id)
-    focal = db.scalar(
-        select(Entity).where(
-            Entity.id == entity_id,
-            Entity.organization_id == org.id,
-        )
-    )
-    if focal is None:
-        raise NotFoundError(
-            f"Entity '{entity_id}' was not found in organization '{org.id}'."
-        )
-
-    rels = list(
-        db.scalars(
-            select(Relationship)
-            .where(
-                Relationship.organization_id == org.id,
-                or_(
-                    Relationship.source_entity_id == entity_id,
-                    Relationship.target_entity_id == entity_id,
-                ),
-            )
-            .order_by(Relationship.id.asc())
-        ).all()
-    )
-
-    peer_ids = {
-        rel.target_entity_id if rel.source_entity_id == entity_id else rel.source_entity_id
-        for rel in rels
-    }
-    peers_by_id: dict[str, EntitySchema] = {}
-    if peer_ids:
-        peer_rows = db.scalars(
-            select(Entity).where(
-                Entity.organization_id == org.id,
-                Entity.id.in_(peer_ids),
-            )
-        ).all()
-        peers_by_id = {p.id: _serialize_entity(p) for p in peer_rows}
-
-    serialized_rels = _serialize_relationships(db, rels)
-    focal_schema = _serialize_entity(focal)
-    _attach_entity_evidence_refs(
-        [focal_schema, *peers_by_id.values()],
-        serialized_rels,
-    )
-    connected: list[ConnectedEntityItem] = []
-    seen_decisions: dict[str, EntitySchema] = {}
-    seen_docs: dict[str, EntitySchema] = {}
-
-    for rel_schema in serialized_rels:
-        if rel_schema.source_entity_id == entity_id:
-            peer = peers_by_id.get(rel_schema.target_entity_id)
-            direction = "outgoing"
-        else:
-            peer = peers_by_id.get(rel_schema.source_entity_id)
-            direction = "incoming"
-
-        if peer is None:
-            continue
-
-        connected.append(
-            ConnectedEntityItem(
-                entity=peer,
-                relationship=rel_schema,
-                direction=direction,
-            )
-        )
-        if peer.type == "decision":
-            seen_decisions[peer.id] = peer
-        elif peer.type in {"document", "record"}:
-            seen_docs[peer.id] = peer
-
-    return EntityDetailResponse(
-        entity=focal_schema,
-        connected_entities=connected,
-        related_decisions=list(seen_decisions.values()),
-        supporting_documents=list(seen_docs.values()),
-    )
-
-
-def get_entity_neighborhood(
-    db: Session,
-    entity_id: str,
-    *,
-    auth: AuthContext,
-    organization_id: str | None = None,
-) -> GraphResponse:
-    """Return 1-hop neighborhood around a focal entity, preserving edge directions."""
-    org = require_organization(db, auth=auth, organization_id=organization_id)
-    focal = db.scalar(
-        select(Entity).where(
-            Entity.id == entity_id,
-            Entity.organization_id == org.id,
-        )
-    )
-    if focal is None:
-        raise NotFoundError(
-            f"Entity '{entity_id}' was not found in organization '{org.id}'."
-        )
-
-    direct_rels = list(
-        db.scalars(
-            select(Relationship).where(
-                Relationship.organization_id == org.id,
-                or_(
-                    Relationship.source_entity_id == entity_id,
-                    Relationship.target_entity_id == entity_id,
-                ),
-            )
-        ).all()
-    )
-
-    neighbor_ids = {entity_id}
-    for rel in direct_rels:
-        neighbor_ids.add(rel.source_entity_id)
-        neighbor_ids.add(rel.target_entity_id)
-
-    entities = list(
-        db.scalars(
-            select(Entity)
-            .where(
-                Entity.organization_id == org.id,
-                Entity.id.in_(neighbor_ids),
-            )
-            .order_by(Entity.id.asc())
-        ).all()
-    )
-
-    # Include edges connecting neighbors to one another inside the neighborhood
-    neighborhood_rels = list(
-        db.scalars(
-            select(Relationship)
-            .where(
-                Relationship.organization_id == org.id,
-                Relationship.source_entity_id.in_(neighbor_ids),
-                Relationship.target_entity_id.in_(neighbor_ids),
-            )
-            .order_by(Relationship.id.asc())
-        ).all()
-    )
-
-    nb_entities = [_serialize_entity(e) for e in entities]
-    nb_rels = _serialize_relationships(db, neighborhood_rels)
-    _attach_entity_evidence_refs(nb_entities, nb_rels)
-    return GraphResponse(
-        entities=nb_entities,
-        relationships=nb_rels,
-    )
-
-
 def list_sources(
     db: Session,
     *,
@@ -526,8 +161,8 @@ def list_sources(
     if not include_curated_text:
         return [_serialize_source(source, []) for source in sources]
 
-    # Keep the curated passages used by existing case views. Read user uploads on demand.
-    source_ids = [source.id for source in sources if not source.metadata_.get("hasOriginal")]
+    # Older source records can include stored excerpts. Read uploaded passages on demand.
+    source_ids = [source.id for source in sources if not source.has_original]
     chunk_rows = db.scalars(
         select(SourceChunk)
         .where(SourceChunk.source_id.in_(source_ids))
@@ -539,6 +174,123 @@ def list_sources(
         chunks_by_source.setdefault(chunk.source_id, []).append(chunk)
 
     return [_serialize_source(src, chunks_by_source.get(src.id, [])) for src in sources]
+
+
+def source_library(
+    db: Session, *, auth: AuthContext, organization_id: str | None,
+    query: str, archived: bool, cursor: str | None,
+) -> tuple[list[SourceSchema], str | None]:
+    org = require_organization(db, auth=auth, organization_id=organization_id)
+    scope = Source.archived_at.is_not(None) if archived else Source.archived_at.is_(None)
+    statement = select(Source).where(Source.organization_id == org.id, scope)
+    if query := query.strip():
+        statement = statement.where(or_(
+            Source.name.icontains(query, autoescape=True),
+            Source.original_filename.icontains(query, autoescape=True),
+        ))
+    if cursor:
+        try:
+            timestamp, source_id = urlsafe_b64decode(cursor).decode().split("|", 1)
+            uploaded = datetime.fromisoformat(timestamp)
+            if uploaded.tzinfo is None or not 0 < len(source_id) <= 64:
+                raise ValueError()
+        except (ValueError, UnicodeError, Base64Error) as exc:
+            raise ValueError("Invalid library cursor.") from exc
+        statement = statement.where(tuple_(Source.uploaded_at, Source.id) < (uploaded, source_id))
+
+    page_size = 30
+    rows = list(db.scalars(
+        statement.order_by(Source.uploaded_at.desc(), Source.id.desc()).limit(page_size + 1),
+    ))
+    shown = rows[:page_size]
+    next_cursor = None
+    if len(rows) > page_size:
+        last = shown[-1]
+        next_cursor = urlsafe_b64encode(f"{last.uploaded_at.isoformat()}|{last.id}".encode()).decode()
+    return [_serialize_source(source, []) for source in shown], next_cursor
+
+
+def passage_locator(chunk: SourceChunk) -> PassageLocator | None:
+    if chunk.locator_kind is not None:
+        return PassageLocator(kind=chunk.locator_kind, start=chunk.locator_start, end=chunk.locator_end)
+    page = chunk.pdf_page
+    return PassageLocator(kind="page", start=page, end=page) if page and page > 0 else None
+
+
+def active_passages(statement):
+    return statement.join(ExtractionRevision, ExtractionRevision.id == SourceChunk.revision_id).where(
+        ExtractionRevision.superseded_at.is_(None),
+    )
+
+
+def eligible_passages(statement):
+    return active_passages(statement).where(
+        Source.status == SourceStatus.COMPLETED.value,
+        Source.archived_at.is_(None),
+        or_(Source.has_original, SourceChunk.metadata_["verbatim"].as_boolean().is_(True)),
+    )
+
+
+def lock_available_passages(db: Session, organization_id: str, passage_ids: set[int]) -> list[SourceChunk]:
+    """Lock each source before checking that new citations still point to current evidence."""
+    if not passage_ids:
+        return []
+    candidates = select(SourceChunk).join(Source, Source.id == SourceChunk.source_id).where(
+        Source.organization_id == organization_id, SourceChunk.id.in_(passage_ids),
+    )
+    db.scalars(
+        select(Source.id).where(Source.id.in_(candidates.with_only_columns(SourceChunk.source_id)))
+        .order_by(Source.id).with_for_update(read=True, of=Source)
+    ).all()
+    return list(db.scalars(eligible_passages(candidates)))
+
+
+def serialize_passage(source: Source, chunk: SourceChunk) -> EvidenceReferenceSchema:
+    locator = passage_locator(chunk)
+    return EvidenceReferenceSchema(
+        id=f"chunk-{chunk.id}",
+        organization_id=source.organization_id,
+        source_id=source.id,
+        revision_id=chunk.revision_id,
+        source_chunk_id=chunk.id,
+        document_code=source.metadata_.get("code") or source.id,
+        document_title=source.name,
+        page_number=chunk.page_number,
+        locator=locator,
+        pdf_page=locator.start if locator and locator.kind == "page" else None,
+        section=chunk.chapter_section,
+        heading=chunk.heading,
+        excerpt=chunk.content,
+        verbatim=chunk.verbatim,
+        captured_at=_format_iso(source.uploaded_at),
+        publication_date=source.publication_date,
+    )
+
+
+def get_passage_detail(
+    db: Session, *, auth: AuthContext, organization_id: str, source_id: str, chunk_id: int,
+) -> PassageDetailSchema:
+    org = require_organization(db, auth=auth, organization_id=organization_id)
+    match = db.execute(
+        select(Source, SourceChunk, ExtractionRevision.superseded_at)
+        .join(SourceChunk, SourceChunk.source_id == Source.id)
+        .join(ExtractionRevision, ExtractionRevision.id == SourceChunk.revision_id)
+        .where(Source.organization_id == org.id, Source.id == source_id, SourceChunk.id == chunk_id)
+    ).one_or_none()
+    if match is None:
+        raise NotFoundError("This passage is unavailable.")
+    source, chunk, superseded_at = match
+    neighbors = select(SourceChunk).where(SourceChunk.revision_id == chunk.revision_id)
+    index = SourceChunk.chunk_index
+    previous = db.scalar(neighbors.where(index < chunk.chunk_index).order_by(index.desc()).limit(1))
+    following = db.scalar(neighbors.where(index > chunk.chunk_index).order_by(index).limit(1))
+    return PassageDetailSchema(
+        source=_serialize_source(source, []),
+        passage=serialize_passage(source, chunk),
+        previous=serialize_passage(source, previous) if previous is not None else None,
+        following=serialize_passage(source, following) if following is not None else None,
+        superseded=superseded_at is not None,
+    )
 
 
 def get_source_record(
@@ -587,7 +339,7 @@ def get_source(
     chunks: Sequence[SourceChunk] = []
     if include_chunks:
         chunks = db.scalars(
-            select(SourceChunk)
+            active_passages(select(SourceChunk))
             .where(SourceChunk.source_id == source.id)
             .order_by(SourceChunk.chunk_index.asc())
         ).all()
@@ -596,17 +348,7 @@ def get_source(
 
 def _serialize_source(src: Source, src_chunks: Sequence[SourceChunk]) -> SourceSchema:
     meta = src.metadata_ or {}
-    extracted = [
-        ExtractedEntityPreviewSchema.model_validate(item)
-        for item in meta.get("extractedEntities", [])
-        if isinstance(item, dict)
-    ]
-    proposed = [
-        ProposedRelationshipPreviewSchema.model_validate(item)
-        for item in meta.get("proposedRelationships", [])
-        if isinstance(item, dict)
-    ]
-    has_original = meta.get("hasOriginal", False)
+    has_original = src.has_original
     return SourceSchema(
         id=src.id,
         code=str(meta.get("code") or src.id),
@@ -630,16 +372,16 @@ def _serialize_source(src: Source, src_chunks: Sequence[SourceChunk]) -> SourceS
             else None
         ),
         page_count=meta.get("pageCount"),
+        pages_without_text=meta.get("pagesWithoutText"),
         error_message=src.error_message,
         has_original=has_original,
         archived_at=_format_iso(src.archived_at) if src.archived_at is not None else None,
-        extracted_entities=extracted,
-        proposed_relationships=proposed,
         chunks=[
             SourceChunkSchema(
                 id=chunk.id,
                 chunk_index=chunk.chunk_index,
                 page_number=chunk.page_number,
+                locator=passage_locator(chunk),
                 pdf_page=chunk.pdf_page,
                 verbatim=chunk.verbatim,
                 chapter_section=chunk.chapter_section,
@@ -650,95 +392,6 @@ def _serialize_source(src: Source, src_chunks: Sequence[SourceChunk]) -> SourceS
         ],
         raw_excerpt="" if has_original else "\n\n".join(chunk.content for chunk in src_chunks),
     )
-
-
-def list_timeline_events(
-    db: Session,
-    *,
-    auth: AuthContext,
-    organization_id: str | None = None,
-    department: str | None = None,
-    event_type: str | None = None,
-    search: str | None = None,
-    start_date: datetime | None = None,
-    end_date: datetime | None = None,
-) -> list[EventSchema]:
-    """List chronological organizational events scoped to an authorized organization."""
-    org = require_organization(db, auth=auth, organization_id=organization_id)
-    stmt = select(Event).where(Event.organization_id == org.id)
-
-    if department and department.lower() != "all":
-        stmt = stmt.where(Event.department == department.strip())
-    if event_type and event_type.lower() != "all":
-        stmt = stmt.where(Event.type == event_type.strip())
-    if start_date is not None:
-        stmt = stmt.where(Event.occurred_at >= start_date)
-    if end_date is not None:
-        stmt = stmt.where(Event.occurred_at <= end_date)
-    if search and search.strip():
-        pattern = f"%{search.strip()}%"
-        stmt = stmt.where(
-            or_(
-                Event.title.ilike(pattern),
-                Event.description.ilike(pattern),
-                Event.department.ilike(pattern),
-            )
-        )
-
-    stmt = stmt.order_by(Event.occurred_at.desc(), Event.id.asc())
-    events = list(db.scalars(stmt).all())
-    if not events:
-        return []
-
-    event_ids = [e.id for e in events]
-    links = db.scalars(
-        select(EventEntity)
-        .where(EventEntity.event_id.in_(event_ids))
-        .order_by(EventEntity.event_id.asc(), EventEntity.entity_id.asc())
-    ).all()
-
-    primary_by_event: dict[str, str] = {}
-    related_by_event: dict[str, list[str]] = {}
-    for link in links:
-        if link.role == "primary" and link.event_id not in primary_by_event:
-            primary_by_event[link.event_id] = link.entity_id
-        else:
-            related_by_event.setdefault(link.event_id, []).append(link.entity_id)
-
-    results: list[EventSchema] = []
-    for ev in events:
-        meta = ev.metadata_ or {}
-        shift_raw = meta.get("assumptionShift")
-        shift = (
-            AssumptionShiftSchema.model_validate(shift_raw)
-            if isinstance(shift_raw, dict)
-            else None
-        )
-        related = related_by_event.get(ev.id, [])
-        primary = primary_by_event.get(ev.id) or (related[0] if related else "")
-
-        results.append(
-            EventSchema(
-                id=ev.id,
-                timestamp=_format_iso(ev.occurred_at),
-                display_date=str(
-                    meta.get("displayDate") or ev.occurred_at.strftime("%b %d, %Y")
-                ),
-                display_time=str(
-                    meta.get("displayTime") or ev.occurred_at.strftime("%H:%M")
-                ),
-                title=ev.title,
-                summary=ev.description,
-                category=ev.type,
-                department=ev.department or "Management",
-                primary_entity_id=primary,
-                related_entity_ids=related,
-                actor_name=meta.get("actorName"),
-                evidence_code=meta.get("evidenceCode"),
-                assumption_shift=shift,
-            )
-        )
-    return results
 
 
 def _serialize_insight(
@@ -768,8 +421,10 @@ def _serialize_insight(
         chunk = _linked_chunk(ev, chunk_map)
         evidence_items.append(
             InsightEvidenceItemSchema(
+                id=ev.id,
                 source_id=ev.source_id,
                 source_chunk_id=chunk.id if chunk is not None else None,
+                locator=passage_locator(chunk) if chunk is not None else None,
                 evidence_role=ev.evidence_role,  # type: ignore[arg-type]
                 evidence_classification=ev.evidence_classification,  # type: ignore[arg-type]
                 page_number=chunk.page_number if chunk is not None else ev.page_number,
@@ -792,7 +447,7 @@ def _serialize_insight(
         severity=insight.severity,  # type: ignore[arg-type]
         status=insight.status,  # type: ignore[arg-type]
         detected_at=str(meta.get("detectedAt") or _format_iso(insight.created_at)),
-        department=str(meta.get("department") or "Safety Oversight"),
+        department=str(meta.get("department") or "Unassigned"),
         summary=insight.description,
         reasoning=str(meta.get("reasoning") or ""),
         original_assumption=InsightAssumptionSideSchema.model_validate(orig_raw),
@@ -950,11 +605,7 @@ def write_finding(
     current_ids = {link.source_chunk_id for link in links if link.source_chunk_id is not None}
     requested_ids = set(payload.chunk_ids) if payload.chunk_ids is not None else current_ids
     additions = requested_ids - current_ids
-    chunks = db.scalars(
-        select(SourceChunk).join(Source, Source.id == SourceChunk.source_id).where(
-            Source.organization_id == insight.organization_id, Source.archived_at.is_(None), SourceChunk.id.in_(additions),
-        )
-    ).all() if additions else []
+    chunks = lock_available_passages(db, insight.organization_id, additions)
     if {chunk.id for chunk in chunks} != additions:
         raise ValueError("Choose available passages from this workspace.")
 
@@ -972,7 +623,8 @@ def write_finding(
             db.delete(link)
     for chunk in chunks:
         db.add(InsightEvidence(
-            insight_id=insight.id, source_id=chunk.source_id, source_chunk_id=chunk.id,
+            organization_id=insight.organization_id, insight_id=insight.id,
+            source_id=chunk.source_id, source_chunk_id=chunk.id,
             evidence_role="contextual",
         ))
     db.commit()
@@ -997,49 +649,4 @@ def get_workspace(
         organizations=list_organizations_for_auth(db, auth=auth),
         sources=list_sources(db, auth=auth, organization_id=organization.id, include_curated_text=False, include_archived=True),
         insights=list_insights(db, auth=auth, organization_id=organization.id, include_archived=True),
-    )
-
-
-def get_overview(
-    db: Session,
-    *,
-    auth: AuthContext,
-    organization_id: str | None = None,
-) -> OverviewResponse:
-    """Return workspace overview dataset and real PostgreSQL-computed counts."""
-    org = get_organization(db, auth=auth, organization_id=organization_id)
-    orgs = list_organizations_for_auth(db, auth=auth)
-    graph = get_graph(db, auth=auth, organization_id=org.id)
-    sources = list_sources(db, auth=auth, organization_id=org.id)
-    events = list_timeline_events(db, auth=auth, organization_id=org.id)
-    insights = list_insights(db, auth=auth, organization_id=org.id)
-
-    evidence_supported = sum(
-        1 for rel in graph.relationships if rel.evidence_status == "supported"
-    )
-    open_insights = sum(1 for ins in insights if ins.status == "open")
-    recent_decisions = [e for e in graph.entities if e.type == "decision"]
-
-    stats = OverviewStatsSchema(
-        total_entities=len(graph.entities),
-        total_relationships=len(graph.relationships),
-        evidence_supported_relationships=evidence_supported,
-        total_sources=len(sources),
-        total_events=len(events),
-        open_insights=open_insights,
-    )
-
-    return OverviewResponse(
-        organization=org,
-        organizations=orgs,
-        entities=graph.entities,
-        relationships=graph.relationships,
-        sources=sources,
-        events=events,
-        insights=insights,
-        conversations=[],
-        notifications=[],
-        stats=stats,
-        recent_decisions=recent_decisions,
-        recent_events=events[:4],
     )

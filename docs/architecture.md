@@ -1,33 +1,58 @@
 # Architecture
 
-The application runs as a React client, a FastAPI service, and a PostgreSQL database. In development, Vite proxies `/api/v1` to FastAPI.
+The app runs as a React client, a FastAPI service, and PostgreSQL. Vite proxies `/api` to FastAPI in local development.
 
 ```text
-Curated manifests and cached records  -> case import    --+
-Browser multipart uploads            -> local extraction +-> PostgreSQL
-Browser React workspace              <-> FastAPI       <-+
+React pages → typed API client → FastAPI routes → application services
+                                                     ├─ PostgreSQL
+                                                     └─ private directory or S3
 ```
 
-## Documents, decisions, and evidence
+| Component | Responsibility |
+| --- | --- |
+| `frontend/src/pages` | Workspace overview, documents, search, and account screens |
+| `frontend/src/services/api` | HTTP contracts, session requests, and CSRF headers |
+| `backend/app/api/v1` | Request validation, authorization dependencies, and response contracts |
+| `backend/app/services` | Workspace access, document intake, evidence search, and findings |
+| `backend/app/models`, `backend/alembic` | Persistence and schema migrations |
 
-- `sources` stores document metadata and SHA-256 checksums. `source_originals` stores original user uploads separately from metadata so ordinary reads do not load file bytes. `source_chunks` stores the extracted text with stable IDs and PDF page positions where available.
-- Uploads extract text synchronously using the existing PDF parser or UTF-8 decoding. The server commits metadata, original bytes, and passages in one transaction. A workspace-scoped content checksum determines the source ID, so retried and concurrent identical uploads resolve to the same record. Uploading text leaves the graph and findings untouched.
-- The case-study import reads versioned manifests and local copies of public records. It validates short anchors and matches the complete text for excerpts marked verbatim. Other curated passages are summaries. Evidence references use the stored chunk as the source of its text and location when one is linked. The retrieval checksum covers the downloaded file, and the anchor check covers the text string specified by the manifest.
-- Relationship evidence and insight evidence point to sources and chunks. Relationship review status, evidence availability, and the type of evidence are separate fields. Analyst findings use a distinct classification from primary records.
-- The browser opens a lightweight workspace response with findings and document summaries. Document passages, timeline entries, and connections load on demand. The graph visualization is a separate browser chunk. The URL identifies the workspace and selected finding or record, and the original download has its own authorized route.
+## Access
 
-## Access and operations
+Workspaces use an organization ID and a membership with an owner, admin, member, or viewer role. The server checks membership on each business request. Accounts use Argon2id password hashes and server-managed sessions. The browser receives an HttpOnly session cookie. Mutations and evidence search require a trusted Origin and session-bound CSRF token.
 
-Application accounts are provisioned by the CLI. Passwords are hashed with Argon2id. The server stores hashes of opaque session tokens and issues an HttpOnly cookie. Mutations check Origin and a session-bound CSRF token, and all business routes check organization membership. Owners, admins, and members can upload. Viewers can read records and download files within their workspace.
+## Sources and citations
 
-Uploads use the existing PostgreSQL service and no separate file store or queue. For any public deployment, set a request-body limit at the HTTP ingress as well as the application file limit.
+`sources` is the logical document. `evidence_artifacts` references its immutable original and records workspace, checksum, exact byte count, MIME type, and basename. Original bytes live in a private directory or private S3 bucket behind the same streaming interface. The source and artifact join uses the workspace and source IDs. A unique workspace/checksum pair deduplicates exact bytes.
 
-## Evidence search and comparison
+Intake hashes a bounded temporary file before parsing. After successful extraction, it takes a PostgreSQL transaction advisory lock for the object key, checks again for a duplicate, and publishes or verifies the private object. One database transaction makes the source, original reference, extraction revision, and passages visible. Retry reuses a verified orphan from a failed transaction. Maintenance takes the same lock and checks database references before deleting an orphan. Legacy originals are migrated by a resumable command and remain downloadable through a fallback during rollout.
 
-**Find passages** runs a PostgreSQL full-text query limited to the selected workspace documents. It considers uploaded text and verified excerpts from the curated case, excludes curated summaries, and returns at most three passages per document and twelve passages overall. The browser can open any match through the same evidence view used by the case and connections.
+`extraction_revisions` records pipeline version and delimiter. `source_chunks` stores immutable passage IDs, order, text, and typed page, line, or record locators. The revision foreign key enforces source identity. A single active revision contributes new results. Existing findings can still resolve passages from earlier revisions and archived sources.
 
-**Compare with Gemini** is a separate user action. The service sends the question and the retrieved passages in one bounded server-side HTTP call. Pydantic checks the three stages and rejects claims without citations. The server rejects citations outside the retrieved set and resolves all displayed passages and locations from PostgreSQL. A cited claim still needs human review. Live comparison needs a server-side `GEMINI_API_KEY`. Configure `GEMINI_MODEL` if using a different model from the default. Local search and tests use no Google credentials.
+## Evidence search
 
-## Workspace UI
+PostgreSQL full-text search ranks passages for selected documents in the authorized workspace, using a generated search vector and GIN index. It returns up to three passages per source and twelve overall. The document library reads paginated source summaries. Source detail uses metadata, with original and search actions.
 
-Case, Compare, Timeline, Documents, Connections, and Account share the workspace header, page headings, controls, row styles, and feedback states. The relationship map is optional and loads only when opened. Case evidence and comparison results use the same passage list and evidence dialog.
+Decision matching can combine full-text ranking and exact pgvector cosine ranking. The CPU worker indexes token windows as derived data keyed to the original passage and artifact version. Query eligibility is checked against the workspace, source selection, and active extraction revision. A missing index or model falls back to keyword results.
+
+## Decisions and incidents
+
+Decisions have a workspace-owned identity and a pointer to their active version. An open review holds proposed fields and evidence and is bound to the current version. The decision row serializes edits and outcomes. Revision tokens reject stale writes. Approvals write the outcome, version, and pointer in one transaction. Reaffirming or deferring writes an outcome against the existing version.
+
+Incident, review, and version citations use the same source and passage ownership checks as findings. The record matcher ranks explicit review links and exact asset or lot identifiers ahead of full-text hits.
+
+## External comparison
+
+An organization-level approval gates Gemini. A preview binds the editor, review, active version, selected passage IDs, provider configuration and content digest. Approval expires after ten minutes. The app rechecks those constraints and consumes the request before the network call. Gemini receives the approved decision context and selected excerpts, with request-local citation labels.
+
+Generation runs independently of review outcomes. The response validator resolves labels to the supplied passage IDs and checks quotes against the outgoing excerpt. The app stores preview metadata for expiry and rate limits. Prompts and model answers are handled in memory.
+
+
+## Decision lifecycle
+
+Approved snapshots remain immutable. A review outcome changes applicability and closes the review in one transaction. The decision row serializes review writes and archive operations. An archive event records the actor and time in the transaction that changes visibility. The current pointer remains available for history after expiry or revocation. Due state is calculated from UTC calendar dates when the record is read.
+
+## Ask Memory
+
+PostgreSQL supplies passage, decision version, and incident evidence under the current workspace scope. Document search shares the existing keyword and optional semantic pipeline. The result keeps the three ranked groups and their stable citation locations.
+
+Ask Memory and decision comparisons share the Google SDK and workspace request ceiling. Their workspace consents are independent. An Ask Memory approval stores actor and workspace IDs, reference keys, configuration, a digest, and expiration. The server reconstructs and verifies the outgoing payload, consumes the approval in a transaction, releases locks during inference, then rechecks eligibility. Generated claims and their exact quotes are validated against the selected excerpts before being returned.

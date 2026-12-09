@@ -8,7 +8,9 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Identity,
+    Index,
     Integer,
     String,
     Text,
@@ -150,6 +152,15 @@ class InsightEvidence(Base):
 
     __tablename__ = "insight_evidence"
     __table_args__ = (
+        Index("ix_insight_evidence_organization_id", "organization_id", "source_id"),
+        ForeignKeyConstraint(
+            ["organization_id", "insight_id"], ["memory_insights.organization_id", "memory_insights.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "source_id"], ["sources.organization_id", "sources.id"], ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(["source_id", "source_chunk_id"], ["source_chunks.source_id", "source_chunks.id"]),
         UniqueConstraint(
             "insight_id", "source_id", "source_chunk_id", "evidence_role",
             name="uq_insight_evidence_passage_role", postgresql_nulls_not_distinct=True,
@@ -165,22 +176,10 @@ class InsightEvidence(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
-    insight_id: Mapped[str] = mapped_column(
-        String(64),
-        ForeignKey("memory_insights.id", ondelete="CASCADE"),
-        nullable=False,
-    )
-    source_id: Mapped[str] = mapped_column(
-        String(64),
-        ForeignKey("sources.id", ondelete="CASCADE"),
-        nullable=False,
-    )
-    source_chunk_id: Mapped[int | None] = mapped_column(
-        Integer,
-        ForeignKey("source_chunks.id", ondelete="SET NULL"),
-        nullable=True,
-        index=True,
-    )
+    organization_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    insight_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    source_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    source_chunk_id: Mapped[int | None] = mapped_column(Integer, index=True)
     evidence_role: Mapped[str] = mapped_column(
         String(32),
         nullable=False,

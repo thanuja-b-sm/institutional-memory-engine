@@ -1,6 +1,6 @@
 """Canonical camelCase Pydantic schemas aligned with frontend TypeScript contracts."""
 
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, StringConstraints
 
@@ -18,13 +18,6 @@ class OrganizationSchema(CamelModel):
     region: str = ""
 
 
-class LayoutHintSchema(CamelModel):
-    """Deterministic canvas coordinates for Cytoscape preset layout."""
-
-    x: float
-    y: float
-
-
 EvidenceClassificationLiteral = Literal[
     "documented_fact",
     "investigation_finding",
@@ -35,14 +28,23 @@ EvidenceClassificationLiteral = Literal[
 ]
 
 
+class PassageLocator(CamelModel):
+    kind: Literal["page", "line", "record"]
+    start: int
+    end: int
+
+
 class EvidenceReferenceSchema(CamelModel):
-    """Source citation anchor attached to an entity or relationship."""
+    """Stored passage and its source locator."""
 
     id: str
     source_id: str
-    source_chunk_id: int | None = None
+    source_chunk_id: int
+    organization_id: str
+    revision_id: int
     document_code: str
     document_title: str
+    locator: PassageLocator | None = None
     page_number: int | None = None
     pdf_page: int | None = None
     verbatim: bool = False
@@ -54,92 +56,12 @@ class EvidenceReferenceSchema(CamelModel):
     captured_at: str
 
 
-class EntitySchema(CamelModel):
-    """Organizational knowledge graph node."""
-
-    id: str
-    code: str
-    name: str
-    type: str
-    department: str
-    description: str
-    role: str | None = None
-    status: str | None = None
-    created_at: str
-    updated_at: str
-    metadata: dict[str, str] = Field(default_factory=dict)
-    evidence_refs: list[EvidenceReferenceSchema] = Field(default_factory=list)
-    layout_hint: LayoutHintSchema | None = None
-
-
-class RelationshipSchema(CamelModel):
-    """Directional knowledge graph edge with separate review and evidence states."""
-
-    id: str
-    source_id: str
-    target_id: str
-    source_entity_id: str
-    target_entity_id: str
-    type: str
-    label: str
-    description: str
-    verified: bool
-    review_status: Literal["proposed", "verified", "rejected"]
-    evidence_status: Literal["supported", "missing", "unavailable"]
-    confidence: float | None = None
-    created_at: str
-    metadata: dict[str, Any] = Field(default_factory=dict)
-    evidence_ref: EvidenceReferenceSchema | None = None
-
-
-class GraphResponse(CamelModel):
-    """Knowledge graph node and edge collection."""
-
-    entities: list[EntitySchema]
-    relationships: list[RelationshipSchema]
-
-
-class ConnectedEntityItem(CamelModel):
-    """Directed relationship neighbor entry for EntityDetailResponse."""
-
-    entity: EntitySchema
-    relationship: RelationshipSchema
-    direction: Literal["outgoing", "incoming"]
-
-
-class EntityDetailResponse(CamelModel):
-    """Entity detail view including 1-hop connections and supporting records."""
-
-    entity: EntitySchema
-    connected_entities: list[ConnectedEntityItem]
-    related_decisions: list[EntitySchema]
-    supporting_documents: list[EntitySchema]
-
-
-class ExtractedEntityPreviewSchema(CamelModel):
-    """Entity extraction preview metadata attached to a source."""
-
-    code: str
-    name: str
-    type: str
-    department: str
-    matched_entity_id: str | None = None
-
-
-class ProposedRelationshipPreviewSchema(CamelModel):
-    """Proposed relationship preview metadata attached to a source."""
-
-    source_code: str
-    relation_type: str
-    target_code: str
-    rationale: str
-
-
 class SourceChunkSchema(CamelModel):
     """Extracted passage with exact document citation locators."""
 
     id: int
     chunk_index: int
+    locator: PassageLocator | None = None
     page_number: int | None = None
     pdf_page: int | None = None
     verbatim: bool = False
@@ -169,40 +91,37 @@ class SourceSchema(CamelModel):
     checksum_sha256: str | None = None
     retrieved_at: str | None = None
     page_count: int | None = None
+    pages_without_text: int | None = None
     error_message: str | None = None
     archived_at: str | None = None
     has_original: bool = False
-    extracted_entities: list[ExtractedEntityPreviewSchema] = Field(default_factory=list)
-    proposed_relationships: list[ProposedRelationshipPreviewSchema] = Field(
-        default_factory=list
-    )
     chunks: list[SourceChunkSchema] = Field(default_factory=list)
     raw_excerpt: str = ""
 
 
-class AssumptionShiftSchema(CamelModel):
-    """Previous vs. observed assumption shift on a timeline event."""
-
-    previous: str
-    observed: str
+class IntakeSourceSchema(SourceSchema):
+    intake_outcome: Literal["created", "duplicate"]
 
 
-class EventSchema(CamelModel):
-    """Chronological organizational event."""
+class PassageDetailSchema(CamelModel):
+    source: SourceSchema
+    passage: EvidenceReferenceSchema
+    previous: EvidenceReferenceSchema | None
+    following: EvidenceReferenceSchema | None
+    superseded: bool
 
-    id: str
-    timestamp: str
-    display_date: str
-    display_time: str
-    title: str
-    summary: str
-    category: str
-    department: str
-    primary_entity_id: str
-    related_entity_ids: list[str] = Field(default_factory=list)
-    actor_name: str | None = None
-    evidence_code: str | None = None
-    assumption_shift: AssumptionShiftSchema | None = None
+
+class IntakePolicySchema(CamelModel):
+    file_bytes: dict[str, int]
+    pdf_pages: int
+    note_bytes: int
+    queue_files: int
+
+
+class SourceLibrarySchema(CamelModel):
+    sources: list[SourceSchema]
+    next_cursor: str | None
+    policy: IntakePolicySchema
 
 
 class InsightAssumptionSideSchema(CamelModel):
@@ -219,8 +138,10 @@ class InsightAssumptionSideSchema(CamelModel):
 class InsightEvidenceItemSchema(CamelModel):
     """Provenance record linking a MemoryInsight to a Source / SourceChunk."""
 
+    id: int
     source_id: str
     source_chunk_id: int | None = None
+    locator: PassageLocator | None = None
     evidence_role: Literal["supports", "challenges", "contextual"]
     evidence_classification: EvidenceClassificationLiteral = "unknown"
     page_number: int | None = None
@@ -280,33 +201,9 @@ class FindingWriteRequest(CamelModel):
     chunk_ids: list[Annotated[int, Field(gt=0)]] | None = Field(default=None, max_length=24)
 
 
-class OverviewStatsSchema(CamelModel):
-    """Database-computed workspace overview metrics."""
-
-    total_entities: int
-    total_relationships: int
-    evidence_supported_relationships: int
-    total_sources: int
-    total_events: int
-    open_insights: int
-
-
 class WorkspaceResponse(CamelModel):
-    """Findings and document summaries needed to open a case."""
+    """Findings and document summaries for a workspace."""
     organization: OrganizationSchema
     organizations: list[OrganizationSchema]
     sources: list[SourceSchema]
     insights: list[InsightSchema]
-
-
-class OverviewResponse(WorkspaceResponse):
-    """Full workspace overview for existing API clients."""
-
-    entities: list[EntitySchema]
-    relationships: list[RelationshipSchema]
-    events: list[EventSchema]
-    conversations: list[Any] = Field(default_factory=list)
-    notifications: list[Any] = Field(default_factory=list)
-    stats: OverviewStatsSchema
-    recent_decisions: list[EntitySchema] = Field(default_factory=list)
-    recent_events: list[EventSchema] = Field(default_factory=list)

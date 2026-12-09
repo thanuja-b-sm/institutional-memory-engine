@@ -1,42 +1,50 @@
+import type { AskMemoryApi } from '../../types/askMemory';
+import type { DecisionApi } from '../../types/decision';
 import {
-  ComparisonRequest,
-  ComparisonResult,
+  EvidenceSearchRequest,
+  EvidenceSearchResult,
   DocumentUpdate,
-  EntityDetailData,
   FindingWrite,
-  GraphData,
   MemoryInsight,
   Organization,
-  OrganizationalEvent,
-  OverviewData,
+  PassageDetail,
   Source,
-  TimelineFilters,
   UpdateInsightStatusRequest,
   UploadSourceInput,
+  IntakeSource,
+  NoteSourceInput,
+  SourceLibrary,
   WorkspaceData,
+  WorkspaceMember,
+  ManagedWorkspaceRole,
 } from '../../types/memory';
 
 /**
  * Authoritative frontend API contract backed exclusively by the FastAPI PostgreSQL backend.
  */
-export interface MemoryApi {
+export interface MemoryApi extends DecisionApi, AskMemoryApi {
+  renameWorkspace(workspace: string, name: string): Promise<Organization>;
+  listMembers(workspace: string, signal: AbortSignal): Promise<{ members: WorkspaceMember[] }>;
+  assignMember(workspace: string, email: string, role: ManagedWorkspaceRole): Promise<WorkspaceMember>;
+  changeMemberRole(workspace: string, id: string, role: ManagedWorkspaceRole): Promise<WorkspaceMember>;
+  removeMember(workspace: string, id: string): Promise<void>;
   createWorkspace(name: string): Promise<Organization>;
   getOrganization(organizationId?: string): Promise<Organization>;
-  getOverview(organizationId?: string): Promise<OverviewData>;
   getWorkspace(organizationId: string, signal: AbortSignal): Promise<WorkspaceData>;
-  getGraph(organizationId?: string, signal?: AbortSignal): Promise<GraphData>;
-  getEntity(entityId: string, organizationId?: string): Promise<EntityDetailData>;
-  getEntityNeighborhood(entityId: string, organizationId?: string): Promise<GraphData>;
   getSources(organizationId?: string): Promise<Source[]>;
   getSource(sourceId: string, organizationId: string, signal: AbortSignal): Promise<Source>;
+  getPassage(sourceId: string, passageId: string, organizationId: string, signal: AbortSignal): Promise<PassageDetail>;
   getSourceDownloadUrl(sourceId: string, organizationId: string): string;
   updateDocument(workspace: string, id: string, update: DocumentUpdate): Promise<Source>;
   archiveDocument(workspace: string, id: string): Promise<Source>;
   writeFinding(workspace: string, input: FindingWrite, id?: string): Promise<MemoryInsight>;
   setFindingArchived(workspace: string, id: string, archived: boolean): Promise<MemoryInsight>;
-  uploadSource(input: UploadSourceInput): Promise<Source>;
-  compareRecords(request: ComparisonRequest, signal: AbortSignal): Promise<ComparisonResult>;
-  getTimeline(filters?: TimelineFilters, signal?: AbortSignal): Promise<OrganizationalEvent[]>;
+  uploadSource(input: UploadSourceInput): Promise<IntakeSource>;
+  createNote(input: NoteSourceInput): Promise<IntakeSource>;
+  getSourceLibrary(workspace: string, options: {
+    query?: string; archived?: boolean; cursor?: string; signal: AbortSignal;
+  }): Promise<SourceLibrary>;
+  searchEvidence(request: EvidenceSearchRequest, signal: AbortSignal): Promise<EvidenceSearchResult>;
   getInsights(organizationId?: string): Promise<MemoryInsight[]>;
   updateInsightStatus(
     insightId: string,

@@ -1,50 +1,80 @@
-# How to use Institutional Memory
+# End-to-end user guide
 
-Institutional Memory is a workspace for a team's records and the evidence behind decisions. A library can store lending procedures, a support team can store escalation policies, and an engineering team can store decisions and incident reviews. Each workspace uses the same screens.
+[Local runbook](TEAM_SETUP.md) · [Progress tracker](ROADMAP.md) · [Requirements](requirements.md)
 
-## Start with your own workspace
+## 1. Sign in and open a workspace · B01
 
-Sign in with the email and password your workspace operator gave you. To create a workspace as an owner or admin, open the workspace menu, choose **New workspace**, and enter its name. The new workspace opens immediately. Use the same menu to switch between workspaces. The bundled public-record investigation is optional sample data.
+An operator [provisions the first workspace and owner](DATABASE_MIGRATIONS.md#provision-the-first-workspace-and-owner). Sign in at [the local app](http://127.0.0.1:5173) and choose **Dispatch** from the workspace menu. Owners and admins can also select **New workspace**. [B01](ROADMAP.md#b01--clean-repository-baseline)
 
-A local operator with database access can create an empty workspace and give an existing active app account owner access. Run this from the repository root after applying migrations.
+### Start from Overview
 
-```bash
-PYTHONPATH=backend backend/.venv/bin/python -m app.create_workspace \
-  --name "Library operations" --slug library-operations \
-  --owner-email owner@example.com
+Open **Needs attention** to find unreviewed findings, open or due decision reviews, and documents with processing errors. Select a row to open its record. Older findings are under **Saved findings**, including a separate archived list.
+
+Use **Ask Memory** to ask across the workspace. Editors can also select **Add evidence**, **New finding**, or **Log incident** directly. **Recent workspace records** shows the latest active documents and findings. Older imported records may show **Date unavailable**.
+
+## 2. Manage access · W01
+
+Open the workspace menu, then **Workspace settings**. To rename Dispatch, enter **Dispatch QA** and select **Save name**.
+
+In **Members**, enter the email of an existing account, such as `teammate@example.com`, choose **Viewer**, and select **Add member**. Viewers can search, read, and download. Change the role to **Member** to allow uploads and finding edits. To revoke access, choose **Remove**, then **Confirm removal**. The change applies on the teammate’s next request. If the teammate opens a workspace link and sees an access message after being added, select **Refresh access**. [W01](ROADMAP.md#w01--workspace-management) · [WS-01](requirements.md#1-ws-01--workspace-access)
+
+## 3. Add and find evidence · EV-01
+
+Open **Documents** and choose **Add evidence**. Drop or choose up to five files and select **Upload**. Use PDF with selectable text, UTF-8 TXT, CSV, or TSV. Select **Semicolon** for CSV exports that use semicolons. TSV always uses tabs. The uploader shows the effective file sizes and PDF page limit before submission.
+
+Check each result. **Ready for search** opens the new source. **Already added** opens the existing one. To correct a rejected input, remove it from the queue and choose the corrected file. Use **Retry** for an interrupted transfer. If a PDF needs OCR, run OCR in a tool you trust and upload the searchable PDF.
+
+You can also select **Write or paste a note**, enter a title and text, and choose **Save note**. Open the result to search the note or download it as TXT.
+
+For a quick check, upload a file named `handover.txt` containing:
+
+```text
+Sign the dispatch log before handing over the closing shift.
 ```
 
-Use the owner's existing app email in the command. Reload and select the new workspace. On an installation without an account, omit `--owner-email` to create the workspace, then provision the first owner.
+Use **Find** in Documents to match the title or filename. Select the source to download the original or search its text. [EV-01 delivery](ROADMAP.md#ev-01--evidence-library-and-intake)
 
-```bash
-PYTHONPATH=backend backend/.venv/bin/python -m app.create_user \
-  --org org-library-operations --role owner \
-  --email owner@example.com --name "Library operator"
-```
+## 4. Search, save, and verify a cited finding
 
-The account script prompts for the password. See the [team setup guide](TEAM_SETUP.md) if the local services or database still need setup.
+1. After intake, select **Find passages** for `handover.txt`. You can also open the source in Documents and select **Search in this source**. Enter `dispatch log`, then press Enter or select the magnifier. To change the documents searched, open the scope control in the composer and choose up to eight.
+2. Check the source title, locator, and excerpt. Select **Read full excerpt** to expand a long excerpt, or open the linked passage to verify the wording in context.
+3. Select **Save as finding**, enter **Verify closing-shift sign-off** as the title and **The handover procedure requires a signed dispatch log.** as the finding. Keep the matching passage selected and save.
+4. Open the finding from **Overview** and select its citation. Check the highlighted passage, its line range, and the surrounding text. Use **Download original** to compare with the uploaded file.
+5. Select **Copy passage link** to share the exact passage with another workspace member. If they need to sign in, the app opens the passage after authentication.
 
-## The day-to-day workflow
+## 5. Review or archive · B01
 
-1. **Overview** shows the current workspace, how to add or search its documents, and any findings available to review.
-2. **Documents** is the library. Upload a PDF with selectable text, TXT, or CSV. Open a document to see its passages, download the original, or choose **Search this document**. A viewer can read and download documents. An owner, admin, or member can upload them.
-3. **Search** finds matching passages in the documents you select. For example, enter *evening book drop* to find the corresponding procedure and handover notes. Open a result to read the passage and its source. This works without a Google key. With Gemini configured, authorized users can request a draft comparison of what was recommended, what changed, and what a later review found. That comparison is a narrower workflow than document search. Check its citations before using the draft.
-4. **Findings** are saved from Overview or from a Search result using **Save as finding**. Choose the supporting passages, then save the finding. From Overview, open a finding to read its sources, edit it, mark it reviewed, archive it, or restore it. Editing a reviewed finding returns it to the open list for another review.
-5. **Graph** opens on the map. Use **Full screen** for more space or **Record list** to browse by name. **Timeline** shows dated records that are already in the workspace. Both may be empty in a new workspace. Uploads add searchable text. Existing graph and timeline records come from imports.
+Open the finding and choose **Mark as reviewed**. Editing its content reopens it for review. In **Documents**, open **Manage document**, select **Archive document**, and confirm. In the library, set **Status** to **Archived** to reopen it. Use **Manage document** to restore it. Existing citations remain readable. [B01](ROADMAP.md#b01--clean-repository-baseline)
 
-Copy the address of an open document, finding, or graph record to share it with a workspace member. The link opens the same record after sign-in.
+For Gemini delivery and retrieval verification, see [R01](ROADMAP.md#r01--matching-and-gemini-review).
 
-## What you can manage in the browser
+## 6. Log incidents and review decisions
 
-| Record | Create and read | Change | Remove |
-| --- | --- | --- | --- |
-| Documents | Upload, open passages, and download the original | Edit title and department | Archive or restore |
-| Findings | Write a finding or save one with supporting passages from Search | Edit text or evidence, mark reviewed, or reopen | Archive or restore |
-| Workspaces | Owners and admins can create a workspace. Members can open a workspace they belong to. | Switch in the workspace menu | Workspace deletion is unavailable |
-| Timeline and graph records | Browse imported records | Browser editing is unavailable | Browser deletion is unavailable |
+Open **Decisions** in the workspace header. Under **Incidents**, choose **Log incident**, enter what happened and when, and add any asset or lot identifiers. Use **Find matches** to open source passages and attach the ones that belong with the incident.
 
-Owners, admins, and members can manage documents and findings. Viewers can open records and search passages. Archived documents leave the active library and Search, and existing citations and original files remain readable. Use **Show archived documents** or **Show archived findings** to restore an item.
+From an incident, choose **Choose a decision to review**. Search by identifier or keywords, then open a match or select a decision from the list. Choose **Review from this incident**. You can also start a review directly from an active decision. To register a decision for the first time, choose **Draft a decision**, fill in its details, and approve the initial version.
 
-## Prototype verification still needed
+Use **Save draft** to continue later. To record an outcome, choose reaffirm, revise, defer, expire, or revoke, then add a reason, and select **Record outcome**. Find earlier versions, reviewers, reasons, and source passages under **Review history**. When another editor saves first, reload the current review and choose which draft to keep before retrying.
 
-Run the upload, search, citation, and review workflow with a teammate’s own records. A live Gemini comparison still needs a configured key and a citation check on the result.
+## 7. Compare evidence with Gemini
+
+A workspace owner or admin can enable **Gemini review assistance** in **Workspace settings** after the server operator configures a key and confirms the workspace is approved for provider use.
+
+Open a review for an approved decision and use **Find matches**. Under **Compare with Gemini**, select up to eight current passages and choose **Preview what will be sent**. Check the exact decision context and excerpts. Choose **Send selected excerpts** to request a comparison, then open the citations to check the findings against the original passages. Use **Evidence still needed** to see gaps. You can record a manual outcome if evidence is insufficient or Gemini is unavailable.
+
+
+## 8. Find and verify a decision
+
+1. Open **Decisions**, then select **Filter decisions** in the record toolbar. On desktop, **Find related records** takes you to the matching tools below the register. Apply a lifecycle or review filter, or find decisions by owner, department or process, asset, lot, or effective date. Owner, department, and identifiers use exact matching without regard to letter case.
+2. Open a decision and choose **Why does this decision exist?** to see the approved version, its fields, and linked evidence. The review timeline shows who recorded each outcome and why.
+3. Set a review or expiry date when drafting or revising a decision. Dates are UTC calendar dates. A due indicator calls for attention. An editor records **Expire decision** or **Revoke decision** from an open review and provides a reason.
+4. Archive a draft or a closed-out decision from its detail. Use **Archived only** to find it and **Restore decision** to make it visible again. Archive history records both actions.
+
+## 9. Ask Memory
+
+1. Open **Ask Memory** and enter a question. Use the scope control in the composer to choose evidence types. By default, Ask Memory searches all eligible documents, approved decisions, and incidents. Select up to eight documents to narrow the document scope.
+2. Press Enter or select the arrow to look up local evidence. Use Shift+Enter to add a line. Results show the submitted question and group matches by evidence type. Open a source link to verify the excerpt, locator, or approved decision version.
+3. If your workspace permits Gemini, select up to eight excerpts and choose **Preview for Gemini**. Review the exact question, excerpts, and model, then select **Send to Gemini**. Run the local lookup again after editing the question or scope.
+4. Open the numbered citations beside each answer claim and check **Evidence gaps**. Local results remain available when the provider is unavailable. Editors can use **Save as finding** to write a durable summary with document passage citations.
+
+Ask Memory shows one question and its response at a time. Save durable work as a finding before reloading or signing out.

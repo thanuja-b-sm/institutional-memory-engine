@@ -23,7 +23,6 @@ from app.create_user import main as create_user_cli_main
 from app.create_workspace import create_workspace
 from app.main import create_application
 from app.models import (
-    Entity,
     LoginRateLimit,
     MemoryInsight,
     Organization,
@@ -103,17 +102,6 @@ def auth_env(
                 )
             )
             session.flush()
-            session.add(
-                Entity(
-                    id="OTH-E1",
-                    organization_id="org-other",
-                    type="decision",
-                    name="Isolated Decision",
-                    code="OTH-E1",
-                    department="Finance",
-                    metadata_={},
-                )
-            )
             session.add(
                 MemoryInsight(
                     id="OTH-INS-1",
@@ -252,12 +240,8 @@ def test_anonymous_access_rejected_across_business_endpoints(
         "/api/v1/auth/me",
         "/api/v1/auth/sessions",
         "/api/v1/organization",
-        "/api/v1/overview",
-        "/api/v1/graph",
-        "/api/v1/graph/ENT-1",
-        "/api/v1/graph/ENT-1/neighborhood",
+        "/api/v1/workspace",
         "/api/v1/sources",
-        "/api/v1/timeline",
         "/api/v1/insights",
     ]:
         res = client.get(path)
@@ -266,7 +250,7 @@ def test_anonymous_access_rejected_across_business_endpoints(
     for method, path in [
         ("PATCH", "/api/v1/insights/INS-1"),
         ("POST", "/api/v1/sources/upload"),
-        ("POST", "/api/v1/memory/ask"),
+        ("POST", "/api/v1/memory/search"),
     ]:
         res = client.request(method, path, headers={"Origin": TRUSTED_ORIGIN})
         assert res.status_code == 401
@@ -525,7 +509,7 @@ def test_session_idle_and_absolute_expiration_and_revocation_lifecycle(
             )
             assert sess is not None
             sess.idle_expires_at = utc_now() - timedelta(minutes=1)
-    assert client_user1.get("/api/v1/overview").status_code == 401
+    assert client_user1.get("/api/v1/workspace").status_code == 401
 
     # Logout and logout-all invalidate sessions immediately
     login_a = _login(client_user1, "owner@alpha.test")
@@ -571,9 +555,9 @@ def test_rbac_and_organization_scoping_rules(
     )
 
     # Single-org member cannot bypass org check using org-other ID or org-other record IDs
-    assert client.get("/api/v1/graph?organizationId=org-other").status_code == 403
-    assert client.get("/api/v1/graph?organizationId=org-nonexistent").status_code == 403
-    assert client.get("/api/v1/graph/OTH-E1").status_code == 404
+    assert client.get("/api/v1/workspace?organizationId=org-other").status_code == 403
+    assert client.get("/api/v1/workspace?organizationId=org-nonexistent").status_code == 403
+    assert client.get("/api/v1/insights/OTH-INS-1").status_code == 404
     assert (
         client.patch(
             "/api/v1/insights/OTH-INS-1",
@@ -598,13 +582,12 @@ def test_rbac_and_organization_scoping_rules(
     # Multi-membership user must pass explicit organizationId; only sees authorized orgs
     with TestClient(client.app) as multi_client:
         _login(multi_client, "multi@alpha.test")
-        assert multi_client.get("/api/v1/graph").status_code == 400
-        ov_res = multi_client.get("/api/v1/overview?organizationId=org-other")
+        assert multi_client.get("/api/v1/workspace").status_code == 400
+        ov_res = multi_client.get("/api/v1/workspace?organizationId=org-other")
         assert ov_res.status_code == 200
         ov = ov_res.json()
         assert ov["organization"]["id"] == "org-other"
         assert {o["id"] for o in ov["organizations"]} == {"org-alpha-test", "org-other"}
-        assert [e["id"] for e in ov["entities"]] == ["OTH-E1"]
 
 
 def test_account_provisioning_cli_validation_and_creation(

@@ -10,21 +10,32 @@ readme = "README.md"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "fastapi",
-    "uvicorn[standard]",
+    "uvicorn",
     "pydantic",
     "pydantic-settings",
     "sqlalchemy",
     "psycopg[binary]",
     "alembic",
-    "httpx",
     "python-multipart",
     "pwdlib[argon2]",
     "pypdf",
+    "boto3",
+    "psutil",
+    "pgvector",
+    "google-genai",
+    "httpx2",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest",
+    "httpx",
+]
+
+retrieval = [
+    "fastembed",
+    "huggingface-hub",
+    "tokenizers",
 ]
 
 [tool.setuptools.packages.find]

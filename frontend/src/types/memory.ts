@@ -1,50 +1,4 @@
-export type NavPage =
-  | 'overview'
-  | 'graph'
-  | 'ask'
-  | 'timeline'
-  | 'insights'
-  | 'sources'
-  | 'settings';
-
 export type Department = string;
-
-export type EntityType =
-  | 'organization'
-  | 'program'
-  | 'commission'
-  | 'organizational_unit'
-  | 'mission'
-  | 'incident'
-  | 'technical_component'
-  | 'decision'
-  | 'finding'
-  | 'recommendation'
-  | 'implementation'
-  | 'document'
-  | 'record'
-  | 'risk'
-  | 'person'
-  | 'department'
-  | 'event'
-  | 'assumption'
-  | 'process';
-
-export type SemanticGroup = 'people' | 'evidence' | 'decision' | 'event' | 'risk';
-
-export type RelationshipType =
-  | 'BELONGS_TO'
-  | 'MANAGES'
-  | 'AUTHORED_BY'
-  | 'TRIGGERED'
-  | 'DEPENDS_ON'
-  | 'BASED_ON'
-  | 'DOCUMENTED_IN'
-  | 'CONTRADICTS'
-  | 'IMPACTS'
-  | 'SELECTED'
-  | 'APPROVED_BY'
-  | 'EXECUTES';
 
 export type EvidenceClassification =
   | 'documented_fact'
@@ -54,10 +8,19 @@ export type EvidenceClassification =
   | 'analyst_synthesis'
   | 'unknown';
 
+export interface PassageLocator {
+  kind: 'page' | 'line' | 'record';
+  start: number;
+  end: number;
+}
+
 export interface EvidenceReference {
+  locator?: PassageLocator | null;
   id: string;
   sourceId: string;
   sourceChunkId?: number | null;
+  organizationId?: string | null;
+  revisionId?: number | null;
   documentCode: string;
   documentTitle: string;
   pageNumber?: number | null;
@@ -71,60 +34,11 @@ export interface EvidenceReference {
   publicationDate?: string | null;
 }
 
-export interface Entity {
-  id: string;
-  code: string;
-  name: string;
-  type: EntityType;
-  department: Department;
-  description: string;
-  role?: string;
-  status?: string;
-  createdAt: string;
-  updatedAt: string;
-  metadata: Record<string, string>;
-  evidenceRefs: EvidenceReference[];
-  /** Deterministic preset hint coordinates for stable initial Cytoscape layout */
-  layoutHint?: { x: number; y: number };
-}
-
-export type ReviewStatus = 'proposed' | 'verified' | 'rejected';
-export type EvidenceStatus = 'supported' | 'missing' | 'unavailable';
-
-export interface Relationship {
-  id: string;
-  sourceId: string;
-  targetId: string;
-  type: RelationshipType;
-  label: string;
-  description: string;
-  verified: boolean;
-  reviewStatus?: ReviewStatus;
-  evidenceStatus?: EvidenceStatus;
-  confidence: number | null;
-  createdAt: string;
-  evidenceRef?: EvidenceReference;
-}
-
-export type SourceFileType = 'HTML' | 'PDF' | 'DOCX' | 'TXT' | 'CSV';
+export type SourceFileType = 'HTML' | 'PDF' | 'DOCX' | 'TXT' | 'CSV' | 'TSV';
 export type SourceStatus = 'pending' | 'processing' | 'completed' | 'failed';
 
-export interface ExtractedEntityPreview {
-  code: string;
-  name: string;
-  type: EntityType;
-  department: Department;
-  matchedEntityId?: string;
-}
-
-export interface ProposedRelationshipPreview {
-  sourceCode: string;
-  relationType: RelationshipType;
-  targetCode: string;
-  rationale: string;
-}
-
 export interface SourceChunk {
+  locator?: PassageLocator | null;
   id: number;
   chunkIndex: number;
   pageNumber?: number | null;
@@ -155,41 +69,21 @@ export interface Source {
   checksumSha256?: string | null;
   retrievedAt?: string | null;
   pageCount?: number | null;
+  pagesWithoutText?: number | null;
   errorMessage?: string | null;
   hasOriginal?: boolean;
-  extractedEntities: ExtractedEntityPreview[];
-  proposedRelationships: ProposedRelationshipPreview[];
   chunks?: SourceChunk[];
   rawExcerpt: string;
-}
-
-export type EventCategory = 'event' | 'decision' | 'document' | 'assumption';
-
-export interface OrganizationalEvent {
-  id: string;
-  timestamp: string;
-  displayDate: string;
-  displayTime: string;
-  title: string;
-  summary: string;
-  category: EventCategory;
-  department: Department;
-  primaryEntityId: string;
-  relatedEntityIds: string[];
-  actorName?: string;
-  evidenceCode?: string;
-  assumptionShift?: {
-    previous: string;
-    observed: string;
-  };
 }
 
 export type InsightSeverity = 'high' | 'medium' | 'low';
 export type InsightStatus = 'open' | 'reviewed' | 'monitoring';
 
 export interface InsightEvidenceItem {
+  id?: number;
   sourceId: string;
   sourceChunkId?: number | null;
+  locator?: PassageLocator | null;
   evidenceRole: 'supports' | 'challenges' | 'contextual';
   evidenceClassification?: EvidenceClassification;
   pageNumber?: number | null;
@@ -198,6 +92,14 @@ export interface InsightEvidenceItem {
   chapterSection?: string | null;
   heading?: string | null;
   excerpt?: string | null;
+}
+
+export interface PassageDetail {
+  source: Source;
+  passage: EvidenceReference;
+  previous: EvidenceReference | null;
+  following: EvidenceReference | null;
+  superseded: boolean;
 }
 
 export interface MemoryInsight {
@@ -238,39 +140,6 @@ export interface MemoryInsight {
   evidence?: InsightEvidenceItem[];
 }
 
-export interface Citation {
-  id: string;
-  sourceId: string;
-  documentCode: string;
-  documentTitle: string;
-  pageNumber?: number;
-  excerpt: string;
-}
-
-export interface ChatMessage {
-  id: string;
-  role: 'user' | 'assistant';
-  timestamp: string;
-  content: string;
-  reasoningSummary?: string;
-  referencedEntities?: Array<{
-    entityId: string;
-    code: string;
-    name: string;
-    type: EntityType;
-  }>;
-  citations?: Citation[];
-  graphHighlightEntityIds?: string[];
-  followUpSuggestions?: string[];
-}
-
-export interface ChatConversation {
-  id: string;
-  title: string;
-  createdAt: string;
-  messages: ChatMessage[];
-}
-
 export interface Organization {
   id: string;
   name: string;
@@ -280,75 +149,6 @@ export interface Organization {
   region: string;
 }
 
-export interface AppNotification {
-  id: string;
-  title: string;
-  detail: string;
-  timestamp: string;
-  read: boolean;
-  targetPage: NavPage;
-  targetEntityId?: string;
-}
-
-export interface GraphFilterState {
-  searchQuery: string;
-  entityTypes: EntityType[];
-  departments: Department[];
-  relationshipTypes: RelationshipType[];
-  mode: 'global' | 'local';
-  localFocusEntityId: string | null;
-}
-
-export interface CytoscapeNodeData {
-  id: string;
-  label: string;
-  code: string;
-  type: EntityType;
-  department: Department;
-  semantic: SemanticGroup;
-  color: string;
-  bgTint: string;
-  borderTint: string;
-}
-
-export interface CytoscapeEdgeData {
-  id: string;
-  source: string;
-  target: string;
-  label: string;
-  relType: RelationshipType;
-  verified: boolean;
-  isConflict: boolean;
-  sourceEntityId?: string;
-  targetEntityId?: string;
-  semantic: SemanticGroup;
-}
-
-export interface GraphData {
-  entities: Entity[];
-  relationships: Relationship[];
-}
-
-export interface EntityDetailData {
-  entity: Entity;
-  connectedEntities: Array<{
-    entity: Entity;
-    relationship: Relationship;
-    direction: 'outgoing' | 'incoming';
-  }>;
-  relatedDecisions: Entity[];
-  supportingDocuments: Entity[];
-}
-
-export interface OverviewStats {
-  totalEntities: number;
-  totalRelationships: number;
-  evidenceSupportedRelationships: number;
-  totalSources: number;
-  totalEvents: number;
-  openInsights: number;
-}
-
 export interface WorkspaceData {
   organization: Organization;
   organizations: Organization[];
@@ -356,39 +156,35 @@ export interface WorkspaceData {
   insights: MemoryInsight[];
 }
 
-export interface OverviewData extends WorkspaceData {
-  entities: Entity[];
-  relationships: Relationship[];
-  events: OrganizationalEvent[];
-  conversations: ChatConversation[];
-  notifications: AppNotification[];
-  stats?: OverviewStats;
-  recentDecisions?: Entity[];
-  recentEvents?: OrganizationalEvent[];
-}
-
 export interface UploadSourceInput {
   file: File;
+  delimiter?: ',' | ';';
+  signal?: AbortSignal;
+  onProgress?: (ratio: number) => void;
   department?: Department;
   organizationId?: string;
 }
 
-export interface AskMemoryRequest {
-  question: string;
-  conversationId?: string;
+export interface NoteSourceInput {
+  title: string;
+  text: string;
   organizationId?: string;
+  signal?: AbortSignal;
 }
 
-export interface AskMemoryResponse {
-  message: ChatMessage;
-  conversationId?: string;
+export type IntakeSource = Source & { intakeOutcome: 'created' | 'duplicate' };
+
+export interface IntakePolicy {
+  fileBytes: Record<string, number>;
+  pdfPages: number;
+  noteBytes: number;
+  queueFiles: number;
 }
 
-export interface TimelineFilters {
-  category?: EventCategory | 'all';
-  department?: Department | 'all';
-  searchQuery?: string;
-  organizationId?: string;
+export interface SourceLibrary {
+  sources: Source[];
+  nextCursor: string | null;
+  policy: IntakePolicy;
 }
 
 export interface UpdateInsightStatusRequest {
@@ -441,22 +237,14 @@ export interface LogoutResponse {
   revokedCount: number;
 }
 
-export interface ComparisonRequest {
+export interface EvidenceSearchRequest {
   organizationId: string;
   question: string;
   sourceIds: string[];
-  mode: 'find' | 'compare';
 }
 
-export interface ComparisonResult {
-  outcome: 'passages' | 'comparison' | 'insufficient_evidence';
+export interface EvidenceSearchResult {
   passages: EvidenceReference[];
-  stages: {
-    stage: 'recommended' | 'implemented' | 'later_finding';
-    claim: string | null;
-    citations: EvidenceReference[];
-  }[];
-  canCompare: boolean;
 }
 
 export interface DocumentUpdate {
@@ -469,4 +257,13 @@ export interface FindingWrite {
   title: string;
   summary: string;
   chunkIds?: number[];
+}
+
+export type ManagedWorkspaceRole = 'member' | 'viewer';
+
+export interface WorkspaceMember {
+  id: string;
+  name: string;
+  email: string;
+  role: MembershipRole;
 }

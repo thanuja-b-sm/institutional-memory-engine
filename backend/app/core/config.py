@@ -32,9 +32,6 @@ class Settings(BaseSettings):
     database_url: SecretStr | None = None
     test_database_url: SecretStr | None = None
 
-    gemini_api_key: SecretStr | None = None
-    gemini_model: str = "gemini-3.8-flash"
-
     login_rate_limit_pepper: SecretStr | None = None
     session_cookie_name: str = "ime_session"
     session_idle_hours: int = Field(default=12, ge=1)
@@ -42,9 +39,16 @@ class Settings(BaseSettings):
     login_rate_limit_max_failures: int = Field(default=5, ge=1)
     login_rate_limit_window_minutes: int = Field(default=15, ge=1)
 
-    max_upload_size_mb: int = Field(default=25, ge=1, le=500)
+    max_upload_size_mb: int = Field(default=50, ge=1, le=50)
+    evidence_storage: Literal["local", "s3"] = "local"
+    evidence_directory: Path = REPO_ROOT / "data" / "evidence"
+    evidence_s3_bucket: str | None = None
+    retrieval_profile: Literal["keyword", "hybrid", "rerank"] = "keyword"
+    retrieval_model_cache: Path = REPO_ROOT / "data" / "models"
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str = Field(default="gemini-3.8-flash", min_length=1, max_length=128)
 
-    @field_validator("gemini_model", "app_public_origin")
+    @field_validator("app_public_origin")
     @classmethod
     def _validate_non_empty(cls, value: str) -> str:
         cleaned = value.strip()
@@ -76,6 +80,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _validate_production_security(self) -> "Settings":
+        if self.evidence_storage == "s3" and not self.evidence_s3_bucket:
+            raise ValueError("EVIDENCE_S3_BUCKET is required for S3 evidence storage.")
         if self.app_env == "production":
             if not self.app_public_origin.lower().startswith("https://"):
                 raise ValueError("Production APP_PUBLIC_ORIGIN must use https://.")
