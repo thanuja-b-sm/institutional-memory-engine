@@ -5,7 +5,7 @@ import logging
 import httpx2
 from google import genai
 from google.genai import errors, types
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from app.core.config import Settings
 from app.schemas.review_assistance import ComparisonResult, GeminiAnswer, Preview, VerifiedCitation, VerifiedFinding
@@ -46,6 +46,13 @@ def verify_answer(answer: GeminiAnswer, preview: Preview) -> ComparisonResult:
 
 
 def call_gemini(settings: Settings, preview: Preview, payload: str) -> ComparisonResult:
+    answer = generate_structured(settings, preview.model, payload, INSTRUCTIONS, GeminiAnswer)
+    return verify_answer(answer, preview)
+
+
+def generate_structured[Answer: BaseModel](
+    settings: Settings, model: str, payload: str, instructions: str, schema: type[Answer],
+) -> Answer:
     key = settings.gemini_api_key.get_secret_value().strip()
     try:
         with genai.Client(
@@ -56,13 +63,13 @@ def call_gemini(settings: Settings, preview: Preview, payload: str) -> Compariso
             ),
         ) as client:
             response = client.models.generate_content(
-                model=preview.model, contents=payload,
+                model=model, contents=payload,
                 config=types.GenerateContentConfig(
-                    system_instruction=INSTRUCTIONS, response_mime_type="application/json",
-                    response_json_schema=GeminiAnswer.model_json_schema(by_alias=True),
+                    system_instruction=instructions, response_mime_type="application/json",
+                    response_json_schema=schema.model_json_schema(by_alias=True),
                     max_output_tokens=4096,
                     thinking_config=(types.ThinkingConfig(thinking_level="low")
-                                     if preview.model.removeprefix("models/").startswith("gemini-3") else None),
+                                     if model.removeprefix("models/").startswith("gemini-3") else None),
                 ),
             )
     except httpx2.TimeoutException as exc:
@@ -85,7 +92,6 @@ def call_gemini(settings: Settings, preview: Preview, payload: str) -> Compariso
     if not response.candidates or response.candidates[0].finish_reason != types.FinishReason.STOP or not response.text:
         raise ComparisonError(502, "Gemini returned an incomplete comparison. Continue with manual review.")
     try:
-        answer = GeminiAnswer.model_validate_json(response.text)
+        return schema.model_validate_json(response.text)
     except ValidationError as exc:
         raise ComparisonError(502, "Gemini returned an invalid comparison. Continue with manual review.") from exc
-    return verify_answer(answer, preview)

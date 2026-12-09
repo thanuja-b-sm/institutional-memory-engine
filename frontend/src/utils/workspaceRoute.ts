@@ -1,12 +1,14 @@
 import { useSyncExternalStore } from 'react';
 
-export type WorkspacePage = 'overview' | 'decisions' | 'search' | 'documents' | 'account' | 'settings';
+export type WorkspacePage = 'overview' | 'decisions' | 'search' | 'ask' | 'documents' | 'account' | 'settings';
 
 export interface WorkspaceRoute {
   page: WorkspacePage;
   workspace?: string;
   finding?: string;
   record?: string;
+  version?: string;
+  field?: string;
   incident?: string;
   records?: 'decisions' | 'incidents';
   create?: boolean;
@@ -18,6 +20,7 @@ export interface WorkspaceRoute {
 const segments: Record<WorkspacePage, string> = {
   overview: '',
   search: 'search',
+  ask: 'ask',
   decisions: 'decisions',
   documents: 'documents',
   account: 'account',
@@ -60,6 +63,8 @@ export function readWorkspaceRoute(href: string): WorkspaceRoute {
     return {
       page: 'decisions', workspace, records: section, record: detail,
       incident: section === 'decisions' ? url.searchParams.get('incident') ?? undefined : undefined,
+      version: detail && section === 'decisions' ? url.searchParams.get('version') ?? undefined : undefined,
+      field: detail ? url.searchParams.get('field') ?? undefined : undefined,
       create: !detail && url.searchParams.get('new') === '1',
     };
   }
@@ -79,12 +84,14 @@ export function readWorkspaceRoute(href: string): WorkspaceRoute {
   return { page, workspace };
 }
 
-export function workspaceHref({ page, workspace, finding, document, passage, intake, records, record, incident, create }: WorkspaceRoute): string {
+export function workspaceHref({ page, workspace, finding, document, passage, intake, records, record, incident, create, version, field }: WorkspaceRoute): string {
   if (!workspace) return '/';
   const root = `/workspaces/${encodeURIComponent(workspace)}`;
   if (page === 'overview') return finding ? `${root}/findings/${encodeURIComponent(finding)}` : root;
   if (page === 'decisions') {
     const query = new URLSearchParams();
+    if (record && version && records !== 'incidents') query.set('version', version);
+    if (record && field) query.set('field', field);
     if (create && !record) query.set('new', '1');
     if (incident && records !== 'incidents') query.set('incident', incident);
     const base = `${root}/${records ?? 'decisions'}`;

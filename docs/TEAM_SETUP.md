@@ -90,8 +90,13 @@ Set `RETRIEVAL_PROFILE=hybrid` in the backend environment and restart the app. T
 
 To reproduce the English benchmark, set `TEST_DATABASE_URL` to a disposable migrated database. From `backend`, run `.venv/bin/python -m benchmarks.retrieval` (Windows PowerShell uses `.\.venv\Scripts\python.exe`). The benchmark reports held-out Recall@8, nDCG@8, exact-identifier hits, results on no-evidence queries, and warmed p95 latency across all three profiles.
 
-## Optional Gemini comparison
+## Optional Gemini comparison and Ask Memory
 
 Set `GEMINI_API_KEY` in the server environment or the ignored root `.env`, then restart FastAPI. `GEMINI_MODEL` defaults to `gemini-3.8-flash`. Use an approved billing-enabled project before sending institutional evidence. Enable the provider from Workspace settings only after the workspace's data is approved for this use.
 
 To check the integration, create a disposable workspace with synthetic notes. Approve a synthetic decision, open a review, and select a passage in **Compare with Gemini**. Confirm the preview contains the intended decision fields and excerpts. Send the comparison, check that its citations open the corresponding passages, and disable Gemini in that workspace when the check is finished.
+
+
+Ask Memory has its own workspace switch in **Workspace settings → Gemini for Ask Memory**. Leave it disabled until the workspace is approved to send questions and excerpts from documents, approved decisions, and incident records. The Gemini API key and model configuration are shared between the two features. Each preview shows the outgoing content and can be sent once. Use synthetic records for setup verification.
+
+Local Ask Memory works with the default keyword profile and an empty model cache. For a smoke check, add a note, approve a decision, and log an incident with a shared distinctive term. Search for it, open a decision citation, then revise the record and reopen the first version using its original link.

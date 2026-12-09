@@ -4,13 +4,13 @@ from collections import defaultdict
 from unicodedata import normalize
 from uuid import uuid4
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import and_, case, delete, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.models import Decision, DecisionCitation, DecisionReview, DecisionVersion, Incident, Source, SourceChunk, User
+from app.models import Decision, DecisionArchiveEvent, DecisionCitation, DecisionReview, DecisionVersion, Incident, Source, SourceChunk, User
 from app.models.base import utc_now
 from app.schemas.decision import (
-    DecisionDetail, DecisionFields, DecisionSummary, Identifier, IncidentDetail, IncidentSummary,
+    ArchiveEvent, DecisionDetail, DecisionFields, DecisionFilters, DecisionSummary, Identifier, IncidentDetail, IncidentSummary,
     IncidentWrite, ReviewDraft, ReviewSubmit, ReviewView, VersionView,
 )
 from app.schemas.memory import EvidenceReferenceSchema
@@ -58,7 +58,7 @@ def _active_version(db: Session, decision: Decision) -> DecisionVersion | None:
     return db.get(DecisionVersion, decision.active_version_id) if decision.active_version_id else None
 
 
-def _citation_references(
+def citation_references(
     db: Session, org: str, *, review_ids: list[str] | None = None, version_ids: list[str] | None = None,
     incident_id: str | None = None,
 ) -> dict[str, list[EvidenceReferenceSchema]]:
@@ -99,31 +99,80 @@ def _review_view(row: DecisionReview, evidence: list[EvidenceReferenceSchema]) -
 
 
 def review_view(db: Session, row: DecisionReview) -> ReviewView:
-    citations = _citation_references(db, row.organization_id, review_ids=[row.id])
+    citations = citation_references(db, row.organization_id, review_ids=[row.id])
     return _review_view(row, citations[row.id])
 
 
-def _decision_summaries(org: str):
-    return (
-        select(
-            Decision.id, func.coalesce(DecisionVersion.fields["title"].astext, DecisionReview.draft["title"].astext),
-            DecisionVersion.number, DecisionReview.id.is_not(None), Decision.updated_at,
-        )
-        .outerjoin(DecisionVersion, DecisionVersion.id == Decision.active_version_id)
-        .outerjoin(DecisionReview, (DecisionReview.decision_id == Decision.id) & DecisionReview.closed_at.is_(None))
-        .where(Decision.organization_id == org)
-        .order_by(Decision.updated_at.desc(), Decision.id)
+def decision_status():
+    return case(
+        (Decision.terminal_status.is_not(None), Decision.terminal_status),
+        (Decision.active_version_id.is_(None), "draft"),
+        (DecisionVersion.fields["effective_date"].astext > utc_now().date().isoformat(), "scheduled"),
+        else_="active",
     )
 
 
+def _decision_summaries(org: str, filters: DecisionFilters | None = None):
+    fields = func.coalesce(DecisionVersion.fields, DecisionReview.draft)
+    today = utc_now().date().isoformat()
+    due = func.coalesce(and_(
+        Decision.terminal_status.is_(None), Decision.active_version_id.is_not(None),
+        or_(fields["review_date"].astext <= today, fields["expiry_date"].astext <= today),
+    ), False)
+    no_evidence = ~select(DecisionCitation.id).where(
+        DecisionCitation.organization_id == org,
+        or_(DecisionCitation.version_id == DecisionVersion.id,
+            and_(Decision.active_version_id.is_(None), DecisionCitation.review_id == DecisionReview.id)),
+    ).exists()
+    status = decision_status()
+    query = (
+        select(Decision.id.label("id"), fields["title"].astext.label("title"),
+               DecisionVersion.number.label("active_version"), DecisionReview.id.is_not(None).label("has_open_review"),
+               Decision.updated_at, status.label("status"), Decision.archived_at,
+               due.label("review_due"), no_evidence.label("missing_evidence"))
+        .outerjoin(DecisionVersion, DecisionVersion.id == Decision.active_version_id)
+        .outerjoin(DecisionReview, (DecisionReview.decision_id == Decision.id) & (DecisionReview.closed_at.is_(None)))
+        .where(Decision.organization_id == org)
+        .order_by(Decision.updated_at.desc(), Decision.id)
+    )
+    if filters is None:
+        return query
+    query = query.where(Decision.archived_at.is_not(None) if filters.archived else Decision.archived_at.is_(None))
+    if filters.status:
+        query = query.where(status == filters.status)
+    if filters.review:
+        query = query.where(due if filters.review == "due" else DecisionReview.id.is_not(None))
+    if filters.missing_evidence:
+        query = query.where(no_evidence)
+    for name in ("owner", "department"):
+        value = getattr(filters, name)
+        if value:
+            query = query.where(func.lower(fields[name].astext) == func.lower(value))
+    for kind in ("asset", "lot"):
+        value = getattr(filters, kind)
+        if value:
+            keys = identifier_keys([Identifier(kind=kind, value=value)])
+            query = query.where(or_(DecisionVersion.identifier_keys.overlap(keys),
+                                    and_(Decision.active_version_id.is_(None),
+                                         DecisionReview.draft_identifier_keys.overlap(keys))))
+    if filters.effective_from:
+        query = query.where(fields["effective_date"].astext >= filters.effective_from.isoformat())
+    if filters.effective_to:
+        query = query.where(fields["effective_date"].astext <= filters.effective_to.isoformat())
+    return query
+
+
 def _summaries(db: Session, query) -> list[DecisionSummary]:
-    return [DecisionSummary(id=record_id, title=title, active_version=number, has_open_review=pending,
-                            updated_at=updated_at)
-            for record_id, title, number, pending, updated_at in db.execute(query)]
+    return [DecisionSummary.model_validate(row) for row in db.execute(query).mappings()]
 
 
-def list_decisions(db: Session, org: str, offset: int) -> list[DecisionSummary]:
-    return _summaries(db, _decision_summaries(org).limit(PAGE_SIZE).offset(offset))
+def decision_summary(db: Session, decision: Decision) -> DecisionSummary:
+    query = _decision_summaries(decision.organization_id).where(Decision.id == decision.id)
+    return DecisionSummary.model_validate(db.execute(query).mappings().one())
+
+
+def list_decisions(db: Session, org: str, offset: int, filters: DecisionFilters) -> list[DecisionSummary]:
+    return _summaries(db, _decision_summaries(org, filters).limit(PAGE_SIZE).offset(offset))
 
 
 def list_incidents(db: Session, org: str, offset: int) -> list[IncidentSummary]:
@@ -146,13 +195,17 @@ def decision_detail(db: Session, decision: Decision) -> DecisionDetail:
         .order_by(DecisionReview.closed_at.desc().nulls_first(), DecisionReview.id)
     ))
     pending = next((row for row in reviews if row.closed_at is None and row.base_version_id == decision.active_version_id), None)
-    active = next((row for row in versions if row.id == decision.active_version_id), None)
-    citations = _citation_references(db, decision.organization_id,
+    citations = citation_references(db, decision.organization_id,
                                      review_ids=[row.id for row in reviews], version_ids=[row.id for row in versions])
+    summary = decision_summary(db, decision)
+    archive_history = db.scalars(select(DecisionArchiveEvent).where(
+        DecisionArchiveEvent.organization_id == decision.organization_id,
+        DecisionArchiveEvent.decision_id == decision.id,
+    ).order_by(DecisionArchiveEvent.occurred_at.desc(), DecisionArchiveEvent.id.desc()))
     return DecisionDetail(
-        id=decision.id, title=(active.fields if active else reviews[0].draft)["title"],
-        active_version=active.number if active else None, has_open_review=pending is not None,
-        updated_at=decision.updated_at, open_review=_review_view(pending, citations[pending.id]) if pending else None,
+        **summary.model_dump(),
+        open_review=_review_view(pending, citations[pending.id]) if pending else None,
+        archive_history=[ArchiveEvent.model_validate(event) for event in archive_history],
         history=[_review_view(row, citations[row.id]) for row in reviews if row.closed_at is not None],
         versions=[VersionView(id=row.id, number=row.number, fields=DecisionFields.model_validate(row.fields),
                               evidence=citations[row.id]) for row in versions],
@@ -167,7 +220,7 @@ def incident_detail(db: Session, incident: Incident) -> IncidentDetail:
     return IncidentDetail(
         id=incident.id, title=incident.title, description=incident.description, occurred_at=incident.occurred_at,
         identifiers=[Identifier.model_validate(item) for item in incident.identifiers],
-        evidence=_citation_references(db, org, incident_id=incident.id)[incident.id],
+        evidence=citation_references(db, org, incident_id=incident.id)[incident.id],
         decisions=_summaries(db, _decision_summaries(org).where(Decision.id.in_(linked))),
     )
 
@@ -206,6 +259,8 @@ def create_decision(db: Session, org: str, title: str, incident_id: str | None) 
 
 def start_review(db: Session, decision: Decision, incident_id: str | None) -> ReviewView:
     org = decision.organization_id
+    if decision.archived_at or decision.terminal_status:
+        raise ReviewConflict("This decision is no longer open to review.")
     if incident_id:
         get_incident(db, org, incident_id)
     if open_review(db, decision):
@@ -252,10 +307,23 @@ def write_review(
     ))
     if review is None:
         raise NotFoundError("Review unavailable in this decision.")
-    if review.closed_at or review.revision != payload.revision or review.base_version_id != decision.active_version_id:
+    if (decision.archived_at or decision.terminal_status or review.closed_at
+            or review.revision != payload.revision or review.base_version_id != decision.active_version_id):
         raise ReviewConflict("The review changed. Reload the current review before submitting again.")
     citations = _replace_review_citations(db, review, payload.passage_ids)
-    review.draft = payload.fields.model_dump(mode="json")
+    previous = DecisionFields.model_validate(review.draft)
+    fields = payload.fields
+    optional = {
+        key: getattr(previous, key) for key in (
+            "alternatives", "owner", "department", "contributors", "exclusions",
+            "expected_outcome", "observed_outcome", "review_date", "expiry_date",
+        ) if key not in fields.model_fields_set
+    }
+    fields = fields.model_copy(update=optional)
+    if fields.effective_date and any(day and day < fields.effective_date
+                                     for day in (fields.review_date, fields.expiry_date)):
+        raise ValueError("Review and expiry dates must be on or after the effective date.")
+    review.draft = fields.model_dump(mode="json")
     review.draft_identifier_keys = identifier_keys(payload.fields.identifiers)
     review.revision += 1
     decision.updated_at = utc_now()
@@ -272,14 +340,18 @@ def _apply_outcome(
     actor: User, citations: dict[int, str],
 ) -> None:
     current = _active_version(db, decision)
-    allowed = {"revise", "reaffirm", "defer"} if current else {"approve"}
+    allowed = {"revise", "reaffirm", "defer", "expire", "revoke"} if current else {"approve"}
     if payload.outcome not in allowed:
         raise ValueError("This outcome is unavailable for the current review.")
     if payload.outcome in {"approve", "revise"}:
-        fields = payload.fields
+        fields = DecisionFields.model_validate(review.draft)
         if not all((fields.rationale, fields.assumptions, fields.scope, fields.authority,
                     fields.effective_date, fields.review_condition)):
             raise ValueError("Complete the rationale, assumptions, scope, authority, effective date, and review condition.")
+        if current and fields.effective_date > utc_now().date():
+            # Preserve existing scheduled approvals while preventing a future replacement of an active version.
+            if current.fields.get("effective_date") != fields.effective_date.isoformat():
+                raise ValueError("A revised decision must take effect today or earlier.")
         version = DecisionVersion(
             id=str(uuid4()), organization_id=decision.organization_id, decision_id=decision.id,
             number=current.number + 1 if current else 1, fields=review.draft,
@@ -293,8 +365,27 @@ def _apply_outcome(
         decision.active_version_id = version.id
         # Avoid flushing a half-finalized outcome.
         review.approved_version_id = version.id
+    if payload.outcome in {"expire", "revoke"}:
+        decision.terminal_status = "expired" if payload.outcome == "expire" else "revoked"
     review.outcome = payload.outcome
     review.reason = payload.reason
     review.closed_at = utc_now()
     review.reviewer_id = actor.id
     review.reviewer_name = actor.full_name
+
+
+def set_archived(db: Session, decision: Decision, archived: bool, actor: User) -> DecisionDetail:
+    if archived and decision.active_version_id and not decision.terminal_status:
+        raise ReviewConflict("Expire or revoke this decision before archiving it.")
+    if archived != (decision.archived_at is not None):
+        now = utc_now()
+        decision.archived_at = now if archived else None
+        decision.updated_at = now
+        db.add(DecisionArchiveEvent(
+            organization_id=decision.organization_id, decision_id=decision.id, archived=archived,
+            actor_id=actor.id, actor_name=actor.full_name, occurred_at=now,
+        ))
+        db.flush()
+    result = decision_detail(db, decision)
+    db.commit()
+    return result

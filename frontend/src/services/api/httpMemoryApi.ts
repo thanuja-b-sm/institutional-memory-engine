@@ -1,3 +1,4 @@
+import type { AskMemoryApi } from '../../types/askMemory';
 import type { DecisionApi } from '../../types/decision';
 import {
   EvidenceSearchRequest,
@@ -35,8 +36,18 @@ export class HttpMemoryApi implements MemoryApi {
     return ['/workspaces', encodeURIComponent(workspace), ...parts.map(encodeURIComponent)].join('/');
   }
 
-  public listDecisions: DecisionApi['listDecisions'] = (workspace, offset, signal) =>
-    this.client.requestJson(this.workspacePath(workspace, 'decisions'), { query: { offset: String(offset) }, signal });
+  public listDecisions: DecisionApi['listDecisions'] = (workspace, offset, signal, filters = {}) => {
+    const query = { offset: String(offset) };
+    for (const [key, value] of Object.entries(filters)) {
+      if (value) Object.assign(query, { [key]: String(value) });
+    }
+    return this.client.requestJson(this.workspacePath(workspace, 'decisions'), { query, signal });
+  };
+
+  public setDecisionArchived: DecisionApi['setDecisionArchived'] = (workspace, id, archived) =>
+    this.client.requestJson(this.workspacePath(workspace, 'decisions', id, 'archive'), {
+      method: 'PATCH', body: { archived },
+    });
 
   public createDecision: DecisionApi['createDecision'] = (workspace, title, incidentId) =>
     this.client.requestJson(this.workspacePath(workspace, 'decisions'), { method: 'POST', body: { title, incidentId } });
@@ -87,6 +98,37 @@ export class HttpMemoryApi implements MemoryApi {
   public compareWithGemini: DecisionApi['compareWithGemini'] = (workspace, decisionId, reviewId, requestId) =>
     this.client.requestJson(this.workspacePath(workspace, 'decisions', decisionId, 'reviews', reviewId, 'assistance', 'generate'), {
       method: 'POST', body: { requestId },
+    });
+
+  public getAskProvider: AskMemoryApi['getAskProvider'] = (workspace, signal) =>
+    this.client.requestJson(this.workspacePath(workspace, 'memory', 'ask', 'provider'), { signal });
+
+  public setAskProvider: AskMemoryApi['setAskProvider'] = (workspace, enabled, termsConfirmed) =>
+    this.client.requestJson(this.workspacePath(workspace, 'memory', 'ask', 'provider'), {
+      method: 'PUT', body: { enabled, termsConfirmed },
+    });
+
+  public askSearch: AskMemoryApi['askSearch'] = (workspace, body) =>
+    this.client.requestJson(this.workspacePath(workspace, 'memory', 'ask', 'search'), { method: 'POST', body });
+
+  public askPreview: AskMemoryApi['askPreview'] = (workspace, question, evidence) =>
+    this.client.requestJson(this.workspacePath(workspace, 'memory', 'ask', 'preview'), {
+      method: 'POST', body: { question, evidence },
+    });
+
+  public askGenerate: AskMemoryApi['askGenerate'] = (workspace, question, requestId) =>
+    this.client.requestJson(this.workspacePath(workspace, 'memory', 'ask', 'generate'), {
+      method: 'POST', body: { question, requestId },
+    });
+
+  public getDecisionAuditPacketUrl: DecisionApi['getDecisionAuditPacketUrl'] = (workspace, decisionId, format) =>
+    this.client.buildUrl(this.workspacePath(workspace, 'decisions', decisionId, 'audit-packet'), { format });
+
+  public downloadDecisionAuditPacket: DecisionApi['downloadDecisionAuditPacket'] = (workspace, decisionId, format) =>
+    this.client.requestBlob(this.workspacePath(workspace, 'decisions', decisionId, 'audit-packet'), {
+      query: { format },
+      accept: format === 'json' ? 'application/json' : 'text/markdown',
+      fallbackFilename: `decision-${decisionId.slice(0, 8)}-audit-packet.${format === 'markdown' ? 'md' : 'json'}`,
     });
 
   public renameWorkspace(workspace: string, name: string): Promise<Organization> {

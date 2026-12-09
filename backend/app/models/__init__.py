@@ -1,5 +1,6 @@
 """ORM model registry exporting all SQLAlchemy models and Base metadata."""
 
+from app.models.ask_memory import AskApproval
 from app.models.association import (
     AvailabilityStatus,
     EventEntity,
@@ -17,7 +18,7 @@ from app.models.auth import (
     UserSession,
 )
 from app.models.base import Base
-from app.models.decision import Decision, DecisionCitation, DecisionReview, DecisionVersion, Incident
+from app.models.decision import Decision, DecisionArchiveEvent, DecisionCitation, DecisionReview, DecisionVersion, Incident
 from app.models.entity import Entity
 from app.models.event import Event
 from app.models.memory_insight import InsightSeverity, InsightStatus, MemoryInsight
@@ -28,9 +29,11 @@ from app.models.review_assistance import ReviewAssistance
 from app.models.source import EvidenceArtifact, ExtractionRevision, Source, SourceChunk, SourceStatus
 
 __all__ = [
+    "AskApproval",
     "AvailabilityStatus",
     "Base",
     "Decision",
+    "DecisionArchiveEvent",
     "DecisionCitation",
     "DecisionReview",
     "DecisionVersion",

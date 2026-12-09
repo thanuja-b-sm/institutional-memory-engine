@@ -11,6 +11,7 @@ const pages: { page: WorkspacePage; label: string }[] = [
   { page: 'overview', label: 'Overview' },
   { page: 'documents', label: 'Documents' },
   { page: 'search', label: 'Search' },
+  { page: 'ask', label: 'Ask Memory' },
   { page: 'decisions', label: 'Decisions' },
 ];
 

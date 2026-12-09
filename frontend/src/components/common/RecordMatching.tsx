@@ -1,4 +1,4 @@
-import { useId, useRef, useState, useEffect, type FormEvent } from 'react';
+import { useId, useRef, useState, useEffect, type FormEvent, type Ref } from 'react';
 import type { DecisionApi, Identifier, MatchRequest, MatchResult, RelatedRecord } from '../../types/decision';
 import type { EvidenceReference, Source } from '../../types/memory';
 import { locatorLabel } from '../../utils/evidenceDisplay';
@@ -65,11 +65,12 @@ function RelatedList({ workspace, kind, items, incidentId }: {
   </div>;
 }
 
-export function RecordMatching({ workspace, api, sources, follow, context, selected, onToggle, onPassages }: MatchingProps & {
+export function RecordMatching({ workspace, api, sources, follow, context, selected, onToggle, onPassages, headingRef }: MatchingProps & {
   context?: Pick<MatchRequest, 'decisionId' | 'incidentId' | 'identifiers'>;
   selected?: EvidenceReference[];
   onToggle?: (item: EvidenceReference) => void;
   onPassages?: (passages: EvidenceReference[]) => void;
+  headingRef?: Ref<HTMLHeadingElement>;
 }) {
   const [question, setQuestion] = useState('');
   const [sourceId, setSourceId] = useState('');
@@ -116,7 +117,7 @@ export function RecordMatching({ workspace, api, sources, follow, context, selec
   const contextSearch = context?.decisionId || context?.incidentId || context?.identifiers?.length;
   return (
     <section className="space-y-4" aria-labelledby={heading}>
-      <h2 className="section-title" id={heading}>Find related records and evidence</h2>
+      <h2 className="section-title focus-target" id={heading} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>Find related records and evidence</h2>
       <form onSubmit={(event) => void search(event)} className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="grid min-w-0 gap-1 text-sm font-semibold">Keywords or question

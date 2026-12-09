@@ -1,13 +1,16 @@
 import { RouteLink, type FollowRoute } from '../components/common/RouteLink';
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { FindingEditor } from '../components/common/FindingEditor';
-import { ArrowRight } from 'lucide-react';
+import { ArrowLeft, BookmarkPlus, ChevronRight, FilePlus2, MessageCircle, TriangleAlert } from 'lucide-react';
+import type { MemoryApi } from '../services/api/MemoryApi';
+import { OverviewQueue } from './OverviewQueue';
 import { EvidenceList } from '../components/common/EvidenceList';
 import { PageHeading } from '../components/common/PageHeading';
 import type { FindingWrite, InsightEvidenceItem, MemoryInsight, Organization, Source } from '../types/memory';
 import { workspaceHref } from '../utils/workspaceRoute';
 
 interface OverviewPageProps {
+  api: Pick<MemoryApi, 'listDecisions'>;
   organization: Organization;
   findings: MemoryInsight[];
   sources: Source[];
@@ -34,9 +37,10 @@ function FindingsList({ findings, workspace, selectedId }: {
   workspace: string;
   selectedId?: string;
 }) {
+  const titleId = useId();
   return (
-    <section className="workspace-panel" aria-labelledby="workspace-findings">
-      <h2 id="workspace-findings" className="section-title">Findings</h2>
+    <section aria-labelledby={titleId}>
+      <h2 id={titleId} className="section-title">Findings</h2>
       {findings.length === 0 ? (
         <p className="mt-3 text-sm text-copy">There are no saved findings to review.</p>
       ) : (
@@ -54,7 +58,7 @@ function FindingsList({ findings, workspace, selectedId }: {
                     {item.archivedAt ? 'Archived' : item.status === 'reviewed' ? 'Reviewed' : item.status === 'monitoring' ? 'Monitoring' : 'Needs review'}
                   </span>
                 </span>
-                <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-link" />
+                <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-link" />
               </RouteLink>
             </li>
           ))}
@@ -65,15 +69,15 @@ function FindingsList({ findings, workspace, selectedId }: {
 }
 
 export function OverviewPage({
-  organization, findings, sources, selectedId, canReview, reviewing, onReview, onOpenEvidence, onSaveFinding, onArchiveFinding,
+  api, organization, findings, sources, selectedId, canReview, reviewing, onReview, onOpenEvidence, onSaveFinding, onArchiveFinding,
 }: OverviewPageProps) {
   const workspace = organization.id;
   const finding = selectedId ? findings.find(({ id }) => id === selectedId) : undefined;
   const activeSources = sources.filter(({ archivedAt }) => !archivedAt);
-  const hasDocuments = activeSources.length > 0;
-  const canSearch = activeSources.some(({ status }) => status === 'completed');
   const visibleFindings = findings.filter(({ archivedAt }) => !archivedAt);
   const archivedFindings = findings.filter(({ archivedAt }) => archivedAt);
+  const savedFindingsHeading = useRef<HTMLHeadingElement>(null);
+  const [findingListsOpen, setFindingListsOpen] = useState(false);
   const [writing, setWriting] = useState(false);
   const [archiveError, setArchiveError] = useState('');
   const [working, setWorking] = useState(false);
@@ -102,34 +106,42 @@ export function OverviewPage({
   if (!finding) {
     return (
       <div className="page">
-        <PageHeading title={organization.name} actions={onSaveFinding && (
-          <button type="button" className="action" onClick={() => setWriting(true)}>New finding</button>
-        )}>
-          Add your team’s documents, find the relevant passages, and review saved findings.
-        </PageHeading>
-        <div className="workspace-columns workspace-landing section-space">
-          <section className="workspace-panel" aria-labelledby="workspace-documents">
-            <h2 id="workspace-documents" className="section-title">Documents</h2>
-            <p className="mt-3 text-sm leading-relaxed text-copy">
-              {hasDocuments
-                ? `${activeSources.length} ${activeSources.length === 1 ? 'document' : 'documents'} in this workspace.`
-                : canReview ? 'Start by uploading a policy, procedure, report, or other team document.' : 'There are no documents in this workspace yet.'}
-            </p>
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-              {canSearch && <RouteLink className="action action-primary" href={workspaceHref({ page: 'search', workspace })}>Search documents</RouteLink>}
-              <RouteLink className={`action ${canSearch ? '' : 'action-primary'}`} href={workspaceHref({ page: 'documents', workspace })}>
-                {hasDocuments || !canReview ? 'Open documents' : 'Add a document'}
-              </RouteLink>
-            </div>
-          </section>
-          <FindingsList findings={visibleFindings} workspace={workspace} />
-        </div>
-        {archivedFindings.length > 0 && (
-          <details className="section-space">
-            <summary className="cursor-pointer text-sm font-semibold">Archived findings</summary>
-            <div className="mt-3"><FindingsList findings={archivedFindings} workspace={workspace} /></div>
+        <PageHeading title={organization.name} actions={
+          <RouteLink href={workspaceHref({ page: 'ask', workspace })} className="action action-primary">
+            <MessageCircle className="size-4" aria-hidden="true" /> Ask Memory
+          </RouteLink>
+        } />
+        {onSaveFinding && <div className="mt-4 flex flex-wrap gap-2">
+          <RouteLink href={workspaceHref({ page: 'documents', workspace, intake: 'files' })} className="action">
+            <FilePlus2 className="size-4" aria-hidden="true" /> Add evidence
+          </RouteLink>
+          <button type="button" className="action" onClick={() => setWriting(true)}>
+            <BookmarkPlus className="size-4" aria-hidden="true" /> New finding
+          </button>
+          <RouteLink href={workspaceHref({ page: 'decisions', workspace, records: 'incidents', create: true })} className="action">
+            <TriangleAlert className="size-4" aria-hidden="true" /> Log incident
+          </RouteLink>
+        </div>}
+        {!activeSources.length && !visibleFindings.length && <p className="mt-5 max-w-prose text-sm text-copy">
+          {onSaveFinding ? 'Add evidence to make it searchable and available to cite.'
+            : 'Open Documents to check what your team has shared.'}
+          {!onSaveFinding && <> <RouteLink href={workspaceHref({ page: 'documents', workspace })} className="quiet-link">Open documents</RouteLink></>}
+        </p>}
+        <OverviewQueue workspace={workspace} api={api} findings={findings} sources={sources} onSeeFindings={() => {
+          setFindingListsOpen(true);
+          savedFindingsHeading.current?.focus();
+        }} />
+        <section className="section-space border-t border-border-subtle pt-6" aria-label="Saved findings">
+          <h2 className="section-title" id="saved-findings" ref={savedFindingsHeading} tabIndex={-1}>Saved findings</h2>
+          <details className="mt-3" open={findingListsOpen} onToggle={(event) => setFindingListsOpen(event.currentTarget.open)}>
+            <summary className="quiet-link min-h-11 cursor-pointer">Active findings ({visibleFindings.length})</summary>
+            <FindingsList findings={visibleFindings} workspace={workspace} />
           </details>
-        )}
+          {archivedFindings.length > 0 && <details className="mt-2">
+            <summary className="quiet-link min-h-11 cursor-pointer">Archived findings ({archivedFindings.length})</summary>
+            <FindingsList findings={archivedFindings} workspace={workspace} />
+          </details>}
+        </section>
         {writing && onSaveFinding && (
           <FindingEditor onSave={onSaveFinding} onClose={() => setWriting(false)} />
         )}
@@ -164,7 +176,7 @@ export function OverviewPage({
 
   return (
     <div className="page">
-      <RouteLink href={workspaceHref({ page: 'overview', workspace })} className="quiet-link mb-4">Back to overview</RouteLink>
+      <RouteLink href={workspaceHref({ page: 'overview', workspace })} className="quiet-link mb-4 min-h-11"><ArrowLeft className="size-4" aria-hidden="true" /> Back to overview</RouteLink>
       <PageHeading title={finding.title}>{finding.summary}</PageHeading>
       <div className="workspace-columns workspace-detail section-space">
         <article className="min-w-0" aria-labelledby="finding-evidence">
@@ -191,7 +203,7 @@ export function OverviewPage({
               <button type="button" className="action" onClick={() => setWriting(true)}>Edit finding</button>
             )}
             {onArchiveFinding && (
-              <button type="button" className="action" disabled={working}
+              <button type="button" className={`action ${finding.archivedAt ? '' : 'action-danger'}`} disabled={working}
                 onClick={() => void changeArchive(finding)}>
                 {finding.archivedAt ? 'Restore finding' : 'Archive finding'}
               </button>

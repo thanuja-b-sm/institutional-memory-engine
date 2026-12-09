@@ -934,6 +934,28 @@ def test_decision_review_from_incident_preserves_history_and_citations(seeded_cl
         assert finished.status_code == 200, finished.text
         assert client.get(decision).json()["activeVersion"] == 2
 
+    json_export = client.get(decision + "/audit-packet", params={"format": "json"})
+    assert json_export.status_code == 200, json_export.text
+    assert json_export.headers["cache-control"] == "no-store"
+    assert "shorter-inspection-interval-audit-packet.json" in json_export.headers["content-disposition"]
+    packet = json_export.json()
+    assert packet["decision"]["activeVersion"] == 2
+    assert packet["activeVersion"]["number"] == 2
+    assert packet["activeVersion"]["isActive"] is True
+    assert [(v["number"], v["isActive"]) for v in packet["versions"]] == [(2, True), (1, False)]
+    assert len(packet["timeline"]) == 4
+    assert [item["outcome"] for item in packet["timeline"]] == ["approve", "revise", "defer", "reaffirm"]
+    assert packet["timeline"][1]["incident"]["id"] == incident_id
+    assert packet["activeVersion"]["evidence"][0]["sourceChunkId"] == passage
+
+    md_export = client.get(decision + "/audit-packet", params={"format": "markdown"})
+    assert md_export.status_code == 200, md_export.text
+    assert md_export.headers["content-type"].startswith("text/markdown")
+    assert "shorter-inspection-interval-audit-packet.md" in md_export.headers["content-disposition"]
+    assert "### Version 2 [ACTIVE]" in md_export.text
+    assert "### Version 1 [HISTORICAL]" in md_export.text
+    assert "The seal failed before the first inspection" in md_export.text
+
 
 def test_decision_workspace_and_editor_roles(seeded_client) -> None:
     client, sessions, headers = seeded_client
@@ -957,9 +979,11 @@ def test_decision_workspace_and_editor_roles(seeded_client) -> None:
     headers = {"Origin": TEST_ORIGIN, "X-CSRF-Token": signed_in.json()["csrfToken"]}
     decision_id = decision.json()["id"]
     assert client.get(root + "/decisions/" + decision_id).status_code == 200
+    assert client.get(root + "/decisions/" + decision_id + "/audit-packet").status_code == 200
     assert client.post(root + "/decisions", headers=headers, json={"title": "Forbidden"}).status_code == 403
     other = "/api/v1/workspaces/other"
     assert client.get(other + "/decisions/" + decision_id).status_code == 404
+    assert client.get(other + "/decisions/" + decision_id + "/audit-packet").status_code == 404
     match = client.post(other + "/memory/matches", headers=headers, json={"decisionId": decision_id})
     assert match.status_code == 404
     assert client.post(other + "/decisions", headers=headers, json={"title": "Allowed"}).status_code == 201
@@ -1127,3 +1151,241 @@ def test_gemini_rejects_unprovided_labels_and_nonverbatim_quotes() -> None:
         })
         with pytest.raises(ComparisonError, match="could not be verified"):
             verify_answer(answer, preview)
+
+
+def _publish_schedule(client, headers, root, passage_ids=()):
+    draft = client.post(root + "/decisions", headers=headers, json={"title": "Publishing schedule"})
+    assert draft.status_code == 201, draft.text
+    decision = root + "/decisions/" + draft.json()["id"]
+    review = decision + "/reviews/" + draft.json()["openReview"]["id"]
+    fields = {
+        "title": "Publishing schedule", "rationale": "Audience analytics favored 7:30 PM.",
+        "assumptions": "Engagement follows the evening commute", "scope": "Major posts",
+        "authority": "Marketing lead", "effectiveDate": "2023-01-01", "reviewCondition": "Audience shift",
+        "owner": "Alex Taylor", "department": "Marketing", "reviewDate": "2024-06-01",
+        "expectedOutcome": "More engagement", "identifiers": [{"kind": "asset", "value": "SOCIAL-07"}],
+    }
+    saved = client.put(review, headers=headers, json={"revision": 1, "fields": fields, "passageIds": list(passage_ids)})
+    assert saved.status_code == 200, saved.text
+    # Simulate a client that predates the optional metadata.
+    old_fields = {name: value for name, value in fields.items()
+                  if name not in {"owner", "department", "reviewDate", "expectedOutcome"}}
+    approved = client.post(review + "/outcome", headers=headers, json={
+        "revision": 2, "fields": old_fields, "passageIds": list(passage_ids), "outcome": "approve",
+        "reason": "Initial approval",
+    })
+    assert approved.status_code == 200, approved.text
+    return decision, fields
+
+
+def test_decision_explorer_filters_and_terminal_archive_history(seeded_client):
+    client, _, headers = seeded_client
+    root = "/api/v1/workspaces/org-alpha-test"
+    decision, fields = _publish_schedule(client, headers, root)
+    query = {
+        "review": "due", "owner": "alex taylor", "department": "Marketing", "asset": "social-07",
+        "missingEvidence": "true", "effectiveFrom": "2022-12-31", "effectiveTo": "2023-01-01",
+    }
+    matches = client.get(root + "/decisions", params=query)
+    assert matches.status_code == 200, matches.text
+    first = matches.json()[0]
+    assert first["status"] == "active" and first["reviewDue"] and first["missingEvidence"]
+    assert client.get(root + "/decisions", params={**query, "owner": "Different"}).json() == []
+    assert client.get(root + "/decisions", params={**query, "effectiveTo": "2022-01-01"}).status_code == 422
+    assert client.patch(decision + "/archive", headers=headers, json={"archived": True}).status_code == 409
+
+    opened = client.post(decision + "/reviews", headers=headers, json={}).json()
+    review = decision + "/reviews/" + opened["id"] + "/outcome"
+    expired = client.post(review, headers=headers, json={
+        "revision": 1, "fields": fields, "outcome": "expire", "reason": "Policy ended",
+    })
+    assert expired.status_code == 200, expired.text
+    assert client.post(decision + "/reviews", headers=headers, json={}).status_code == 409
+    archived = client.patch(decision + "/archive", headers=headers, json={"archived": True})
+    assert archived.status_code == 200, archived.text
+    detail = archived.json()
+    assert detail["status"] == "expired" and detail["history"][0]["reason"] == "Policy ended"
+    assert detail["versions"][0]["fields"]["expectedOutcome"] == "More engagement"
+
+    exported = client.get(decision + "/audit-packet", params={"format": "json"})
+    assert exported.status_code == 200, exported.text
+    packet = exported.json()
+    assert packet["decision"]["status"] == "expired" and packet["decision"]["archivedAt"]
+    assert packet["timeline"][-1]["outcome"] == "expire"
+    assert packet["activeVersion"]["fields"]["expectedOutcome"] == "More engagement"
+    markdown = client.get(decision + "/audit-packet")
+    assert markdown.status_code == 200, markdown.text
+    assert "**Current status:** Expired · Archived" in markdown.text
+    assert client.get(root + "/decisions").json() == []
+    assert client.get(root + "/decisions", params={"archived": "true"}).json()[0]["id"] == detail["id"]
+    assert client.post(root + "/memory/matches", headers=headers, json={"question": "publishing"}).json()["decisions"] == []
+    for _ in range(2):
+        restored = client.patch(decision + "/archive", headers=headers, json={"archived": False})
+        assert restored.status_code == 200, restored.text
+    assert [(event["archived"], event["actorName"]) for event in restored.json()["archiveHistory"]] == [
+        (False, "Alex Taylor"), (True, "Alex Taylor"),
+    ]
+    assert restored.json()["status"] == "expired"
+
+
+def test_ask_memory_scopes_and_grounded_single_use_answers(seeded_client, monkeypatch):
+    from json import loads
+
+    from app.schemas.ask_memory import ModelAnswer
+    from app.services import ask_memory
+
+    client, sessions, headers = seeded_client
+    root = "/api/v1/workspaces/org-alpha-test"
+    ask = root + "/memory/ask"
+    settings = client.app.dependency_overrides[get_settings]()
+    from pydantic import SecretStr
+    settings.gemini_api_key = SecretStr("integration-stub-key")
+
+    note = client.post("/api/v1/sources/note", headers=headers, json={
+        "organizationId": "org-alpha-test", "title": "Campaign analytics",
+        "text": "Audience analytics now favor the 9 PM publishing window.",
+    })
+    assert note.status_code == 201, note.text
+    search = {"question": "Why did audience analytics change the publishing schedule?"}
+    passages = client.post(ask + "/search", headers=headers, json=search).json()["documents"]
+    first = passages[0]["location"]
+    decision, fields = _publish_schedule(client, headers, root, [first["passageId"]])
+    incident = client.post(root + "/incidents", headers=headers, json={
+        "title": "Publishing change", "description": "Audience analytics showed a persistent engagement shift.",
+        "occurredAt": "2026-01-01T10:00:00Z",
+    })
+    assert incident.status_code == 201, incident.text
+    response = client.post(ask + "/search", headers=headers, json=search)
+    assert response.status_code == 200 and response.headers["Cache-Control"] == "no-store", response.text
+    matches = response.json()
+    version = matches["decisions"][0]["location"]
+    log = matches["incidents"][0]["location"]
+    assert version["decisionId"] == decision.rsplit("/", 1)[-1] and version["number"] == 1
+    limited = client.post(ask + "/search", headers=headers, json={
+        **search, "kinds": ["documents"], "sourceIds": [note.json()["id"]],
+    }).json()
+    assert limited["documents"] and limited["decisions"] == limited["incidents"] == []
+    owner_match = client.post(ask + "/search", headers=headers, json={
+        "question": "Alex Taylor", "kinds": ["decisions"],
+    }).json()
+    assert owner_match["decisions"][0]["location"]["field"] == "owner"
+    no_evidence = client.post(ask + "/search", headers=headers, json={"question": "Where is zirconium?"}).json()
+    assert all(no_evidence[kind] == [] for kind in ("documents", "decisions", "incidents"))
+    empty = client.post(ask + "/search", headers=headers, json={**search, "kinds": []})
+    assert empty.status_code == 422
+
+    keys = [
+        {"kind": "passage", "passageId": first["passageId"]},
+        {"kind": "decision", "versionId": version["versionId"], "field": version["field"]},
+        {"kind": "incident", "incidentId": log["incidentId"], "field": log["field"]},
+    ]
+    body = {**search, "evidence": keys}
+    assert client.post(ask + "/preview", headers=headers, json=body).status_code == 403
+    assert client.put(ask + "/provider", headers=headers, json={"enabled": True}).status_code == 400
+    approved = client.put(ask + "/provider", headers=headers, json={"enabled": True, "termsConfirmed": True})
+    assert approved.status_code == 200, approved.text
+    assert not client.get(root + "/review-provider").json()["enabled"]
+
+    calls = []
+    invalid_quote = False
+
+    def fake_answer(settings, model, payload, instructions, schema):
+        calls.append(loads(payload))
+        return ModelAnswer.model_validate({
+            "status": "answer", "gaps": [], "claims": [{
+                "statement": "Current analytics point to 9 PM.",
+                "citations": [{"label": "P1", "quote": "invented quote" if invalid_quote else "9 PM"},
+                              {"label": "P2", "quote": calls[-1]["evidence"][1]["excerpt"]}],
+            }],
+        })
+
+    monkeypatch.setattr(ask_memory, "generate_structured", fake_answer)
+
+    def make_preview():
+        result = client.post(ask + "/preview", headers=headers, json=body)
+        assert result.status_code == 200, result.text
+        assert len(result.json()["evidence"]) == 3
+        return {**search, "requestId": result.json()["requestId"]}
+
+    request = make_preview()
+    edited = client.post(ask + "/generate", headers=headers, json={**request, "question": "Altered question"})
+    assert edited.status_code == 409 and not calls, edited.text
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: client.post(ask + "/generate", headers=headers, json=request), range(2)))
+    assert sorted(result.status_code for result in results) == [200, 409], [result.text for result in results]
+    answer = next(result.json() for result in results if result.status_code == 200)
+    assert len(calls) == 1 and calls[0]["question"] == search["question"]
+    assert answer["claims"][0]["citations"][1]["location"]["versionId"] == version["versionId"]
+    assert "note" not in calls[0]["evidence"][0] and "sourceId" not in calls[0]["evidence"][0]
+
+    invalid_quote = True
+    invalid = client.post(ask + "/generate", headers=headers, json=make_preview())
+    assert invalid.status_code == 502, invalid.text
+    request = make_preview()
+    opened = client.post(decision + "/reviews", headers=headers, json={}).json()
+    revised = client.post(decision + "/reviews/" + opened["id"] + "/outcome", headers=headers, json={
+        "revision": 1, "fields": {**fields, "rationale": "Audience analytics now favor 9 PM."},
+        "passageIds": [first["passageId"]], "outcome": "revise", "reason": "New analytics",
+    })
+    assert revised.status_code == 200, revised.text
+    assert client.post(ask + "/generate", headers=headers, json=request).status_code == 409
+    historical = client.get(decision).json()["versions"][1]
+    assert historical["id"] == version["versionId"]
+    assert historical["fields"]["rationale"] == "Audience analytics favored 7:30 PM."
+
+    with sessions.begin() as db:
+        # A foreign incident ID must not resolve, even if its author knows the ID.
+        db.add(Organization(id="other-ask", slug="other-ask", name="Other"))
+        db.flush()
+        from app.models import Incident
+        db.add(Incident(id="foreign-incident", organization_id="other-ask", title="Foreign",
+                        description="Audience analytics", occurred_at=datetime.now(timezone.utc),
+                        identifiers=[], identifier_keys=[]))
+    foreign = client.post(ask + "/preview", headers=headers, json={
+        **search, "evidence": [{"kind": "incident", "incidentId": "foreign-incident", "field": "description"}],
+    })
+    assert foreign.status_code == 409 and "Foreign" not in foreign.text
+
+
+def test_ask_discards_result_if_workspace_revokes_consent_during_generation(seeded_client, monkeypatch):
+    from pydantic import SecretStr
+
+    from app.schemas.ask_memory import ModelAnswer
+    from app.services import ask_memory
+
+    client, sessions, headers = seeded_client
+    root = "/api/v1/workspaces/org-alpha-test/memory/ask"
+    client.app.dependency_overrides[get_settings]().gemini_api_key = SecretStr("integration-stub-key")
+    incident = client.post("/api/v1/workspaces/org-alpha-test/incidents", headers=headers, json={
+        "title": "Trial log", "description": "The trial began at noon.",
+        "occurredAt": "2026-01-01T10:00:00Z",
+    }).json()
+    assert client.put(root + "/provider", headers=headers, json={
+        "enabled": True, "termsConfirmed": True,
+    }).status_code == 200
+    question = "When did the trial start?"
+    preview = client.post(root + "/preview", headers=headers, json={
+        "question": question,
+        "evidence": [{"kind": "incident", "incidentId": incident["id"], "field": "description"}],
+    })
+    assert preview.status_code == 200, preview.text
+
+    def revoke_and_answer(*args):
+        # This commit would block if the dispatch still held the organization lock.
+        with sessions.begin() as db:
+            db.execute(text("SET LOCAL lock_timeout = '1000ms'"))
+            workspace = db.get(Organization, "org-alpha-test")
+            workspace.ask_approved_at = None
+            workspace.ask_approved_by = None
+        return ModelAnswer.model_validate({
+            "status": "answer", "claims": [{
+                "statement": "The trial began at noon.", "citations": [{"label": "P1", "quote": "noon"}],
+            }], "gaps": [],
+        })
+
+    monkeypatch.setattr(ask_memory, "generate_structured", revoke_and_answer)
+    sent = client.post(root + "/generate", headers=headers, json={
+        "requestId": preview.json()["requestId"], "question": question,
+    })
+    assert sent.status_code == 403 and sent.headers["Cache-Control"] == "no-store", sent.text
+    assert "noon" not in sent.text

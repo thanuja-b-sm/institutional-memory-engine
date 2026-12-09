@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter
 
+from app.api.v1.ask_memory import router as ask_memory_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.decisions import router as decisions_router
 from app.api.v1.health import router as health_router
@@ -20,5 +21,6 @@ api_router.include_router(workspace_router, tags=["workspace"])
 api_router.include_router(sources_router, tags=["sources"])
 api_router.include_router(insights_router, tags=["insights"])
 api_router.include_router(memory_router, tags=["memory"])
+api_router.include_router(ask_memory_router, tags=["ask memory"])
 api_router.include_router(decisions_router, tags=["decisions"])
 api_router.include_router(review_assistance_router, tags=["review assistance"])

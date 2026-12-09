@@ -80,3 +80,10 @@ Stop application writers and back up PostgreSQL before applying the EV-02 migrat
 Provision [pgvector](DATABASE_SETUP.md#enable-the-vector-extension) in each database before applying the retrieval migration. The migration creates a derived table keyed to immutable passage IDs. It does not regenerate source text or update citation links.
 
 Run the [index worker](TEAM_SETUP.md#optional-local-semantic-retrieval) to populate the index using the pinned encoder. Restarting the worker resumes from missing passages. For rollback, switch to the keyword profile and stop the index worker before rolling back the vector-table migration. Keep the database extension installed if other tables or applications use it.
+
+
+## Decision lifecycle and Ask Memory
+
+Revision `2142ac5db331` adds decision lifecycle fields, archive events, and short-lived Ask Memory approvals. Existing decisions and review history retain their approved version IDs and citations. Optional decision metadata stays in version snapshots and reads as unset for existing records. Gemini for Ask Memory starts disabled in every workspace. The migration rebuilds the approved decision search vector and its index, so allow a maintenance window on large workspaces.
+
+Back up the database before upgrading. Once expire or revoke outcomes or archive events have been recorded, use the pre-upgrade backup if a rollback to the baseline schema is needed. The downgrade refuses to discard that history.

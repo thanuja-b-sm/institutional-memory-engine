@@ -148,3 +148,55 @@ test('HttpMemoryApi scopes search and preserves passage locators', async () => {
   assert.equal(uploadedFile.name, 'note.txt');
   assert.equal(api.getSourceDownloadUrl('uploaded-note', 'org-operations'), '/api/v1/sources/uploaded-note/original?organizationId=org-operations');
 });
+
+test('Ask Memory record citations survive sign-in and preview sends only the chosen keys', async () => {
+  const decision = '/workspaces/org-a/decisions/d%201?version=v%2F1&field=expected_outcome';
+  const incident = '/workspaces/org-a/incidents/i1?field=description';
+  for (const href of [decision, incident, '/workspaces/org-a/ask']) {
+    const route = readWorkspaceRoute(href);
+    assert.equal(workspaceHref(route), href);
+    assert.deepEqual(readWorkspaceRoute(loginHref(route)), route);
+  }
+
+  const client = new ApiClient({ baseUrl: '/api/v1', fetchFn: async (input, init) => {
+    assert.equal(input, '/api/v1/workspaces/org-a/memory/ask/preview');
+    assert.equal(init?.method, 'POST');
+    assert.equal(new Headers(init?.headers).get('x-csrf-token'), 'test-csrf');
+    assert.deepEqual(JSON.parse(String(init?.body)), {
+      question: 'Why was this policy approved?',
+      evidence: [{ kind: 'decision', versionId: 'v/1', field: 'expected_outcome' }],
+    });
+    return Response.json({ requestId: 'test-preview' });
+  } });
+  client.setCsrfToken('test-csrf');
+  const api = new HttpMemoryApi(client);
+  const preview = await api.askPreview('org-a', 'Why was this policy approved?', [
+    { kind: 'decision', versionId: 'v/1', field: 'expected_outcome' },
+  ]);
+  assert.equal(preview.requestId, 'test-preview');
+});
+
+test('HttpMemoryApi exports decision audit packets in Markdown and JSON with credentials', async () => {
+  const requests: Array<{ url: string; init?: RequestInit }> = [];
+  const mockFetch: FetchLike = async (input, init) => {
+    const url = typeof input === 'string' ? input : input.toString();
+    requests.push({ url, init });
+    return new Response('# Audit Packet', {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/markdown; charset=utf-8',
+        'Content-Disposition': "attachment; filename*=UTF-8''seal-review-audit-packet.md",
+      },
+    });
+  };
+  const api = new HttpMemoryApi(new ApiClient({ baseUrl: '/api/v1', fetchFn: mockFetch }));
+  assert.equal(
+    api.getDecisionAuditPacketUrl('org-a', 'dec 1', 'json'),
+    '/api/v1/workspaces/org-a/decisions/dec%201/audit-packet?format=json'
+  );
+  const result = await api.downloadDecisionAuditPacket('org-a', 'dec 1', 'markdown');
+  assert.equal(requests[0].url, '/api/v1/workspaces/org-a/decisions/dec%201/audit-packet?format=markdown');
+  assert.equal(requests[0].init?.credentials, 'include');
+  assert.equal(result.filename, 'seal-review-audit-packet.md');
+  assert.equal(await result.blob.text(), '# Audit Packet');
+});

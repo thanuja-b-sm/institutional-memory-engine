@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '../services/api/apiClient';
 import type { DecisionDetail, DecisionFields, ReviewOutcome, ReviewView } from '../types/decision';
 import type { EvidenceReference } from '../types/memory';
@@ -8,15 +8,32 @@ import { RouteLink } from '../components/common/RouteLink';
 
 export const outcomeLabel: Record<ReviewOutcome, string> = {
   approve: 'Approved initial decision', revise: 'Approved revision', reaffirm: 'Reaffirmed', defer: 'Deferred',
+  expire: 'Expired', revoke: 'Revoked',
 };
 
-const textFields = [
+const requiredFields = [
   ['rationale', 'Rationale'], ['assumptions', 'Assumptions'], ['scope', 'Scope'],
   ['authority', 'Authority'], ['reviewCondition', 'Review condition'],
 ] as const;
+const optionalFields = [
+  ['alternatives', 'Alternatives considered'], ['owner', 'Decision owner'], ['department', 'Department or process'],
+  ['contributors', 'Contributors'], ['exclusions', 'Exclusions'], ['expectedOutcome', 'Expected outcome'],
+  ['observedOutcome', 'Observed outcome'],
+] as const;
+const dateFields = [['effectiveDate', 'Effective date'], ['reviewDate', 'Review date'], ['expiryDate', 'Expiry date']] as const;
+const displayFields = [...requiredFields, ...optionalFields, ...dateFields] as const;
+
+function fieldKey(value: string) {
+  return value.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
+}
+
+export function decisionFieldLabel(value: string) {
+  return displayFields.find(([key]) => key === fieldKey(value))?.[1] ?? 'Title';
+}
 
 export function displayDate(timestamp: string) {
   const date = new Date(timestamp);
+  if (!Number.isFinite(date.getTime())) return 'Date unavailable';
   return new Intl.DateTimeFormat(undefined, {
     dateStyle: 'medium',
     ...(timestamp.length === 10 ? { timeZone: 'UTC' } : { timeStyle: 'short' }),
@@ -32,14 +49,25 @@ export function togglePassage(evidence: EvidenceReference[], item: EvidenceRefer
   return evidence.length < 24 ? [...evidence, item] : evidence;
 }
 
-export function DecisionSnapshot({ fields }: { fields: DecisionFields }) {
+export function DecisionSnapshot({ fields, focusField }: { fields: DecisionFields; focusField?: string }) {
+  const focus = useRef<HTMLElement>(null);
+  const target = focusField ? fieldKey(focusField) : undefined;
+  useEffect(() => { if (target) focus.current?.focus(); }, [target]);
   return <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
-    {textFields.map(([key, label]) => <div className={key === 'rationale' ? 'sm:col-span-2' : ''} key={key}>
-      <dt className="text-sm font-semibold">{label}</dt>
-      <dd className="mt-1 whitespace-pre-wrap break-words text-sm text-copy">{fields[key] || '—'}</dd>
-    </div>)}
-    <div><dt className="text-sm font-semibold">Effective date</dt>
-      <dd className="mt-1 text-sm text-copy">{fields.effectiveDate ? displayDate(fields.effectiveDate) : '—'}</dd></div>
+    {target === 'title' && <div className="sm:col-span-2">
+      <dt ref={focus} tabIndex={-1} className="text-sm font-semibold">Title</dt>
+      <dd className="mt-1 break-words text-sm text-copy">{fields.title}</dd>
+    </div>}
+    {displayFields.map(([key, label]) => {
+      const value = fields[key];
+      if (!value && key !== 'effectiveDate' && !requiredFields.some(([required]) => required === key)) return null;
+      return <div className={key === 'rationale' ? 'sm:col-span-2' : ''} key={key}>
+        <dt ref={key === target ? focus : undefined} tabIndex={key === target ? -1 : undefined} className="text-sm font-semibold">{label}</dt>
+        <dd className="mt-1 max-w-[72ch] whitespace-pre-wrap break-words text-sm text-copy">
+          {value && key.endsWith('Date') ? displayDate(value) : (value || '—')}
+        </dd>
+      </div>;
+    })}
     <div><dt className="text-sm font-semibold">Affected assets or lots</dt>
       <dd className="mt-1 break-words text-sm text-copy">{fields.identifiers.map(({ kind, value }) => `${kind === 'asset' ? 'Asset' : 'Lot'} ${value}`).join(', ') || '—'}</dd></div>
   </dl>;
@@ -52,6 +80,7 @@ export function DecisionReview({ decision, review, canEdit, onSave, ...matching 
   onSave: (result: ReviewView, refreshed?: DecisionDetail) => void;
 }) {
   const [base, setBase] = useState(review);
+  const outcomeId = useId();
   const [fields, setFields] = useState(review.fields);
   const [evidence, setEvidence] = useState(review.evidence);
   const [matches, setMatches] = useState<EvidenceReference[]>([]);
@@ -107,30 +136,50 @@ export function DecisionReview({ decision, review, canEdit, onSave, ...matching 
     void save(true);
   }
 
-  return <section className="section-space space-y-5 border-t border-border-subtle pt-6" aria-label="Open review">
+  return <section className="section-space reading-column space-y-5 border-t border-border-subtle pt-6" aria-label="Open review">
     <h2 className="section-title">{isInitial ? 'Initial decision' : 'Open review'}</h2>
     {base.incidentId && <RouteLink className="quiet-link" href={recordHref(workspace, 'incidents', base.incidentId)}>Open linked incident</RouteLink>}
     {!canEdit ? <><DecisionSnapshot fields={fields} /><Citations evidence={evidence} workspace={workspace} follow={follow} /></> : <>
-      {!isInitial && <label className="grid w-fit gap-1 text-sm font-semibold">Outcome
-        <select className="field font-normal" value={outcome} disabled={busy || conflict}
+      {!isInitial && <div className="grid w-fit gap-1 text-sm">
+        <label htmlFor={outcomeId} className="font-semibold">Outcome</label>
+        <select id={outcomeId} className="field" value={outcome} disabled={busy || conflict}
           onChange={(event) => { setOutcome(event.target.value as ReviewOutcome); setSaved(false); }}>
           <option value="reaffirm">Reaffirm decision</option>
           <option value="revise">Approve a revision</option>
           <option value="defer">Defer for more evidence</option>
+          <option value="expire">Expire decision</option>
+          <option value="revoke">Revoke decision</option>
         </select>
-      </label>}
+      </div>}
+      {(outcome === 'expire' || outcome === 'revoke') && <p className="text-sm text-copy">
+        This will close the review and end the decision’s applicability. Its approved version and evidence will remain in history.
+      </p>}
       <form id="decision-outcome" onSubmit={submit} className="space-y-4">
         {editVersion && <fieldset disabled={busy} className="space-y-4">
           <legend className="mb-2 text-sm font-semibold">{isInitial ? 'Decision details' : 'Proposed revision'}</legend>
           <label className="grid gap-1 text-sm font-semibold">Title
             <input className="field font-normal" value={fields.title} maxLength={255} required
               onChange={(event) => setFields({ ...fields, title: event.target.value })} /></label>
-          {textFields.map(([key, label]) => <label key={key} className="grid gap-1 text-sm font-semibold">{label}
+          {requiredFields.map(([key, label]) => <label key={key} className="grid gap-1 text-sm font-semibold">{label}
             <textarea className="field min-h-20 resize-y font-normal" value={fields[key]} required maxLength={6000}
               onChange={(event) => setFields({ ...fields, [key]: event.target.value })} /></label>)}
-          <label className="grid w-fit gap-1 text-sm font-semibold">Effective date
-            <input type="date" className="field font-normal" value={fields.effectiveDate ?? ''} required
-              onChange={(event) => setFields({ ...fields, effectiveDate: event.target.value || null })} /></label>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {dateFields.map(([key, label]) => <label key={key} className="grid min-w-0 gap-1 text-sm font-semibold">{label}
+              <input type="date" className="field min-w-0 font-normal" value={fields[key] ?? ''} required={key === 'effectiveDate'}
+                min={key !== 'effectiveDate' ? fields.effectiveDate ?? undefined : undefined}
+                onChange={(event) => setFields({ ...fields, [key]: event.target.value || null })} /></label>)}
+          </div>
+          <details>
+            <summary className="cursor-pointer text-sm font-semibold">Additional decision details</summary>
+            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+              {optionalFields.map(([key, label]) => <label key={key} className="grid min-w-0 gap-1 text-sm font-semibold">{label}
+                {key === 'owner' || key === 'department' ? <input className="field font-normal" maxLength={255} value={fields[key]}
+                  onChange={(event) => setFields({ ...fields, [key]: event.target.value })} />
+                  : <textarea className="field min-h-20 resize-y font-normal" maxLength={6000} value={fields[key]}
+                    onChange={(event) => setFields({ ...fields, [key]: event.target.value })} />}
+              </label>)}
+            </div>
+          </details>
           <IdentifierFields items={fields.identifiers} onChange={(identifiers) => setFields({ ...fields, identifiers })} />
         </fieldset>}
         <label className="grid gap-1 text-sm font-semibold">Reason for the outcome

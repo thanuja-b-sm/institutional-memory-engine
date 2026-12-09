@@ -36,7 +36,7 @@ export function LoginPage({ initialError = null, onLogin }: LoginPageProps) {
           <BrandMark />
           <span className="font-display text-sm font-semibold">Institutional Memory</span>
         </div>
-        <h1 id="sign-in-title" className="mt-8 text-3xl font-semibold tracking-[-0.03em]">Sign in</h1>
+        <h1 id="sign-in-title" className="page-title mt-8">Sign in</h1>
         <form className="mt-6 grid gap-4" onSubmit={submit} aria-busy={submitting}>
           <label className="grid gap-2 text-sm font-semibold">
             Email address

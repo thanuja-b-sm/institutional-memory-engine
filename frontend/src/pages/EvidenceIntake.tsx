@@ -1,3 +1,4 @@
+import { PageHeading } from '../components/common/PageHeading';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, CloudUpload, FileText, X } from 'lucide-react';
 import { RouteLink } from '../components/common/RouteLink';
@@ -117,16 +118,16 @@ export function EvidenceIntake({ workspace, mode, heading, api, onUpload, onNote
   const addHref = (intake: 'files' | 'note') => workspaceHref({ page: 'documents', workspace, intake });
 
   return (
-    <section className="ev-intake">
-      <header className="ev-heading"><h1 ref={heading} tabIndex={-1}>Add evidence</h1></header>
-      <nav className="ev-modes" aria-label="Evidence type">
+    <section className="ev-intake reading-column">
+      <PageHeading title="Add evidence" headingRef={heading} />
+      <nav className="workspace-tabs my-5" aria-label="Evidence type">
         {(['files', 'note'] as const).map((type) => (
           <RouteLink key={type} href={addHref(type)} aria-current={mode === type ? 'page' : undefined}>
             {type === 'files' ? 'Upload files' : 'Write or paste a note'}
           </RouteLink>
         ))}
       </nav>
-      {failed && <p className="ev-message" role="alert">Couldn’t load upload limits. <button className="ev-link" onClick={retry}>Try again</button></p>}
+      {failed && <p className="ev-message" role="alert">Couldn’t load upload limits. <button className="quiet-link" onClick={retry}>Try again</button></p>}
       {!failed && !data && <p className="ev-message" role="status">Loading intake…</p>}
       {data && (mode === 'files' ? (
         <>
@@ -144,13 +145,9 @@ export function EvidenceIntake({ workspace, mode, heading, api, onUpload, onNote
                 if (event.target.files) addFiles(event.target.files, data.policy);
                 event.target.value = '';
               }} />
-            <button className="ev-button" type="button" disabled={busy} onClick={() => picker.current?.click()}>Choose files</button>
+            <button className="action" type="button" disabled={busy} onClick={() => picker.current?.click()}>Choose files</button>
           </div>
           {queueMessage && <p className="ev-error" role="alert">{queueMessage}</p>}
-          <div className="ev-actions ev-queue-actions">
-            {queued.length > 0 && <button className="ev-button ev-primary" type="button" disabled={busy}
-              onClick={() => void run((signal) => upload(queued, signal))}>Upload {queued.length} {queued.length === 1 ? 'file' : 'files'}</button>}
-          </div>
           {items.length > 0 && <ul className="ev-queue" aria-label="Upload queue">
             {items.map((item) => <li key={item.id} className="ev-queue-row">
               <FileText className="ev-file-icon" size={20} aria-hidden="true" />
@@ -161,14 +158,14 @@ export function EvidenceIntake({ workspace, mode, heading, api, onUpload, onNote
               </div>
               <div className="ev-queue-tools">
                 {item.delimiter && !item.source && !item.validation && <label className="ev-field">Delimiter
-                  <select className="ev-input" value={item.delimiter} disabled={busy}
+                  <select className="field min-h-11 min-w-0" value={item.delimiter} disabled={busy}
                     onChange={(event) => updateFile(item.id, { delimiter: event.target.value === ';' ? ';' : ',' })}>
                     <option value=",">Comma</option><option value=";">Semicolon</option>
                   </select>
                 </label>}
-                {item.error && <button type="button" className="ev-button" disabled={busy}
+                {item.error && <button type="button" className="action" disabled={busy}
                   onClick={() => void run((signal) => upload([item], signal))}>Retry</button>}
-                <button className="ev-icon-button" type="button" disabled={busy} aria-label={`Remove ${item.file.name} from the queue`}
+                <button className="action ev-queue-remove" type="button" disabled={busy} aria-label={`Remove ${item.file.name} from the queue`}
                   onClick={() => {
                     setItems((rows) => rows.filter(({ id }) => id !== item.id));
                     setQueueMessage('');
@@ -176,6 +173,10 @@ export function EvidenceIntake({ workspace, mode, heading, api, onUpload, onNote
               </div>
             </li>)}
           </ul>}
+          <div className="ev-actions ev-queue-actions">
+            {queued.length > 0 && <button className="action action-primary" type="button" disabled={busy}
+              onClick={() => void run((signal) => upload(queued, signal))}>Upload {queued.length} {queued.length === 1 ? 'file' : 'files'}</button>}
+          </div>
         </>
       ) : (
         <form className="ev-note" onSubmit={(event) => {
@@ -183,11 +184,11 @@ export function EvidenceIntake({ workspace, mode, heading, api, onUpload, onNote
           if (note.title.trim() && note.text.trim() && noteBytes <= data.policy.noteBytes) void run(saveNote);
         }}>
           <label className="ev-field">Title
-            <input className="ev-input" maxLength={255} required value={note.title} disabled={busy}
+            <input className="field min-h-11 min-w-0" maxLength={255} required value={note.title} disabled={busy}
               onChange={(event) => { setNote({ ...note, title: event.target.value }); setNoteOutcome({}); }} />
           </label>
           <label className="ev-field">Note
-            <textarea className="ev-input" rows={11} required value={note.text} disabled={busy} aria-describedby="note-size"
+            <textarea className="field min-h-11 min-w-0" rows={11} required value={note.text} disabled={busy} aria-describedby="note-size"
               onChange={(event) => { setNote({ ...note, text: event.target.value }); setNoteOutcome({}); }} />
           </label>
           <p id="note-size" className={noteBytes > data.policy.noteBytes ? 'ev-error' : 'ev-hint'}>
@@ -195,9 +196,9 @@ export function EvidenceIntake({ workspace, mode, heading, api, onUpload, onNote
           </p>
           <IntakeOutcome outcome={noteOutcome} workspace={workspace} sourceHref={sourceHref} />
           <div className="ev-actions">
-            {!noteOutcome.source && <button type="submit" className="ev-button ev-primary"
+            {!noteOutcome.source && <button type="submit" className="action action-primary"
               disabled={busy || !note.title.trim() || !note.text.trim() || noteBytes > data.policy.noteBytes}>Save note</button>}
-            {noteOutcome.source && <button type="button" className="ev-button" onClick={() => {
+            {noteOutcome.source && <button type="button" className="action" onClick={() => {
               setNote({ title: '', text: '' });
               setNoteOutcome({});
             }}>Write another note</button>}
@@ -219,9 +220,9 @@ function IntakeOutcome({ outcome, workspace, sourceHref, showQueued = false }: {
     <span>{outcome.source.intakeOutcome === 'duplicate'
       ? outcome.source.archivedAt ? 'Already added · Archived' : 'Already added'
       : 'Ready for search'}</span>
-    <RouteLink className="ev-link" href={sourceHref(outcome.source.id)}>Open document <ArrowUpRight size={15} aria-hidden="true" /></RouteLink>
+    <RouteLink className="quiet-link" href={sourceHref(outcome.source.id)}>Open document <ArrowUpRight size={15} aria-hidden="true" /></RouteLink>
     {!outcome.source.archivedAt && outcome.source.status === 'completed' && (
-      <RouteLink className="ev-link" href={workspaceHref({ page: 'search', workspace, document: outcome.source.id })}>Find passages</RouteLink>
+      <RouteLink className="quiet-link" href={workspaceHref({ page: 'search', workspace, document: outcome.source.id })}>Find passages</RouteLink>
     )}
   </div>;
   return showQueued ? <p>Queued</p> : null;

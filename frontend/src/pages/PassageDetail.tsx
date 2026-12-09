@@ -1,3 +1,4 @@
+import { PageHeading } from '../components/common/PageHeading';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link2 } from 'lucide-react';
 import { OriginalActions } from '../components/common/OriginalActions';
@@ -40,9 +41,9 @@ export function PassageDetail({ workspace, sourceId, passageId, api }: {
 
   if (!data) {
     return <>
-      <h1 ref={heading} tabIndex={-1}>{data === null ? 'Passage unavailable' : 'Cited passage'}</h1>
+      <PageHeading title={data === null ? 'Passage unavailable' : 'Cited passage'} headingRef={heading} />
       {data === null && <p className="ev-message">This passage could not be found in this workspace.</p>}
-      {failed && <p className="ev-message" role="alert">Couldn’t load this passage. <button className="ev-link" type="button" onClick={retry}>Try again</button></p>}
+      {failed && <p className="ev-message" role="alert">Couldn’t load this passage. <button className="quiet-link" type="button" onClick={retry}>Try again</button></p>}
       {data === undefined && !failed && <p className="ev-message" role="status">Loading passage…</p>}
     </>;
   }
@@ -51,7 +52,11 @@ export function PassageDetail({ workspace, sourceId, passageId, api }: {
   return (
     <article>
       <header>
-        <h1 ref={heading} tabIndex={-1}>{source.title}</h1>
+        <PageHeading title={source.title} headingRef={heading} actions={
+          <button className="action" type="button" onClick={() => void copyLink()}>
+            <Link2 className="size-4" aria-hidden="true" /> Copy passage link
+          </button>
+        } />
         {source.filename !== source.title && <p className="ev-filename">{source.filename}</p>}
         <div className="ev-detail-meta">
           <span>{source.fileType}</span>
@@ -65,14 +70,11 @@ export function PassageDetail({ workspace, sourceId, passageId, api }: {
       </section>
       <div className="ev-actions">
         <OriginalActions source={source} pdfPage={passage.pdfPage} downloadHref={api.getSourceDownloadUrl(sourceId, workspace)} />
-        <button className="ev-button" type="button" onClick={() => void copyLink()}>
-          <Link2 size={17} aria-hidden="true" /> Copy passage link
-        </button>
         {copy === 'copied' && <span role="status">Link copied.</span>}
       </div>
       {copy === 'manual' && (
         <label className="ev-field mt-4">Passage link
-          <input autoFocus className="ev-input" readOnly value={window.location.href} onFocus={(event) => event.currentTarget.select()} />
+          <input autoFocus className="field min-h-11 min-w-0" readOnly value={window.location.href} onFocus={(event) => event.currentTarget.select()} />
         </label>
       )}
       {!source.hasOriginal && !externalOriginalUrl(source.sourceUrl) && <p className="ev-message">Original unavailable.</p>}

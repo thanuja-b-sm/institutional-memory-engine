@@ -2,13 +2,15 @@
 
 | ID | Work item | Owner | Status | Requirements | Completion check | Issue / PR |
 | --- | --- | --- | --- | --- | --- | --- |
-| [B01](#b01--clean-repository-baseline) | Clean repository baseline | Backend | Done | [OPS-01](requirements.md#8-ops-01--local-setup-and-verification) | Clean install, fresh migration, and upload-to-finding workflow pass. | — |
-| [W01](#w01--workspace-management) | Workspace management | Backend | Done | [WS-01](requirements.md#1-ws-01--workspace-access), [OPS-01](requirements.md#8-ops-01--local-setup-and-verification) | An owner manages a teammate's access and workspace isolation tests pass. | [PR #4](https://github.com/thanuja-b-sm/institutional-memory-engine/pull/4) |
-| [EV-01](#ev-01--evidence-library-and-intake) | Evidence library and intake | Evidence | In review | [EV-01](requirements.md#2-ev-01--evidence-intake), [OPS-01](requirements.md#8-ops-01--local-setup-and-verification) | Files and notes resolve to searchable sources with available originals and actionable intake results. | [Issue #5](https://github.com/thanuja-b-sm/institutional-memory-engine/issues/5) · [PR #6](https://github.com/thanuja-b-sm/institutional-memory-engine/pull/6) |
-| [E01](#e01--evidence-intake-and-citation-navigation) | Citation navigation follow-up | Evidence | Planned | [EV-02](requirements.md#3-ev-02--verifiable-citations) | Citations open the intended passage and provide original access. | — |
-| [D01](#d01--decisions-incidents-and-review-history) | Decisions, incidents, and review history | Backend | In review | [MEM-01](requirements.md#4-mem-01--record-capture-and-matching), [DEC-01](requirements.md#6-dec-01--decision-review), [AUD-01](requirements.md#7-aud-01--version-and-review-history), [OPS-01](requirements.md#8-ops-01--local-setup-and-verification) | A reviewer revises a decision from an incident and can reopen both versions and their evidence. | [PR #8](https://github.com/thanuja-b-sm/institutional-memory-engine/pull/8) |
-| [R01](#r01--matching-and-gemini-review) | Matching and Gemini review | Evidence | In review | [MEM-01](requirements.md#4-mem-01--record-capture-and-matching), [RAG-01](requirements.md#5-rag-01--grounded-review-assistance), [OPS-01](requirements.md#8-ops-01--local-setup-and-verification) | Held-out queries retrieve the expected passages. Missing evidence and provider failure have usable outcomes. | [PR #9](https://github.com/thanuja-b-sm/institutional-memory-engine/pull/9) · [PR #10](https://github.com/thanuja-b-sm/institutional-memory-engine/pull/10) |
-| [V01](#v01--demo-rehearsal) | Demo rehearsal | Product | Planned | [WS-01](requirements.md#1-ws-01--workspace-access), [EV-01](requirements.md#2-ev-01--evidence-intake), [EV-02](requirements.md#3-ev-02--verifiable-citations), [MEM-01](requirements.md#4-mem-01--record-capture-and-matching), [RAG-01](requirements.md#5-rag-01--grounded-review-assistance), [DEC-01](requirements.md#6-dec-01--decision-review), [AUD-01](requirements.md#7-aud-01--version-and-review-history), [OPS-01](requirements.md#8-ops-01--local-setup-and-verification) | A second laptop runs the full review flow from the setup guide. | — |
+| [B01](#b01--clean-repository-baseline) | Clean repository baseline | Backend | Done | [OPS-01](requirements.md#14-non-functional-requirements) | Clean install, fresh migration, and upload-to-finding workflow pass. | — |
+| [W01](#w01--workspace-management) | Workspace management | Backend | Done | [WS-01](requirements.md#14-non-functional-requirements), [OPS-01](requirements.md#14-non-functional-requirements) | An owner manages a teammate's access and workspace isolation tests pass. | [PR #4](https://github.com/thanuja-b-sm/institutional-memory-engine/pull/4) |
+| [EV-01](#ev-01--evidence-library-and-intake) | Evidence library and intake | Evidence | In review | [EV-01](requirements.md#84-investigate-an-operational-issue), [OPS-01](requirements.md#14-non-functional-requirements) | Files and notes resolve to searchable sources with available originals and actionable intake results. | [Issue #5](https://github.com/thanuja-b-sm/institutional-memory-engine/issues/5) · [PR #6](https://github.com/thanuja-b-sm/institutional-memory-engine/pull/6) |
+| [E01](#e01--evidence-intake-and-citation-navigation) | Citation navigation follow-up | Evidence | In review | [EV-02](requirements.md#6-decision-record-requirements) | Citations open the intended passage and provide original access. | — |
+| [D01](#d01--decisions-incidents-and-review-history) | Decisions, incidents, and review history | Backend | In review | [MEM-01](requirements.md#84-investigate-an-operational-issue), [DEC-01](requirements.md#83-review-a-decision), [AUD-01](requirements.md#7-decision-lifecycle), [OPS-01](requirements.md#14-non-functional-requirements) | A reviewer revises a decision from an incident and can reopen both versions and their evidence. | [PR #8](https://github.com/thanuja-b-sm/institutional-memory-engine/pull/8) |
+| [R01](#r01--matching-and-gemini-review) | Matching and Gemini review | Evidence | In review | [MEM-01](requirements.md#84-investigate-an-operational-issue), [RAG-01](requirements.md#10-intelligence-requirements), [OPS-01](requirements.md#14-non-functional-requirements) | Held-out queries retrieve the expected passages. Missing evidence and provider failure have usable outcomes. | [PR #9](https://github.com/thanuja-b-sm/institutional-memory-engine/pull/9) · [PR #10](https://github.com/thanuja-b-sm/institutional-memory-engine/pull/10) |
+| [A01](#a01--ask-memory-and-decision-continuity) | Ask Memory and Decision Continuity closeout | Product | In review | [Ask Memory](requirements.md#12-ask-memory), [MVP](requirements.md#11-mvp-scope) | Search evidence, verify a versioned citation, and record a human review outcome. | [PR #11](https://github.com/thanuja-b-sm/institutional-memory-engine/pull/11) |
+| [UX01](#ux01--workspace-consistency-and-retrieval) | Workspace consistency and retrieval | Product | In review | [UI and UX rulebook](UI_UX_RULEBOOK.md) | Navigate stable page layouts, act from Overview, and verify evidence from one lookup. | [PR #11](https://github.com/thanuja-b-sm/institutional-memory-engine/pull/11) |
+| [V01](#v01--demo-rehearsal) | Demo rehearsal | Product | Planned | [WS-01](requirements.md#14-non-functional-requirements), [EV-01](requirements.md#84-investigate-an-operational-issue), [EV-02](requirements.md#6-decision-record-requirements), [MEM-01](requirements.md#84-investigate-an-operational-issue), [RAG-01](requirements.md#10-intelligence-requirements), [DEC-01](requirements.md#83-review-a-decision), [AUD-01](requirements.md#7-decision-lifecycle), [OPS-01](requirements.md#14-non-functional-requirements) | A second laptop runs the full review flow from the setup guide. | — |
 
 Requirements are defined in [Product requirements](requirements.md).
 
@@ -43,7 +45,7 @@ Assign a teammate to each owner role before work begins. Move items through **Pl
 
 ### E01 — Evidence intake and citation navigation
 
-Planned. Acceptance checks are listed above.
+The baseline contains passage locators and original access. Decision and incident links from Ask Memory extend this verification path.
 
 ### D01 — Decisions, incidents, and review history
 
@@ -61,7 +63,23 @@ The first CPU benchmark used a synthetic English corpus with source-disjoint dev
 
 Keyword stays the default because the semantic profiles tied it on held-out relevance. The [setup guide](TEAM_SETUP.md#optional-local-semantic-retrieval) covers optional semantic retrieval and benchmark reproduction.
 
-Gemini preview, one-use dispatch, citation validation, and provider failure handling passed automated checks. Live generation is pending a project that permits generation. Google accepted the key for model lookup and returned a billing-required response for generation.
+Gemini preview, one-use dispatch, citation validation, and provider failure handling passed automated checks. Live generation is pending a project that permits generation. Google accepted the key for model lookup and returned a billing-required response for generation. A later synthetic Ask Memory request received the same billing-required response.
+
+### A01 — Ask Memory and Decision Continuity
+
+- Added lifecycle and archive actions, explorer filters, and stable links to approved versions.
+- Ask Memory searches approved decision versions, incidents, and eligible passages locally. Its Gemini path requires separate workspace approval and an explicit send for each preview.
+- Fresh PostgreSQL 18 migration and schema check passed. Upgrading a populated baseline preserved the approved version and review history.
+- 60 backend tests and 12 frontend tests passed. Frontend typecheck, production build, and Python dependency checks passed.
+- Desktop and mobile Chrome covered intake, approval, a revised decision, the original version citation, keyboard return focus, and recovery when a second session tried to save a stale draft.
+- The [user guide](USER_GUIDE.md#9-ask-memory) and [setup guide](TEAM_SETUP.md#optional-gemini-comparison-and-ask-memory) cover the new paths.
+
+### UX01 — Workspace consistency and retrieval
+
+- Unified the shared page frame and controls, added the Overview attention queue, and brought Ask Memory and document Search onto a shared composer and source picker.
+- Fixed an Overview render failure after sign-in when imported findings carry nonstandard date labels. Rechecked authenticated local retrieval against FastAPI and PostgreSQL.
+- Aligned the desktop Decisions register with Documents and centered the shared Ask Memory and Search layout.
+- See the [implementation plan](plans/03-workspace-ui-consistency.md) for decisions, acceptance checks, and verification.
 
 ### V01 — Demo rehearsal
 

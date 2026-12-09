@@ -1,3 +1,4 @@
+import { LogOut, Monitor } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeading } from '../components/common/PageHeading';
 import { useRequest } from '../services/useRequest';
@@ -34,13 +35,13 @@ export function SettingsPage({ onListSessions, onRevokeSession, onLogoutAll }: S
   return (
     <div className="page">
       <PageHeading title="Account">See where you’re signed in and close sessions you no longer use.</PageHeading>
-      <section className="section-space" aria-labelledby="session-title">
+      <section className="section-space reading-column" aria-labelledby="session-title">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="session-title" className="section-title">Where you’re signed in</h2>
           <button type="button" disabled={pending} onClick={() => void signOut()}
-            className="action"
+            className="action action-danger"
           >
-            Sign out everywhere
+            <LogOut className="size-4" aria-hidden="true" /> Sign out everywhere
           </button>
         </div>
         {error && <p role="alert" className="mt-3 text-sm text-feedback">{error}</p>}
@@ -56,17 +57,20 @@ export function SettingsPage({ onListSessions, onRevokeSession, onLogoutAll }: S
           <ul className="record-list mt-4">
             {data.map((session) => (
               <li key={session.id} className="flex flex-wrap items-center justify-between gap-3 py-4 text-sm">
-                <div>
-                  <strong>{session.isCurrent ? 'This browser' : 'Another browser'}</strong>
-                  <p className="mt-1 text-text-muted">
-                    Last used {new Date(session.lastSeenAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
-                  </p>
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="record-icon"><Monitor className="size-4" aria-hidden="true" /></span>
+                  <div>
+                    <strong>{session.isCurrent ? 'This browser' : 'Another browser'}</strong>
+                    <p className="mt-1 text-text-muted">
+                      Last used {new Date(session.lastSeenAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+                    </p>
+                  </div>
                 </div>
                 {!session.isCurrent && (
                   <button type="button" disabled={pending} onClick={() => void signOut(session.id)}
-                    className="action"
+                    className="action action-danger"
                   >
-                    Sign out
+                    <LogOut className="size-4" aria-hidden="true" /> Sign out
                   </button>
                 )}
               </li>

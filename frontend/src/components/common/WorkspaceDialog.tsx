@@ -36,7 +36,7 @@ export function WorkspaceDialog({ title, children, onClose, busy = false, wide =
       <div className="flex items-start justify-between gap-3">
         <h2 className="section-title" id={titleId}>{title}</h2>
         <button type="button" disabled={busy} onClick={onClose} aria-label="Close dialog"
-          className="rounded-md p-1 hover:bg-elevated disabled:opacity-50">
+          className="action icon-action shrink-0">
           <X className="size-5" aria-hidden="true" />
         </button>
       </div>
