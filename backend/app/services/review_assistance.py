@@ -1,6 +1,6 @@
 """Authorize, preview, and dispatch a single external comparison."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from hashlib import sha256
 from json import dumps
 from uuid import uuid4
@@ -9,7 +9,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.models import DecisionVersion, Organization, OrganizationMembership, ReviewAssistance, Source, SourceChunk, User
+from app.models import AskApproval, DecisionVersion, Organization, OrganizationMembership, ReviewAssistance, Source, SourceChunk, User
 from app.models.base import utc_now
 from app.schemas.review_assistance import ComparisonContext, ComparisonResult, Preview, PreviewPassage, ProviderChange, ReviewProvider
 from app.services.auth_service import AuthorizationError, WRITE_ROLES
@@ -28,7 +28,7 @@ def provider_configured(settings: Settings) -> bool:
 
 
 def get_organization(db: Session, org: str, *, lock: bool = False) -> Organization:
-    query = select(Organization).where(Organization.id == org)
+    query = select(Organization).where(Organization.id == org).execution_options(populate_existing=True)
     row = db.scalar(query.with_for_update() if lock else query)
     if row is None:
         raise NotFoundError("Workspace unavailable.")
@@ -42,7 +42,7 @@ def provider_status(row: Organization, settings: Settings) -> ReviewProvider:
 
 def change_provider(db: Session, org: str, actor: str, payload: ProviderChange, settings: Settings) -> ReviewProvider:
     row = get_organization(db, org, lock=True)
-    _require_current_role(db, org, actor, frozenset({"owner", "admin"}))
+    require_current_role(db, org, actor, frozenset({"owner", "admin"}))
     if payload.enabled and not payload.terms_confirmed:
         raise ValueError("Confirm that this workspace is approved to send selected excerpts to Gemini.")
     row.gemini_approved_at = utc_now() if payload.enabled else None
@@ -51,7 +51,7 @@ def change_provider(db: Session, org: str, actor: str, payload: ProviderChange, 
     return provider_status(row, settings)
 
 
-def _require_current_role(db: Session, org: str, actor: str, roles: frozenset[str] = WRITE_ROLES) -> None:
+def require_current_role(db: Session, org: str, actor: str, roles: frozenset[str] = WRITE_ROLES) -> None:
     allowed = db.scalar(select(OrganizationMembership.id).join(User, User.id == OrganizationMembership.user_id)
                         .where(OrganizationMembership.organization_id == org, User.id == actor,
                                User.is_active.is_(True), OrganizationMembership.role.in_(roles)))
@@ -107,7 +107,7 @@ def _outgoing(preview: Preview) -> str:
 def create_preview(db: Session, org: str, actor: str, decision_id: str, review_id: str,
                    passage_ids: list[int], settings: Settings) -> Preview:
     workspace = get_organization(db, org, lock=True)
-    _require_current_role(db, org, actor)
+    require_current_role(db, org, actor)
     _require_provider(workspace, settings)
     version = _current_version(db, org, decision_id, review_id)
     now = utc_now()
@@ -128,10 +128,20 @@ def create_preview(db: Session, org: str, actor: str, decision_id: str, review_i
     return preview
 
 
+def enforce_provider_budget(db: Session, org: str, now: datetime) -> None:
+    # Both callers hold the organization lock until consumption commits.
+    cutoff = now - USAGE_WINDOW
+    usage = sum(db.scalar(select(func.count()).select_from(table).where(
+        table.organization_id == org, table.used_at > cutoff,
+    )) for table in (ReviewAssistance, AskApproval))
+    if usage >= WORKSPACE_LIMIT:
+        raise ComparisonError(429, "This workspace reached its Gemini request limit. Try again in a minute.")
+
+
 def generate(db: Session, org: str, actor: str, decision_id: str, review_id: str,
              request_id: str, settings: Settings) -> ComparisonResult:
     workspace = get_organization(db, org, lock=True)
-    _require_current_role(db, org, actor)
+    require_current_role(db, org, actor)
     _require_provider(workspace, settings)
     request = db.scalar(select(ReviewAssistance).where(
         ReviewAssistance.id == request_id, ReviewAssistance.organization_id == org,
@@ -149,20 +159,21 @@ def generate(db: Session, org: str, actor: str, decision_id: str, review_id: str
     payload = _outgoing(preview)
     if request.payload_digest != sha256(payload.encode()).hexdigest():
         raise ReviewConflict("The outgoing excerpts changed. Create a new preview.")
-    usage = db.scalar(select(func.count()).select_from(ReviewAssistance).where(
-        ReviewAssistance.organization_id == org, ReviewAssistance.used_at > now - USAGE_WINDOW,
-    ))
-    if usage >= WORKSPACE_LIMIT:
-        raise ComparisonError(429, "This workspace reached its Gemini request limit. Try again in a minute.")
-    request.used_at = now
+    sent_at = utc_now()
+    if request.expires_at <= sent_at:
+        raise ReviewConflict("The preview expired while checking evidence. Create a new preview.")
+    enforce_provider_budget(db, org, sent_at)
+    request.used_at = sent_at
     db.commit()
     result = call_gemini(settings, preview, payload)
 
     # Recheck access and review state after the network call, without holding database locks during inference.
-    workspace = get_organization(db, org)
-    _require_current_role(db, org, actor)
+    workspace = get_organization(db, org, lock=True)
+    require_current_role(db, org, actor)
     _require_provider(workspace, settings)
     if workspace.gemini_approved_at != request.consent_at:
         raise ReviewConflict("Provider settings changed during the request. Create a new preview.")
-    _current_version(db, org, decision_id, review_id)
+    current = _current_version(db, org, decision_id, review_id)
+    if current.id != request.version_id or _outgoing(_build_preview(db, request, current)) != payload:
+        raise ReviewConflict("Evidence changed during the request. Create a new preview.")
     return result

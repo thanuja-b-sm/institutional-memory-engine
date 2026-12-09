@@ -45,3 +45,14 @@ Incident, review, and version citations use the same source and passage ownershi
 An organization-level approval gates Gemini. A preview binds the editor, review, active version, selected passage IDs, provider configuration and content digest. Approval expires after ten minutes. The app rechecks those constraints and consumes the request before the network call. Gemini receives the approved decision context and selected excerpts, with request-local citation labels.
 
 Generation runs independently of review outcomes. The response validator resolves labels to the supplied passage IDs and checks quotes against the outgoing excerpt. The app stores preview metadata for expiry and rate limits. Prompts and model answers are handled in memory.
+
+
+## Decision lifecycle
+
+Approved snapshots remain immutable. A review outcome changes applicability and closes the review in one transaction. The decision row serializes review writes and archive operations. An archive event records the actor and time in the transaction that changes visibility. The current pointer remains available for history after expiry or revocation. Due state is calculated from UTC calendar dates when the record is read.
+
+## Ask Memory
+
+PostgreSQL supplies passage, decision version, and incident evidence under the current workspace scope. Document search shares the existing keyword and optional semantic pipeline. The result keeps the three ranked groups and their stable citation locations.
+
+Ask Memory and decision comparisons share the Google SDK and workspace request ceiling. Their workspace consents are independent. An Ask Memory approval stores actor and workspace IDs, reference keys, configuration, a digest, and expiration. The server reconstructs and verifies the outgoing payload, consumes the approval in a transaction, releases locks during inference, then rechecks eligibility. Generated claims and their exact quotes are validated against the selected excerpts before being returned.

@@ -60,7 +60,8 @@ def match_records(db: Session, org: str, payload: MatchRequest, settings: Settin
         db, select(Decision.id).outerjoin(DecisionVersion, DecisionVersion.id == Decision.active_version_id)
         .outerjoin(DecisionReview, (DecisionReview.decision_id == Decision.id)
                    & DecisionReview.closed_at.is_(None) & Decision.active_version_id.is_(None))
-        .where(Decision.organization_id == org, Decision.id != (payload.decision_id or "")),
+        .where(Decision.organization_id == org, Decision.archived_at.is_(None),
+               Decision.id != (payload.decision_id or "")),
         title=func.coalesce(DecisionVersion.fields["title"].astext, DecisionReview.draft["title"].astext),
         record_id=Decision.id,
         linked=Decision.id.in_(reviews) if payload.incident_id else literal(False),

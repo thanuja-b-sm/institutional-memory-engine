@@ -3,18 +3,21 @@ import { Citations, type MatchingProps } from '../components/common/RecordMatchi
 import { useRequest } from '../services/useRequest';
 import { ApiError } from '../services/api/apiClient';
 import type { DecisionApi, GeminiComparison, GeminiPreview } from '../types/decision';
+import type { AskMemoryApi } from '../types/askMemory';
 import type { EvidenceReference } from '../types/memory';
 import { locatorLabel } from '../utils/evidenceDisplay';
 
 const findingLabel = { supports: 'Supports rationale', challenges: 'Challenges rationale', conflict: 'Conflicting evidence' };
 const API_ERRORS = [400, 403, 404, 409, 429, 502, 503, 504];
 
-function feedback(failure: unknown, fallback: string) {
+export function geminiFeedback(failure: unknown, fallback: string) {
   return failure instanceof ApiError && API_ERRORS.includes(failure.status) ? failure.message : fallback;
 }
 
-export function GeminiSettings({ workspace, api }: { workspace: string; api: DecisionApi }) {
-  const load = useCallback((signal: AbortSignal) => api.getReviewProvider(workspace, signal), [api, workspace]);
+export function GeminiSettings({ workspace, api, ask = false }: {
+  workspace: string; api: DecisionApi & AskMemoryApi; ask?: boolean;
+}) {
+  const load = useCallback((signal: AbortSignal) => (ask ? api.getAskProvider(workspace, signal) : api.getReviewProvider(workspace, signal)), [api, ask, workspace]);
   const { data, failed, retry, update } = useRequest(load);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -28,17 +31,18 @@ export function GeminiSettings({ workspace, api }: { workspace: string; api: Dec
     setFeedbackText('');
     setBusy(true);
     try {
-      const next = await api.setReviewProvider(workspace, enabled, confirmed);
+      const next = await (ask ? api.setAskProvider(workspace, enabled, confirmed)
+        : api.setReviewProvider(workspace, enabled, confirmed));
       update(() => next);
       setConfirmed(false);
       setFeedbackText(next.enabled ? 'Gemini enabled.' : 'Gemini disabled.');
     } catch (failure) {
-      setError(feedback(failure, 'Couldn’t save workspace policy. Try again.'));
+      setError(geminiFeedback(failure, 'Couldn’t save workspace policy. Try again.'));
     } finally { setBusy(false); }
   }
 
   return <section aria-labelledby={heading} className="workspace-panel section-space space-y-3">
-    <h2 id={heading} className="section-title">Gemini review assistance</h2>
+    <h2 id={heading} className="section-title">{ask ? 'Gemini for Ask Memory' : 'Gemini review assistance'}</h2>
     {failed && <><p role="alert" className="text-sm text-feedback">Couldn’t load Gemini settings.</p>
       <button type="button" className="action" onClick={retry}>Try again</button></>}
     {!data && !failed && <p role="status" className="text-sm text-copy">Loading Gemini settings…</p>}
@@ -49,7 +53,8 @@ export function GeminiSettings({ workspace, api }: { workspace: string; api: Dec
         <label className="flex items-start gap-3 text-sm text-copy">
           <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-action" checked={confirmed}
             disabled={busy || !data.configured} onChange={(event) => setConfirmed(event.target.checked)} />
-          I’ve confirmed that our provider agreement allows approved decision context and selected excerpts to be sent to Gemini.
+          I’ve confirmed that our provider agreement allows {ask ? 'questions and selected documents, approved decisions, and incident excerpts'
+            : 'approved decision context and selected excerpts'} to be sent to Gemini.
         </label>
         <button type="button" className="action" disabled={!confirmed || !data.configured || busy}
           onClick={() => void change(true)}>Enable Gemini</button>
@@ -97,7 +102,7 @@ export function GeminiReview({ workspace, api, follow, decisionId, reviewId, pas
       if (compare) setResult(await api.compareWithGemini(workspace, decisionId, reviewId, compare.requestId));
       else setPreview(await api.previewGemini(workspace, decisionId, reviewId, chosen));
     } catch (failure) {
-      setError(feedback(failure, compare ? 'Couldn’t compare the evidence. Continue with manual review.' :
+      setError(geminiFeedback(failure, compare ? 'Couldn’t compare the evidence. Continue with manual review.' :
         'Couldn’t preview the selected excerpts. Try again.'));
     } finally { setPending(undefined); buttonLock.current = false; }
   }

@@ -14,6 +14,30 @@ export interface DecisionFields {
   effectiveDate: string | null;
   reviewCondition: string;
   identifiers: Identifier[];
+  alternatives: string;
+  owner: string;
+  department: string;
+  contributors: string;
+  exclusions: string;
+  expectedOutcome: string;
+  observedOutcome: string;
+  reviewDate: string | null;
+  expiryDate: string | null;
+}
+
+export type DecisionStatus = 'draft' | 'scheduled' | 'active' | 'expired' | 'revoked';
+
+export interface DecisionFilters {
+  status?: DecisionStatus | '';
+  review?: 'open' | 'due' | '';
+  missingEvidence?: boolean;
+  archived?: boolean;
+  owner?: string;
+  department?: string;
+  asset?: string;
+  lot?: string;
+  effectiveFrom?: string;
+  effectiveTo?: string;
 }
 
 export interface DecisionSummary {
@@ -22,6 +46,10 @@ export interface DecisionSummary {
   activeVersion: number | null;
   hasOpenReview: boolean;
   updatedAt: string;
+  status: DecisionStatus;
+  archivedAt: string | null;
+  reviewDue: boolean;
+  missingEvidence: boolean;
 }
 
 export interface IncidentSummary {
@@ -45,7 +73,7 @@ export interface IncidentWrite {
   passageIds: number[];
 }
 
-export type ReviewOutcome = 'approve' | 'revise' | 'reaffirm' | 'defer';
+export type ReviewOutcome = 'approve' | 'revise' | 'reaffirm' | 'defer' | 'expire' | 'revoke';
 
 export interface ReviewView {
   id: string;
@@ -83,6 +111,7 @@ export interface DecisionDetail extends DecisionSummary {
   openReview: ReviewView | null;
   history: ReviewView[];
   versions: DecisionVersion[];
+  archiveHistory: { actorName: string; occurredAt: string; archived: boolean }[];
 }
 
 export interface RelatedRecord {
@@ -107,7 +136,8 @@ export interface MatchResult {
 }
 
 export interface DecisionApi {
-  listDecisions(workspace: string, offset: number, signal: AbortSignal): Promise<DecisionSummary[]>;
+  listDecisions(workspace: string, offset: number, signal: AbortSignal, filters?: DecisionFilters): Promise<DecisionSummary[]>;
+  setDecisionArchived(workspace: string, decisionId: string, archived: boolean): Promise<DecisionDetail>;
   createDecision(workspace: string, title: string, incidentId?: string): Promise<DecisionDetail>;
   getDecision(workspace: string, id: string, signal: AbortSignal): Promise<DecisionDetail>;
   listIncidents(workspace: string, offset: number, signal: AbortSignal): Promise<IncidentSummary[]>;

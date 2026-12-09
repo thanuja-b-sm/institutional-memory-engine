@@ -148,3 +148,30 @@ test('HttpMemoryApi scopes search and preserves passage locators', async () => {
   assert.equal(uploadedFile.name, 'note.txt');
   assert.equal(api.getSourceDownloadUrl('uploaded-note', 'org-operations'), '/api/v1/sources/uploaded-note/original?organizationId=org-operations');
 });
+
+test('Ask Memory record citations survive sign-in and preview sends only the chosen keys', async () => {
+  const decision = '/workspaces/org-a/decisions/d%201?version=v%2F1&field=expected_outcome';
+  const incident = '/workspaces/org-a/incidents/i1?field=description';
+  for (const href of [decision, incident, '/workspaces/org-a/ask']) {
+    const route = readWorkspaceRoute(href);
+    assert.equal(workspaceHref(route), href);
+    assert.deepEqual(readWorkspaceRoute(loginHref(route)), route);
+  }
+
+  const client = new ApiClient({ baseUrl: '/api/v1', fetchFn: async (input, init) => {
+    assert.equal(input, '/api/v1/workspaces/org-a/memory/ask/preview');
+    assert.equal(init?.method, 'POST');
+    assert.equal(new Headers(init?.headers).get('x-csrf-token'), 'test-csrf');
+    assert.deepEqual(JSON.parse(String(init?.body)), {
+      question: 'Why was this policy approved?',
+      evidence: [{ kind: 'decision', versionId: 'v/1', field: 'expected_outcome' }],
+    });
+    return Response.json({ requestId: 'test-preview' });
+  } });
+  client.setCsrfToken('test-csrf');
+  const api = new HttpMemoryApi(client);
+  const preview = await api.askPreview('org-a', 'Why was this policy approved?', [
+    { kind: 'decision', versionId: 'v/1', field: 'expected_outcome' },
+  ]);
+  assert.equal(preview.requestId, 'test-preview');
+});

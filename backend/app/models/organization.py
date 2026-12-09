@@ -28,3 +28,5 @@ class Organization(TimestampMixin, Base):
     )
     gemini_approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     gemini_approved_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    ask_approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ask_approved_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))

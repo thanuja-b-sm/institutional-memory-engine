@@ -23,3 +23,8 @@ Acknowledge success with the destination the user can open. Explain duplicates w
 ## Change review
 
 Verify the normal task and recovery paths on desktop and a narrow mobile viewport. Include keyboard navigation, focus after changing views, long filenames, and mixed outcomes. Update this rulebook when a new reusable pattern earns a place in the product.
+
+
+## Ask Memory and evidence previews
+
+Display the submitted question and applied scope alongside results. Keep the search available when Gemini is disabled or fails. The send action follows a preview that shows the exact question, model, and excerpts. Use record titles and locators for citation links. When users return from a citation, restore the results, scroll position, and link focus.

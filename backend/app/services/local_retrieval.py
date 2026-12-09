@@ -61,9 +61,10 @@ def _diversify(items: list[EvidenceReferenceSchema]) -> list[EvidenceReferenceSc
 
 def retrieve_evidence(
     db: Session, organization_id: str, question: str, source_ids: list[str] | None,
-    settings: Settings, *, min_similarity: float = MIN_SIMILARITY,
+    settings: Settings, *, min_similarity: float = MIN_SIMILARITY, semantic_question: str | None = None,
 ) -> tuple[list[EvidenceReferenceSchema], RetrievalStatus]:
     profile = settings.retrieval_profile
+    semantic_question = semantic_question or question
     semantic = profile != "keyword" and any(character.isalnum() for character in question)
     lexical = find_passages(
         db, organization_id=organization_id, question=question, source_ids=source_ids,
@@ -85,7 +86,7 @@ def retrieve_evidence(
 
     try:
         vector = next(iter(embedding_model(settings.retrieval_model_cache).query_embed(
-            "Represent this sentence for searching relevant passages: " + question[:1000],
+            "Represent this sentence for searching relevant passages: " + semantic_question[:1000],
         )))
     except Exception as error:
         logger.warning("Local query embedding unavailable (%s)", type(error).__name__)
@@ -104,7 +105,7 @@ def retrieve_evidence(
             sample = list(islice(ranked_ids, RERANK_LIMIT))
             windows = {item.id: window for item, window in dense}
             grades = reranker(settings.retrieval_model_cache).rerank(
-                question[:1000], [windows.get(item_id, candidates[item_id].excerpt) for item_id in sample],
+                semantic_question[:1000], [windows.get(item_id, candidates[item_id].excerpt) for item_id in sample],
                 batch_size=8,
             )
             pairs = list(zip(sample, grades, strict=True))

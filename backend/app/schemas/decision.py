@@ -12,7 +12,8 @@ Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, ma
 LongText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=6000)]
 RequiredText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=6000)]
 PassageIds = Annotated[list[Annotated[int, Field(gt=0)]], Field(max_length=24)]
-Outcome = Literal["approve", "revise", "reaffirm", "defer"]
+Outcome = Literal["approve", "revise", "reaffirm", "defer", "expire", "revoke"]
+DecisionStatus = Literal["draft", "scheduled", "active", "expired", "revoked"]
 
 
 class Identifier(CamelModel):
@@ -32,6 +33,45 @@ class DecisionFields(CamelModel):
     effective_date: date | None = None
     review_condition: LongText = ""
     identifiers: Identifiers = Field(default_factory=list)
+    alternatives: LongText = ""
+    owner: Annotated[str, StringConstraints(strip_whitespace=True, max_length=255)] = ""
+    department: Annotated[str, StringConstraints(strip_whitespace=True, max_length=255)] = ""
+    contributors: LongText = ""
+    exclusions: LongText = ""
+    expected_outcome: LongText = ""
+    observed_outcome: LongText = ""
+    review_date: date | None = None
+    expiry_date: date | None = None
+
+
+class DecisionFilters(CamelModel):
+    offset: int = Field(default=0, ge=0)
+    status: DecisionStatus | None = None
+    review: Literal["open", "due"] | None = None
+    missing_evidence: bool = False
+    archived: bool = False
+    owner: Annotated[str, StringConstraints(strip_whitespace=True, max_length=255)] = ""
+    department: Annotated[str, StringConstraints(strip_whitespace=True, max_length=255)] = ""
+    asset: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] = ""
+    lot: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] = ""
+    effective_from: date | None = None
+    effective_to: date | None = None
+
+    @model_validator(mode="after")
+    def valid_range(self):
+        if self.effective_from and self.effective_to and self.effective_from > self.effective_to:
+            raise ValueError("Effective date range is reversed.")
+        return self
+
+
+class DecisionArchive(CamelModel):
+    archived: bool
+
+
+class ArchiveEvent(CamelModel):
+    actor_name: str
+    occurred_at: datetime
+    archived: bool
 
 
 class DecisionCreate(CamelModel):
@@ -68,6 +108,10 @@ class DecisionSummary(CamelModel):
     active_version: int | None
     has_open_review: bool
     updated_at: datetime
+    status: DecisionStatus
+    archived_at: datetime | None
+    review_due: bool
+    missing_evidence: bool
 
 
 class IncidentSummary(CamelModel):
@@ -108,6 +152,7 @@ class DecisionDetail(DecisionSummary):
     open_review: ReviewView | None
     history: list[ReviewView]
     versions: list[VersionView]
+    archive_history: list[ArchiveEvent]
 
 
 class MatchRequest(CamelModel):

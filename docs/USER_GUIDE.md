@@ -42,16 +42,33 @@ Open the finding and choose **Mark as reviewed**. Editing its content reopens it
 
 For Gemini delivery and retrieval verification, see [R01](ROADMAP.md#r01--matching-and-gemini-review).
 
-## 5. Log incidents and review decisions
+## 6. Log incidents and review decisions
 
 Open **Decisions** in the workspace header. Under **Incidents**, choose **Log incident**, enter what happened and when, and add any asset or lot identifiers. Use **Find matches** to open source passages and attach the ones that belong with the incident.
 
 From an incident, choose **Choose a decision to review**. Search by identifier or keywords, then open a match or select a decision from the list. Choose **Review from this incident**. You can also start a review directly from an active decision. To register a decision for the first time, choose **Draft a decision**, fill in its details, and approve the initial version.
 
-Use **Save draft** to continue later. To record an outcome, choose reaffirm, revise, or defer, add a reason, and select **Record outcome**. Find earlier versions, reviewers, reasons, and source passages under **Review history**. When another editor saves first, reload the current review and choose which draft to keep before retrying.
+Use **Save draft** to continue later. To record an outcome, choose reaffirm, revise, defer, expire, or revoke, then add a reason, and select **Record outcome**. Find earlier versions, reviewers, reasons, and source passages under **Review history**. When another editor saves first, reload the current review and choose which draft to keep before retrying.
 
-## 6. Compare evidence with Gemini
+## 7. Compare evidence with Gemini
 
 A workspace owner or admin can enable **Gemini review assistance** in **Workspace settings** after the server operator configures a key and confirms the workspace is approved for provider use.
 
 Open a review for an approved decision and use **Find matches**. Under **Compare with Gemini**, select up to eight current passages and choose **Preview what will be sent**. Check the exact decision context and excerpts. Choose **Send selected excerpts** to request a comparison, then open the citations to check the findings against the original passages. Use **Evidence still needed** to see gaps. You can record a manual outcome if evidence is insufficient or Gemini is unavailable.
+
+
+## 8. Find and verify a decision
+
+1. Open **Decisions → Filter decisions**. Apply a lifecycle or review filter, or find decisions by owner, department or process, asset, lot, or effective date. Owner, department, and identifiers use exact matching without regard to letter case.
+2. Open a decision and choose **Why does this decision exist?** to see the approved version, its fields, and linked evidence. The review timeline shows who recorded each outcome and why.
+3. Set a review or expiry date when drafting or revising a decision. Dates are UTC calendar dates. A due indicator calls for attention. An editor records **Expire decision** or **Revoke decision** from an open review and provides a reason.
+4. Archive a draft or a closed-out decision from its detail. Use **Archived only** to find it and **Restore decision** to make it visible again. Archive history records both actions.
+
+## 9. Ask Memory
+
+1. Open **Ask Memory**, enter a question, and choose evidence types. Use **All available documents** to narrow the document scope to up to eight records.
+2. Select **Find evidence**. Open any result to verify the excerpt. Decision links identify a specific approved version, so you can verify the same text after that decision is revised.
+3. If your workspace permits Gemini, select up to eight excerpts and choose **Preview for Gemini**. Review the exact question, excerpts, and model. Select **Send to Gemini** if the preview is suitable to share.
+4. Open the source under any answer claim to verify it. If evidence is insufficient or Gemini is unavailable, use the local results. Editors can use **Save as finding** to write a durable summary with document passage citations.
+
+The question and answer stay in the workspace view for the current page session. Save any durable work as a finding before reloading or signing out.

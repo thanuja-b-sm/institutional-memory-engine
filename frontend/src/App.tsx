@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AuthUser, DocumentUpdate, FindingWrite, MemoryInsight, NoteSourceInput, UploadSourceInput, Source } from './types/memory';
 import { useAuth } from './context/AuthContext';
 import { WorkspaceHeader } from './components/layout/WorkspaceHeader';
+import { AskMemory } from './pages/AskMemory';
 import { DecisionsPage } from './pages/DecisionsPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { SearchPage } from './pages/SearchPage';
@@ -75,12 +76,14 @@ function Workspace({ organizationId, href, route, auth, user }: {
   const [actionError, setActionError] = useState('');
   const main = useRef<HTMLElement>(null);
   const wasInCitation = useRef(false);
-  const inCitation = route.passage !== undefined;
+  const inCitation = route.passage !== undefined || (route.record !== undefined && route.field !== undefined);
   const origin = inCitation && window.history.state?.citationFrom === citationOrigin?.href ? citationOrigin : undefined;
   const view = origin?.route ?? route;
+  const [visitedAsk, setVisitedAsk] = useState(view.page === 'ask');
+  useEffect(() => { if (view.page === 'ask') setVisitedAsk(true); }, [view.page]);
   useEffect(() => {
     const returning = !inCitation && wasInCitation.current && citationOrigin?.href === href;
-    main.current?.scrollTo(0, returning ? citationOrigin.scroll : 0);
+    if (!inCitation) main.current?.scrollTo(0, returning ? citationOrigin.scroll : 0);
     if (returning) citationOrigin.link.focus({ preventScroll: true });
     wasInCitation.current = inCitation;
   }, [href, inCitation, citationOrigin]);
@@ -184,10 +187,18 @@ function Workspace({ organizationId, href, route, auth, user }: {
               onSaveFinding={canEdit ? saveFinding : undefined} />
           )}
         </div>
+        {(visitedAsk || view.page === 'ask') && <div hidden={view.page !== 'ask' || Boolean(origin)}>
+          <AskMemory workspace={organizationId} api={memoryApi} sources={sources} follow={openCitation}
+            canEdit={canEdit} active={view.page === 'ask'} onSaveFinding={saveFinding} />
+        </div>}
+        {origin && route.page === 'decisions' && (
+          <DecisionsPage key={workspaceHref(route)} route={route} workspace={organizationId} api={memoryApi}
+            sources={sources} follow={openCitation} canEdit={canEdit} citationBack={origin.href} />
+        )}
         {route.page === 'documents' && (
           <SourcesPage activeOrg={organization} isUploadAvailable={canEdit} sourceApi={memoryApi}
             sources={sources} selectedId={route.document} passageId={route.passage}
-            citationBack={origin && { href: origin.href, label: origin.route.page === 'search' ? 'Back to search results' : origin.route.page === 'decisions' ? 'Back to record' : 'Back to finding' }}
+            citationBack={origin && { href: origin.href, label: origin.route.page === 'ask' ? 'Back to Ask Memory' : origin.route.page === 'search' ? 'Back to search results' : origin.route.page === 'decisions' ? 'Back to record' : 'Back to finding' }}
             intake={route.intake} onUploadSource={onUpload} onCreateNote={onNote}
             onChangeDocument={canEdit ? changeDocument : undefined}
           />
