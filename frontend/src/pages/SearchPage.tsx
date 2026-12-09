@@ -1,14 +1,14 @@
 import { locatorLabel } from '../utils/evidenceDisplay';
 import { RouteLink, type FollowRoute } from '../components/common/RouteLink';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { BookmarkPlus, Database, RotateCcw } from 'lucide-react';
+import { DOCUMENT_LIMIT, QueryComposer, QueryTurn, ScopePicker } from '../components/common/QueryComposer';
 import { FindingEditor } from '../components/common/FindingEditor';
 import { EvidenceList } from '../components/common/EvidenceList';
 import { PageHeading } from '../components/common/PageHeading';
 import type { MemoryApi } from '../services/api/MemoryApi';
 import type { EvidenceSearchResult, FindingWrite, MemoryInsight, Source } from '../types/memory';
 import { workspaceHref } from '../utils/workspaceRoute';
-
-const SOURCE_LIMIT = 8;
 
 interface SearchPageProps {
   workspace: string;
@@ -27,8 +27,10 @@ export function SearchPage({ workspace, finding, documentId, sources, api, onOpe
     if (documentId && available.some(({ id }) => id === documentId)) return [documentId];
     const cited = new Set(finding?.evidence?.map(({ sourceId }) => sourceId));
     return available.filter(({ id }) => cited.has(id) || (!finding && available.length === 1))
-      .map(({ id }) => id).slice(0, SOURCE_LIMIT);
+      .map(({ id }) => id).slice(0, DOCUMENT_LIMIT);
   });
+  const eligibleIds = sourceIds.filter((id) => available.some((source) => source.id === id));
+  const [submitted, setSubmitted] = useState('');
   const [result, setResult] = useState<EvidenceSearchResult>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -41,20 +43,18 @@ export function SearchPage({ workspace, finding, documentId, sources, api, onOpe
     resultHeading.current?.scrollIntoView({ block: 'nearest' });
   }, [result]);
 
-  function resetResults() {
-    setResult(undefined);
-    setError('');
-  }
-
   async function run() {
-    if (request.current || !sourceIds.length || question.trim().length < 3) return;
+    if (request.current || !eligibleIds.length || question.trim().length < 3) return;
     const controller = new AbortController();
     request.current = controller;
+    const text = question.trim();
+    setSubmitted(text);
+    setResult(undefined);
     setPending(true);
     setError('');
     try {
       const response = await api.searchEvidence({
-        organizationId: workspace, question: question.trim(), sourceIds,
+        organizationId: workspace, question: text, sourceIds: eligibleIds,
       }, controller.signal);
       if (!controller.signal.aborted) setResult(response);
     } catch {
@@ -65,99 +65,48 @@ export function SearchPage({ workspace, finding, documentId, sources, api, onOpe
     }
   }
 
-  function find(event: FormEvent) {
-    event.preventDefault();
-    void run();
-  }
-
   return (
     <div className="page">
-      <PageHeading title="Search documents">
-        Enter a question or a few keywords to find matching passages in your documents.
-      </PageHeading>
-      {available.length === 0 ? (
-        <p className="section-space text-copy">
-          Add a document before searching. <RouteLink href={workspaceHref({ page: 'documents', workspace })} className="quiet-link">Open documents</RouteLink>
-        </p>
-      ) : (
-        <div className="section-space space-y-8">
-          <div>
-            <form className="min-w-0 space-y-5" onSubmit={find}>
-              <label className="grid gap-2 text-sm font-semibold">
-                Your question
-                <textarea
-                  className="field min-h-24 w-full resize-y font-normal"
-                  value={question}
-                  onChange={(event) => { setQuestion(event.target.value); resetResults(); }}
-                  disabled={pending}
-                  required
-                  minLength={3}
-                  maxLength={500}
-                  placeholder="For example, evening handover procedure"
-                />
-              </label>
-              <fieldset className="min-w-0" disabled={pending}>
-                <legend className="mb-2 text-sm font-semibold">Documents to search</legend>
-                <ul className="grid gap-2 sm:grid-cols-2 2xl:grid-cols-3">
-                  {available.map((source) => {
-                    const checked = sourceIds.includes(source.id);
-                    return (
-                      <li key={source.id}>
-                        <label className="record-button h-full cursor-pointer items-start rounded-lg border border-border-subtle has-checked:border-link has-checked:bg-surface has-disabled:cursor-default has-disabled:opacity-60">
-                          <input type="checkbox" checked={checked}
-                            disabled={!checked && sourceIds.length >= SOURCE_LIMIT}
-                            className="mt-0.5 size-4 shrink-0 accent-action"
-                            onChange={(event) => {
-                              setSourceIds((current) => event.target.checked
-                                ? [...current, source.id]
-                                : current.filter((id) => id !== source.id));
-                              resetResults();
-                            }}
-                          />
-                          <span className="min-w-0 break-words">{source.title}</span>
-                        </label>
-                      </li>
-                    );
-                  })}
-                </ul>
-                {(available.length > SOURCE_LIMIT || sourceIds.length === 0) && (
-                  <p className="mt-2 text-sm text-text-muted">Choose up to {SOURCE_LIMIT} documents.</p>
-                )}
-              </fieldset>
-              <button type="submit" className="action action-primary" disabled={pending || !sourceIds.length || question.trim().length < 3}>
-                Find passages
-              </button>
-            </form>
-
-            {pending && <p className="mt-4 text-sm text-copy" role="status">
-              Searching the selected documents…
-            </p>}
-            {error && <p className="mt-4 text-sm text-feedback" role="alert">{error}</p>}
+      <PageHeading title="Search documents">Find passages across the documents you choose.</PageHeading>
+      <div className="reading-column section-space">
+        {available.length === 0 ? (
+          <div className="workspace-panel">
+            <Database className="mb-3 size-5 text-link" aria-hidden="true" />
+            <h2 className="section-title">No searchable documents yet</h2>
+            <p className="my-3 text-sm text-copy">Documents appear here when processing is complete.</p>
+            <RouteLink href={workspaceHref({ page: 'documents', workspace })} className="action">Open documents</RouteLink>
           </div>
-
-          {result && (
-            <section className="min-w-0 border-t border-border-subtle pt-6" aria-labelledby="search-result">
-              <h2 id="search-result" ref={resultHeading} tabIndex={-1} className="section-title">
-                Matching passages
+        ) : <QueryComposer mode="search" value={question} onChange={setQuestion} onRun={() => void run()}
+          ready={eligibleIds.length > 0 && question.trim().length >= 3} busy={pending}
+          guidance={!eligibleIds.length ? 'Choose up to eight documents to search.' :
+            question.trim().length > 0 && question.trim().length < 3 ? 'Enter at least three characters.' : undefined}
+          scope={<ScopePicker sources={available} selected={eligibleIds} onSelect={setSourceIds} disabled={pending}
+            summary={eligibleIds.length ? `Documents · ${eligibleIds.length} selected` : 'Choose documents'} />} />}
+        {submitted && <QueryTurn question={submitted}>
+          {pending && <p className="text-sm text-copy" role="status">Searching the selected documents…</p>}
+          {error && <div className="space-y-2">
+            <p className="text-sm text-feedback" role="alert">{error}</p>
+            <button type="button" className="action" disabled={!eligibleIds.length || question.trim().length < 3}
+              onClick={() => void run()}><RotateCcw className="size-4" aria-hidden="true" /> Run current search</button>
+          </div>}
+          {result && <section aria-labelledby="search-result">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 id="search-result" ref={resultHeading} tabIndex={-1} className="section-title focus-target">
+                {result.passages.length ? `Matching passages (${result.passages.length})` : 'No matching passages'}
               </h2>
-              {result.passages.length > 0 ? (
-                <div className="mt-4">
-                  <EvidenceList items={result.passages.map((reference) => ({ reference }))} label="Matching passages" workspace={workspace} follow={onOpenEvidence} preview />
-                </div>
-              ) : (
-                <p className="mt-3 text-sm text-copy">No matching passages. Try a specific term from the documents or choose different documents.</p>
-              )}
-              {onSaveFinding && result.passages.length > 0 && (
-                <button type="button" className="action mt-4" onClick={() => setWriting(true)} disabled={pending}>
-                  Save as finding
-                </button>
-              )}
-            </section>
-          )}
-        </div>
-      )}
+              {onSaveFinding && result.passages.some(({ sourceChunkId }) => sourceChunkId != null) &&
+                <button type="button" className="action" onClick={() => setWriting(true)}>
+                  <BookmarkPlus className="size-4" aria-hidden="true" /> Save as finding
+                </button>}
+            </div>
+            {result.passages.length ? <div className="mt-4">
+              <EvidenceList items={result.passages.map((reference) => ({ reference }))} label="Matching passages" workspace={workspace} follow={onOpenEvidence} preview />
+            </div> : <p className="mt-3 text-sm text-copy">Try a specific term from the documents or choose different documents.</p>}
+          </section>}
+        </QueryTurn>}
+      </div>
       {writing && result && onSaveFinding && (
-        <FindingEditor title={question.slice(0, 255)}
+        <FindingEditor title={submitted.slice(0, 255)}
           passages={result.passages.flatMap((reference) => reference.sourceChunkId != null ? [{
             id: reference.sourceChunkId,
             label: reference.documentTitle + (locatorLabel(reference) ? ` · ${locatorLabel(reference)}` : ''),

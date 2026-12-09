@@ -9,6 +9,7 @@
 | [D01](#d01--decisions-incidents-and-review-history) | Decisions, incidents, and review history | Backend | In review | [MEM-01](requirements.md#84-investigate-an-operational-issue), [DEC-01](requirements.md#83-review-a-decision), [AUD-01](requirements.md#7-decision-lifecycle), [OPS-01](requirements.md#14-non-functional-requirements) | A reviewer revises a decision from an incident and can reopen both versions and their evidence. | [PR #8](https://github.com/thanuja-b-sm/institutional-memory-engine/pull/8) |
 | [R01](#r01--matching-and-gemini-review) | Matching and Gemini review | Evidence | In review | [MEM-01](requirements.md#84-investigate-an-operational-issue), [RAG-01](requirements.md#10-intelligence-requirements), [OPS-01](requirements.md#14-non-functional-requirements) | Held-out queries retrieve the expected passages. Missing evidence and provider failure have usable outcomes. | [PR #9](https://github.com/thanuja-b-sm/institutional-memory-engine/pull/9) · [PR #10](https://github.com/thanuja-b-sm/institutional-memory-engine/pull/10) |
 | [A01](#a01--ask-memory-and-decision-continuity) | Ask Memory and Decision Continuity closeout | Product | In review | [Ask Memory](requirements.md#12-ask-memory), [MVP](requirements.md#11-mvp-scope) | Search evidence, verify a versioned citation, and record a human review outcome. | [PR #11](https://github.com/thanuja-b-sm/institutional-memory-engine/pull/11) |
+| [UX01](#ux01--workspace-consistency-and-retrieval) | Workspace consistency and retrieval | Product | In review | [UI and UX rulebook](UI_UX_RULEBOOK.md) | Navigate stable page layouts, act from Overview, and verify evidence from one lookup. | [PR #11](https://github.com/thanuja-b-sm/institutional-memory-engine/pull/11) |
 | [V01](#v01--demo-rehearsal) | Demo rehearsal | Product | Planned | [WS-01](requirements.md#14-non-functional-requirements), [EV-01](requirements.md#84-investigate-an-operational-issue), [EV-02](requirements.md#6-decision-record-requirements), [MEM-01](requirements.md#84-investigate-an-operational-issue), [RAG-01](requirements.md#10-intelligence-requirements), [DEC-01](requirements.md#83-review-a-decision), [AUD-01](requirements.md#7-decision-lifecycle), [OPS-01](requirements.md#14-non-functional-requirements) | A second laptop runs the full review flow from the setup guide. | — |
 
 Requirements are defined in [Product requirements](requirements.md).
@@ -72,6 +73,11 @@ Gemini preview, one-use dispatch, citation validation, and provider failure hand
 - 60 backend tests and 12 frontend tests passed. Frontend typecheck, production build, and Python dependency checks passed.
 - Desktop and mobile Chrome covered intake, approval, a revised decision, the original version citation, keyboard return focus, and recovery when a second session tried to save a stale draft.
 - The [user guide](USER_GUIDE.md#9-ask-memory) and [setup guide](TEAM_SETUP.md#optional-gemini-comparison-and-ask-memory) cover the new paths.
+
+### UX01 — Workspace consistency and retrieval
+
+- Unified the shared page frame and controls, added the Overview attention queue, and brought Ask Memory and document Search onto a shared composer and source picker.
+- See the [implementation plan](plans/03-workspace-ui-consistency.md) for decisions, acceptance checks, and verification.
 
 ### V01 — Demo rehearsal
 

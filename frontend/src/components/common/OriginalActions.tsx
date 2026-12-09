@@ -11,12 +11,12 @@ export function OriginalActions({ source, downloadHref, pdfPage }: {
   return (
     <>
       {source.hasOriginal && (
-        <a className="ev-button" href={downloadHref} target="_blank" rel="noopener">
+        <a className="action" href={downloadHref} target="_blank" rel="noopener">
           <Download size={17} aria-hidden="true" /> Download original
         </a>
       )}
       {external && (
-        <a className="ev-button" href={external} target="_blank" rel="noopener noreferrer">
+        <a className="action" href={external} target="_blank" rel="noopener noreferrer">
           <ExternalLink size={17} aria-hidden="true" /> Open external original
         </a>
       )}

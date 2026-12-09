@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ChevronRight, FileText, Plus, Search } from 'lucide-react';
+import { ArrowLeft, ChevronRight, FilePlus2, FileText, Search, Settings2 } from 'lucide-react';
 import { RouteLink } from '../components/common/RouteLink';
+import { PageHeading } from '../components/common/PageHeading';
 import { OriginalActions } from '../components/common/OriginalActions';
 import type { DocumentUpdate, IntakeSource, NoteSourceInput, Organization, Source, UploadSourceInput } from '../types/memory';
 import type { MemoryApi } from '../services/api/MemoryApi';
@@ -39,14 +40,16 @@ export function SourcesPage(props: SourcesPageProps) {
 
   return (
     <div className="evidence-surface">
-      <div className={`evidence-frame${intake || selectedId ? ' evidence-frame--focused' : ''}`}>
+      <div className="page">
         {(intake || selectedId) && <RouteLink
           href={showingPassage ? citationBack?.href ?? sourceHref(selectedId) : libraryHref}
           follow={showingPassage && citationBack ? () => window.history.back() : undefined}
-          className="ev-back">
+          className="quiet-link mb-4 min-h-11">
           <ArrowLeft size={16} aria-hidden="true" /> {showingPassage ? citationBack?.label ?? 'Back to document' : 'Documents'}
         </RouteLink>}
-        {intake && isUploadAvailable ? (
+        {intake && !isUploadAvailable ? (
+          <PageHeading title="Add evidence">Only workspace editors can add evidence.</PageHeading>
+        ) : intake ? (
           <EvidenceIntake workspace={workspace} mode={intake} heading={heading}
             api={sourceApi} sourceHref={sourceHref}
             onUpload={props.onUploadSource} onNote={props.onCreateNote} />
@@ -59,12 +62,11 @@ export function SourcesPage(props: SourcesPageProps) {
             onChange={props.onChangeDocument} />
         ) : (
           <>
-            <header className="ev-heading">
-              <h1 ref={heading} tabIndex={-1}>Documents</h1>
-              {isUploadAvailable && <RouteLink className="ev-button ev-primary" href={addHref}>
-                <Plus size={18} aria-hidden="true" /> Add evidence
-              </RouteLink>}
-            </header>
+            <PageHeading title="Documents" headingRef={heading} actions={isUploadAvailable && (
+              <RouteLink className="action action-primary" href={addHref}>
+                <FilePlus2 className="size-4" aria-hidden="true" /> Add evidence
+              </RouteLink>
+            )} />
             <SourceLibrary workspace={workspace} api={sourceApi} sourceHref={sourceHref} addHref={isUploadAvailable ? addHref : undefined} />
           </>
         )}
@@ -88,15 +90,15 @@ function SourceLibrary({ workspace, api, sourceHref, addHref }: {
           setQuery(input.trim());
         }}>
           <label className="sr-only" htmlFor="source-query">Find by title or filename</label>
-          <input className="ev-input" id="source-query" placeholder="Find by title or filename" value={input}
+          <input className="field min-h-11 min-w-0 flex-1" id="source-query" placeholder="Find by title or filename" value={input}
             maxLength={255} onChange={(event) => {
               setInput(event.target.value);
               if (!event.target.value) setQuery('');
             }} />
-          <button className="ev-button" type="submit"><Search size={16} aria-hidden="true" /> Find</button>
+          <button className="action" type="submit"><Search size={16} aria-hidden="true" /> Find</button>
         </form>
         <label className="ev-filter">Status
-          <select className="ev-input" value={archived ? 'archived' : 'active'}
+          <select className="field min-h-11 min-w-0" value={archived ? 'archived' : 'active'}
             onChange={(event) => setArchived(event.target.value === 'archived')}>
             <option value="active">Active</option>
             <option value="archived">Archived</option>
@@ -136,33 +138,38 @@ function LibraryResults({ workspace, api, query, archived, sourceHref, addHref }
     }
   }
 
-  if (failed) return <p role="alert" className="ev-message">Couldn’t load documents. <button className="ev-link" onClick={retry}>Try again</button></p>;
+  if (failed) return <p role="alert" className="ev-message">Couldn’t load documents. <button className="quiet-link" onClick={retry}>Try again</button></p>;
   if (!data) return <p role="status" className="ev-message">Loading documents…</p>;
   if (!data.sources.length) return (
     <div className="ev-message">
       <h2>{query ? 'No matching documents' : archived ? 'No archived documents' : 'There are no documents in this workspace yet'}</h2>
       {query && <p>Try a different title or filename.</p>}
-      {!query && !archived && addHref && <RouteLink className="ev-link" href={addHref}>Add your first source</RouteLink>}
+      {!query && !archived && addHref && <RouteLink className="quiet-link" href={addHref}>Add your first source</RouteLink>}
     </div>
   );
 
   return (
     <>
-      <ul className="ev-library" aria-label="Documents">
+      <ul className="record-list" aria-label="Documents">
         {data.sources.map((source) => <li key={source.id}>
-          <RouteLink className="ev-row" href={sourceHref(source.id)}>
-            <FileText className="ev-file-icon" size={21} aria-hidden="true" />
-            <span className="ev-row-main">
-              <strong>{source.title}</strong>
-              {source.filename !== source.title && <span>{source.filename}</span>}
+          <RouteLink className="record-button" href={sourceHref(source.id)}>
+            <span className="record-icon"><FileText className="size-4" aria-hidden="true" /></span>
+            <span className="min-w-0 flex-1 break-words">
+              <span className="block font-semibold">{source.title}</span>
+              <span className="mt-1 block text-xs text-text-muted">{[
+                source.fileType,
+                formatDate.format(new Date(source.uploadedAt)),
+                source.archivedAt ? 'Archived' : source.status === 'failed' ? 'Processing failed'
+                  : source.status === 'completed' ? 'Ready to search' : 'Processing',
+              ].join(' · ')}</span>
+              {source.filename !== source.title && <span className="mt-1 block text-xs text-text-muted">{source.filename}</span>}
             </span>
-            <span className="ev-row-meta">{source.fileType}<span aria-hidden="true"> · </span>{formatDate.format(new Date(source.uploadedAt))}</span>
-            <ChevronRight className="ev-row-arrow" size={18} aria-hidden="true" />
+            <ChevronRight className="size-4 shrink-0 text-link" aria-hidden="true" />
           </RouteLink>
         </li>)}
       </ul>
       {moreError && <p className="ev-error" role="alert">Couldn’t load more documents. Try again.</p>}
-      {data.nextCursor && <button className="ev-button ev-load-more" type="button" disabled={loadingMore} onClick={() => void loadMore()}>
+      {data.nextCursor && <button className="action ev-load-more" type="button" disabled={loadingMore} onClick={() => void loadMore()}>
         {loadingMore ? 'Loading…' : 'Load more'}
       </button>}
     </>
@@ -206,14 +213,18 @@ function SourceDetail({ id, workspace, api, initial, heading, onChange }: {
     }
   }
 
-  if (failed) return <p className="ev-message" role="alert">This document couldn’t be opened. <button className="ev-link" onClick={retry}>Try again</button></p>;
+  if (failed) return <p className="ev-message" role="alert">This document couldn’t be opened. <button className="quiet-link" onClick={retry}>Try again</button></p>;
   if (!source) return <p className="ev-message" role="status">Loading document…</p>;
   return (
     <article className="ev-detail">
-      <header className="ev-heading">
-        <h1 ref={heading} tabIndex={-1}>{source.title}</h1>
+      <PageHeading title={source.title} headingRef={heading} actions={<>
+        {source.status === 'completed' && !source.archivedAt && (
+          <RouteLink className="action action-primary" href={workspaceHref({ page: 'search', workspace, document: id })}>
+            <Search className="size-4" aria-hidden="true" /> Search in this source
+          </RouteLink>
+        )}
         {onChange && <details className="ev-menu">
-          <summary className="ev-button">Manage document</summary>
+          <summary className="action cursor-pointer"><Settings2 className="size-4" aria-hidden="true" /> Manage document</summary>
           <div className="ev-menu-items">
             <button type="button" onClick={(event) => {
               event.currentTarget.closest('details')?.removeAttribute('open');
@@ -225,7 +236,7 @@ function SourceDetail({ id, workspace, api, initial, heading, onChange }: {
             }}>{source.archivedAt ? 'Restore document' : 'Archive document'}</button>
           </div>
         </details>}
-      </header>
+      </>} />
       <div className="ev-detail-meta">
         <span>{source.fileType}</span><span>{formatDate.format(new Date(source.uploadedAt))}</span>
         {source.archivedAt && <span>Archived</span>}
@@ -234,10 +245,6 @@ function SourceDetail({ id, workspace, api, initial, heading, onChange }: {
       {source.pagesWithoutText ? <p className="ev-message">{source.pagesWithoutText} {source.pagesWithoutText === 1 ? 'page has' : 'pages have'} no searchable text.</p> : null}
       {source.errorMessage && <p className="ev-error">{source.errorMessage}</p>}
       <div className="ev-actions">
-        {source.status === 'completed' && !source.archivedAt &&
-          <RouteLink className="ev-button ev-primary" href={workspaceHref({ page: 'search', workspace, document: id })}>
-            <Search size={17} aria-hidden="true" /> Search in this source
-          </RouteLink>}
         <OriginalActions source={source} downloadHref={api.getSourceDownloadUrl(id, workspace)} />
       </div>
       {edit && <form ref={editForm} className="ev-edit" aria-label={edit === 'title' ? 'Edit title' : 'Change archive status'} onSubmit={(event) => {
@@ -249,14 +256,14 @@ function SourceDetail({ id, workspace, api, initial, heading, onChange }: {
         } else void save({ archived: !source.archivedAt });
       }}>
         {edit === 'title' ? <label className="ev-field">Title
-          <input className="ev-input" name="title" maxLength={255} required defaultValue={source.title} />
+          <input className="field min-h-11 min-w-0" name="title" maxLength={255} required defaultValue={source.title} />
         </label> : <p>{source.archivedAt ? 'Restore this document to make it available in search.' : 'Archiving removes this document from search and preserves existing links.'}</p>}
         {error && <p className="ev-error" role="alert">{error}</p>}
         <div className="ev-actions">
-          <button className="ev-button ev-primary" disabled={busy} type="submit">
+          <button className={`action ${edit === 'archive' && !source.archivedAt ? 'action-danger' : 'action-primary'}`} disabled={busy} type="submit">
             {edit === 'title' ? 'Save title' : source.archivedAt ? 'Restore document' : 'Archive document'}
           </button>
-          <button className="ev-button" type="button" disabled={busy} onClick={() => { setEdit(undefined); setError(''); }}>Cancel</button>
+          <button className="action" type="button" disabled={busy} onClick={() => { setEdit(undefined); setError(''); }}>Cancel</button>
         </div>
       </form>}
     </article>

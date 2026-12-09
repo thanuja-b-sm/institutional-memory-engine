@@ -168,10 +168,10 @@ function Workspace({ organizationId, href, route, auth, user }: {
       <WorkspaceHeader route={route} organizations={organizations} activeOrg={organization} name={user.fullName} onLogout={() => void auth.logout()}
         canManage={canManage} onCreateWorkspace={canCreateWorkspace ? createWorkspace : undefined} />
       {actionError && <p role="alert" className="px-5 pt-3 text-sm text-feedback">{actionError}</p>}
-      <main ref={main} className="min-h-0 flex-1 overflow-y-auto">
+      <main ref={main} className="workspace-scroll min-h-0 flex-1 overflow-y-auto">
         <div hidden={Boolean(origin)}>
           {view.page === 'overview' && (
-            <OverviewPage organization={organization} findings={insights} sources={sources}
+            <OverviewPage api={memoryApi} organization={organization} findings={insights} sources={sources}
               selectedId={view.finding} canReview={canEdit} reviewing={reviewing}
               onReview={(id) => void reviewFinding(id)} onOpenEvidence={openCitation}
               onSaveFinding={canEdit ? saveFinding : undefined} onArchiveFinding={canEdit ? changeFindingArchive : undefined}

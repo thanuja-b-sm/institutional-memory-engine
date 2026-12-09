@@ -1,3 +1,4 @@
+import { Check, UserPlus, UserRound } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { GeminiSettings } from './GeminiReview';
 import { PageHeading, PageState } from '../components/common/PageHeading';
@@ -48,7 +49,7 @@ export function WorkspaceSettingsPage({ organization, api, onRename }: {
   return (
     <div className="page">
       <PageHeading title="Workspace settings" />
-      <form className="workspace-panel section-space p-4" onSubmit={(event) => {
+      <form className="workspace-panel reading-column section-space" onSubmit={(event) => {
         event.preventDefault();
         void run(async () => {
           const updated = await api.renameWorkspace(workspace, name.trim());
@@ -61,10 +62,10 @@ export function WorkspaceSettingsPage({ organization, api, onRename }: {
           <input className="field" value={name} required maxLength={255} disabled={busy}
             onChange={(event) => setName(event.target.value)} />
         </label>
-        <button className="action mt-3" disabled={busy || !name.trim() || name.trim() === organization.name}>Save name</button>
+        <button className="action action-primary mt-3" disabled={busy || !name.trim() || name.trim() === organization.name}><Check className="size-4" aria-hidden="true" /> Save name</button>
       </form>
 
-      <section aria-labelledby="workspace-members" className="workspace-panel section-space p-4">
+      <section aria-labelledby="workspace-members" className="workspace-panel reading-column section-space">
         <h2 id="workspace-members" className="section-title">Members</h2>
         {failed ? <PageState error retry={retry}>Couldn’t load members.</PageState> : !data ? (
           <p role="status">Loading members…</p>
@@ -90,11 +91,12 @@ export function WorkspaceSettingsPage({ organization, api, onRename }: {
                   <option value="member">Member</option>
                 </select>
               </label>
-              <button className="action" disabled={busy}>Add member</button>
+              <button className="action" disabled={busy}><UserPlus className="size-4" aria-hidden="true" /> Add member</button>
             </form>
             <ul className="record-list mt-4">
               {data.members.map((member) => (
                 <li key={member.id} className="flex flex-wrap items-center gap-3 py-3">
+                  <span className="record-icon"><UserRound className="size-4" aria-hidden="true" /></span>
                   <div className="mr-auto min-w-0 break-words">
                     <p className="font-semibold">{member.name}</p>
                     <p className="text-sm text-copy">{member.email}</p>
@@ -113,7 +115,7 @@ export function WorkspaceSettingsPage({ organization, api, onRename }: {
                       </select>
                       {removeId === member.id ? (
                         <>
-                          <button className="action" disabled={busy} onClick={() => void run(async () => {
+                          <button className="action action-danger" disabled={busy} onClick={() => void run(async () => {
                             await api.removeMember(workspace, member.id);
                             update(({ members }) => ({ members: members.filter(({ id }) => id !== member.id) }));
                             setRemoveId(undefined);

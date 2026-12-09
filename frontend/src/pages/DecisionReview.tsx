@@ -135,7 +135,7 @@ export function DecisionReview({ decision, review, canEdit, onSave, ...matching 
     void save(true);
   }
 
-  return <section className="section-space space-y-5 border-t border-border-subtle pt-6" aria-label="Open review">
+  return <section className="section-space reading-column space-y-5 border-t border-border-subtle pt-6" aria-label="Open review">
     <h2 className="section-title">{isInitial ? 'Initial decision' : 'Open review'}</h2>
     {base.incidentId && <RouteLink className="quiet-link" href={recordHref(workspace, 'incidents', base.incidentId)}>Open linked incident</RouteLink>}
     {!canEdit ? <><DecisionSnapshot fields={fields} /><Citations evidence={evidence} workspace={workspace} follow={follow} /></> : <>

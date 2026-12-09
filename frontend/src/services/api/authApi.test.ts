@@ -342,6 +342,7 @@ test('AuthController session management, Sidebar identity, and SettingsPage cont
 test('Empty workspace states render cleanly across all views without fabricated sample records', () => {
   const landingHtml = renderToStaticMarkup(
     React.createElement(OverviewPage, {
+      api: { listDecisions: async () => [] },
       organization: EMPTY_ORG,
       findings: [],
       sources: [],
@@ -379,7 +380,7 @@ test('Empty workspace states render cleanly across all views without fabricated 
       onOpenEvidence: () => {},
     })
   );
-  assert.match(searchHtml, /Add a document before searching/);
+  assert.match(searchHtml, /No searchable documents yet/);
 });
 
 test('Finding evidence retains its source locator and search link', () => {
@@ -431,6 +432,7 @@ test('Finding evidence retains its source locator and search link', () => {
     }],
   };
   const props = {
+    api: { listDecisions: async () => [] },
     organization: SAMPLE_ORG,
     findings: [finding],
     sources: [document],
@@ -439,7 +441,7 @@ test('Finding evidence retains its source locator and search link', () => {
     onOpenEvidence: () => {},
   };
   const landingHtml = renderToStaticMarkup(React.createElement(OverviewPage, props));
-  assert.match(landingHtml, /Search documents/);
+  assert.match(landingHtml, /Ask Memory/);
   assert.match(landingHtml, /Needs review/);
 
   const findingHtml = renderToStaticMarkup(React.createElement(OverviewPage, { ...props, selectedId: finding.id }));

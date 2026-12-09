@@ -6,6 +6,12 @@
 
 An operator [provisions the first workspace and owner](DATABASE_MIGRATIONS.md#provision-the-first-workspace-and-owner). Sign in at [the local app](http://127.0.0.1:5173) and choose **Dispatch** from the workspace menu. Owners and admins can also select **New workspace**. [B01](ROADMAP.md#b01--clean-repository-baseline)
 
+### Start from Overview
+
+Open **Needs attention** to find unreviewed findings, open or due decision reviews, and documents with processing errors. Select a row to open its record. Older findings are under **Saved findings**, including a separate archived list.
+
+Use **Ask Memory** to ask across the workspace. Editors can also select **Add evidence**, **New finding**, or **Log incident** directly. **Recent workspace records** shows the latest active documents and findings.
+
 ## 2. Manage access · W01
 
 Open the workspace menu, then **Workspace settings**. To rename Dispatch, enter **Dispatch QA** and select **Save name**.
@@ -30,8 +36,8 @@ Use **Find** in Documents to match the title or filename. Select the source to d
 
 ## 4. Search, save, and verify a cited finding
 
-1. After intake, select **Find passages** for `handover.txt`. From Documents, open the source and select **Search in this source**. Enter `dispatch log`, then select **Find passages**.
-2. Open the matching passage and verify the wording.
+1. After intake, select **Find passages** for `handover.txt`. You can also open the source in Documents and select **Search in this source**. Enter `dispatch log`, then press Enter or select the magnifier. To change the documents searched, open the scope control in the composer and choose up to eight.
+2. Check the source title, locator, and excerpt. Select **Read full excerpt** to expand a long excerpt, or open the linked passage to verify the wording in context.
 3. Select **Save as finding**, enter **Verify closing-shift sign-off** as the title and **The handover procedure requires a signed dispatch log.** as the finding. Keep the matching passage selected and save.
 4. Open the finding from **Overview** and select its citation. Check the highlighted passage, its line range, and the surrounding text. Use **Download original** to compare with the uploaded file.
 5. Select **Copy passage link** to share the exact passage with another workspace member. If they need to sign in, the app opens the passage after authentication.
@@ -66,9 +72,9 @@ Open a review for an approved decision and use **Find matches**. Under **Compare
 
 ## 9. Ask Memory
 
-1. Open **Ask Memory**, enter a question, and choose evidence types. Use **All available documents** to narrow the document scope to up to eight records.
-2. Select **Find evidence**. Open any result to verify the excerpt. Decision links identify a specific approved version, so you can verify the same text after that decision is revised.
-3. If your workspace permits Gemini, select up to eight excerpts and choose **Preview for Gemini**. Review the exact question, excerpts, and model. Select **Send to Gemini** if the preview is suitable to share.
-4. Open the source under any answer claim to verify it. If evidence is insufficient or Gemini is unavailable, use the local results. Editors can use **Save as finding** to write a durable summary with document passage citations.
+1. Open **Ask Memory** and enter a question. Use the scope control in the composer to choose evidence types. By default, Ask Memory searches all eligible documents, approved decisions, and incidents. Select up to eight documents to narrow the document scope.
+2. Press Enter or select the arrow to look up local evidence. Use Shift+Enter to add a line. Results show the submitted question and group matches by evidence type. Open a source link to verify the excerpt, locator, or approved decision version.
+3. If your workspace permits Gemini, select up to eight excerpts and choose **Preview for Gemini**. Review the exact question, excerpts, and model, then select **Send to Gemini**. Run the local lookup again after editing the question or scope.
+4. Open the numbered citations beside each answer claim and check **Evidence gaps**. Local results remain available when the provider is unavailable. Editors can use **Save as finding** to write a durable summary with document passage citations.
 
-The question and answer stay in the workspace view for the current page session. Save any durable work as a finding before reloading or signing out.
+Ask Memory shows one question and its response at a time. Save durable work as a finding before reloading or signing out.

@@ -1,3 +1,4 @@
+import { ArrowLeft, ChevronRight, FilePlus2, Scale, SlidersHorizontal, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { PageHeading, PageState } from '../components/common/PageHeading';
 import { RouteLink } from '../components/common/RouteLink';
@@ -40,9 +41,9 @@ function NewRecord({ incident, fromIncident, ...matching }: RecordProps & { inci
   }
 
   return <div className="page">
-    <RouteLink className="quiet-link mb-4" href={recordHref(workspace, kind, undefined, fromIncident)}>Back to {kind}</RouteLink>
+    <RouteLink className="quiet-link mb-4 min-h-11" href={recordHref(workspace, kind, undefined, fromIncident)}><ArrowLeft className="size-4" aria-hidden="true" /> Back to {kind}</RouteLink>
     <PageHeading title={incident ? 'Log incident' : 'Draft a decision'} />
-    <div className="section-space max-w-3xl space-y-5">
+    <div className="section-space reading-column space-y-5">
       <form id="new-record" className="space-y-4" onSubmit={(event) => void save(event)}>
         <fieldset disabled={busy} className="space-y-4">
           <label className="grid gap-1 text-sm font-semibold">Title
@@ -65,9 +66,12 @@ function NewRecord({ incident, fromIncident, ...matching }: RecordProps & { inci
           selected={evidence} onToggle={(item) => { if (!busy) setEvidence((items) => togglePassage(items, item)); }} />
       </>}
       {error && <p role="alert" className="text-sm text-feedback">{error}</p>}
-      <button type="submit" className="action action-primary" form="new-record" disabled={busy || !title.trim()}>
-        {busy ? 'Saving…' : incident ? 'Log incident' : 'Create draft'}
-      </button>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" className="action action-primary" form="new-record" disabled={busy || !title.trim()}>
+          {busy ? 'Saving…' : incident ? 'Log incident' : 'Create draft'}
+        </button>
+        <RouteLink className="action" href={recordHref(workspace, kind, undefined, fromIncident)}>Cancel</RouteLink>
+      </div>
     </div>
   </div>;
 }
@@ -89,7 +93,7 @@ function ExplorerFilters({ apply }: { apply: (filters: DecisionFilters) => void 
   const textFilters = [['owner', 'Owner'], ['department', 'Department or process'], ['asset', 'Asset'], ['lot', 'Lot']] as const;
   const dates = [['effectiveFrom', 'Effective from'], ['effectiveTo', 'Effective through']] as const;
   return <details className="mb-5 border-b border-border-subtle pb-4">
-    <summary className="cursor-pointer text-sm font-semibold">Filter decisions</summary>
+    <summary className="action cursor-pointer"><SlidersHorizontal className="size-4" aria-hidden="true" /> Filter decisions</summary>
     <form className="mt-4 space-y-4" onSubmit={(event) => {
       event.preventDefault();
       if (fields.effectiveFrom && fields.effectiveTo && fields.effectiveFrom > fields.effectiveTo) {
@@ -152,14 +156,15 @@ function RecordsList({ incident, fromIncident, api, workspace, canEdit, ...rest 
 
   return <div className="page">
     <PageHeading title={title} actions={canEdit && <RouteLink className="action action-primary" href={newHref}>
+      {incident ? <TriangleAlert className="size-4" aria-hidden="true" /> : <FilePlus2 className="size-4" aria-hidden="true" />}
       {incident ? 'Log incident' : 'Draft a decision'}
     </RouteLink>} />
-    <nav className="mt-4 flex flex-wrap gap-4" aria-label="Record lists">
-      <RouteLink className="quiet-link" aria-current={!incident ? 'page' : undefined} href={recordHref(workspace, 'decisions', undefined, fromIncident)}>Decisions</RouteLink>
-      <RouteLink className="quiet-link" aria-current={incident ? 'page' : undefined} href={recordHref(workspace, 'incidents')}>Incidents</RouteLink>
+    <nav className="workspace-tabs mt-4" aria-label="Record lists">
+      <RouteLink aria-current={!incident ? 'page' : undefined} href={recordHref(workspace, 'decisions', undefined, fromIncident)}><Scale className="size-4" aria-hidden="true" /> Decisions</RouteLink>
+      <RouteLink aria-current={incident ? 'page' : undefined} href={recordHref(workspace, 'incidents')}><TriangleAlert className="size-4" aria-hidden="true" /> Incidents</RouteLink>
     </nav>
     {fromIncident && <RouteLink className="quiet-link mt-4" href={recordHref(workspace, 'incidents', fromIncident)}>Back to linked incident</RouteLink>}
-    <div className="section-space grid min-w-0 gap-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+    <div className="section-space workspace-columns workspace-detail">
       <section aria-label={title}>
         {!incident && <ExplorerFilters apply={(next) => { setOffset(0); setFilters(next); }} />}
         {filtering && <p className="mb-3 text-sm text-copy" role="status">{filters.archived ? 'Showing archived decisions' : 'Decision filters applied'}</p>}
@@ -169,14 +174,19 @@ function RecordsList({ incident, fromIncident, api, workspace, canEdit, ...rest 
         {data?.length === 0 && <p className="text-sm text-copy">{offset ? 'No more records.' : incident ? 'No incidents logged yet.' : filtering ? 'No decisions match these filters.' : 'No decisions drafted yet.'}</p>}
         {data && data.length > 0 && <ul className="record-list">
           {data.map((record) => <li key={record.id}>
-            <RouteLink className="record-button flex-wrap justify-between" href={recordHref(workspace, kind, record.id, fromIncident)}>
-              <span className="break-words font-semibold">{record.title}</span>
-              <span className="text-xs text-text-muted">{'occurredAt' in record ? displayDate(record.occurredAt) :
-                statusLabel(record)}</span>
+            <RouteLink className="record-button" href={recordHref(workspace, kind, record.id, fromIncident)}>
+              <span className="record-icon">{incident ? <TriangleAlert className="size-4" aria-hidden="true" />
+                : <Scale className="size-4" aria-hidden="true" />}</span>
+              <span className="min-w-0 flex-1 break-words">
+                <span className="block font-semibold">{record.title}</span>
+                <span className="mt-1 block text-xs text-text-muted">{'occurredAt' in record ? displayDate(record.occurredAt)
+                  : statusLabel(record)}</span>
+              </span>
+              <ChevronRight className="size-4 shrink-0 text-link" aria-hidden="true" />
             </RouteLink>
           </li>)}
         </ul>}
-        {(offset > 0 || data?.length === PAGE_SIZE) && <div className="mt-3 flex gap-3">
+        {(offset > 0 || data?.length === PAGE_SIZE) && <div className="mt-3 flex flex-wrap gap-3">
           <button type="button" className="action" disabled={offset === 0 || !data} onClick={() => setOffset(offset - PAGE_SIZE)}>Previous page</button>
           <button type="button" className="action" disabled={data?.length !== PAGE_SIZE} onClick={() => setOffset(offset + PAGE_SIZE)}>Next page</button>
         </div>}
@@ -195,7 +205,7 @@ function IncidentRecord({ id, field, citationBack, ...matching }: RecordProps & 
   if (failed) return <PageState error retry={retry}>This incident couldn’t be opened.</PageState>;
   if (!data) return <PageState>Loading incident…</PageState>;
   return <div className="page">
-    <RouteLink className="quiet-link mb-4" href={citationBack ?? recordHref(workspace, 'incidents')}>
+    <RouteLink className="quiet-link mb-4 min-h-11" href={citationBack ?? recordHref(workspace, 'incidents')}>
       {citationBack ? 'Back to Ask Memory' : 'Back to incidents'}
     </RouteLink>
     <div tabIndex={field === 'title' ? -1 : undefined}
@@ -306,10 +316,10 @@ function DecisionRecord({ id, fromIncident, version, field, citationBack, ...mat
   };
 
   if (version) return <div className="page">
-    <RouteLink className="quiet-link mb-4" href={citationBack ?? recordHref(workspace, 'decisions', id, fromIncident)}>
+    <RouteLink className="quiet-link mb-4 min-h-11" href={citationBack ?? recordHref(workspace, 'decisions', id, fromIncident)}>
       {citationBack ? 'Back to Ask Memory' : 'Back to decision'}
     </RouteLink>
-    {cited ? <div className="max-w-4xl">
+    {cited ? <div className="reading-column">
       <PageHeading title={cited.fields.title}>
         Approved version {cited.number}{active?.id !== cited.id ? ' · Historical'
           : data.status !== 'active' ? ` · ${data.status}` : ''}{data.archivedAt && ' · Archived'}
@@ -324,8 +334,8 @@ function DecisionRecord({ id, fromIncident, version, field, citationBack, ...mat
   </div>;
 
   return <div className="page">
-    <RouteLink className="quiet-link mb-4" href={recordHref(workspace, fromIncident ? 'incidents' : 'decisions', fromIncident)}>
-      {fromIncident ? 'Back to incident' : 'Back to decisions'}
+    <RouteLink className="quiet-link mb-4 min-h-11" href={recordHref(workspace, fromIncident ? 'incidents' : 'decisions', fromIncident)}>
+      <ArrowLeft className="size-4" aria-hidden="true" /> {fromIncident ? 'Back to incident' : 'Back to decisions'}
     </RouteLink>
     <PageHeading title={data.title} actions={mayReview && active && !data.openReview &&
       <button type="button" className="action action-primary" disabled={busy} onClick={() => void start()}>
@@ -338,7 +348,7 @@ function DecisionRecord({ id, fromIncident, version, field, citationBack, ...mat
         page: 'decisions', workspace, record: id, incident: fromIncident, version: active.id, field: 'rationale',
       })}>Why does this decision exist?</RouteLink>}
       {canArchive && (confirmArchive ? <>
-        <button type="button" className="action" disabled={busy} onClick={() => void archive()}>Confirm archive</button>
+        <button type="button" className="action action-danger" disabled={busy} onClick={() => void archive()}>Confirm archive</button>
         <button type="button" className="action" disabled={busy} onClick={() => setConfirmArchive(false)}>Cancel</button>
       </> : <button type="button" className="action" disabled={busy} onClick={() => {
         if (data.archivedAt) void archive();
@@ -348,7 +358,7 @@ function DecisionRecord({ id, fromIncident, version, field, citationBack, ...mat
     {saved && <p role="status" className="mt-4 text-sm text-copy">{saved}.</p>}
     {error && <p role="alert" className="mt-4 text-sm text-feedback">{error}</p>}
     {stale && <button className="action mt-3" type="button" onClick={() => { setError(''); setStale(false); retry(); }}>Reload decision</button>}
-    <div className="max-w-4xl">
+    <div className="reading-column">
       {active && <section className="section-space space-y-5" aria-label="Active decision">
         <DecisionSnapshot fields={active.fields} />
         <div><h2 className="section-title mb-3">Decision evidence</h2>

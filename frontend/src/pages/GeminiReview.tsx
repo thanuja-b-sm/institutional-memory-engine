@@ -41,7 +41,7 @@ export function GeminiSettings({ workspace, api, ask = false }: {
     } finally { setBusy(false); }
   }
 
-  return <section aria-labelledby={heading} className="workspace-panel section-space space-y-3">
+  return <section aria-labelledby={heading} className="workspace-panel reading-column section-space space-y-3">
     <h2 id={heading} className="section-title">{ask ? 'Gemini for Ask Memory' : 'Gemini review assistance'}</h2>
     {failed && <><p role="alert" className="text-sm text-feedback">Couldn’t load Gemini settings.</p>
       <button type="button" className="action" onClick={retry}>Try again</button></>}

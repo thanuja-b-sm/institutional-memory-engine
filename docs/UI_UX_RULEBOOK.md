@@ -10,9 +10,15 @@ Use the Documents library as the reference for finding, adding, and inspecting e
 
 Use the workspace theme in `frontend/src/index.css` for color, typography, surfaces, controls, and focus. A feature view should read as part of the same app when reached from the workspace navigation. Extend shared tokens when a reusable need comes up. Use semantic warning and error colors with text labels.
 
-Center focused views within the workspace content area. Give the back link, title, mode switcher, inputs, queue, and primary action a common content width. Keep desktop gutters even and let the layout reflow on narrow viewports. Keep controls comfortable on touch.
+Use the same workspace frame and scroll container for every signed-in route. Keep the title and content on the frame’s left edge. Use a narrower reading column for focused work and allow wider collections where they need space. Reserve scrollbar space as content grows.
+
+Place back navigation above the title, page actions at the trailing edge of the title row, and filters above the records they affect. On narrow screens, stack actions immediately beneath the title. Put save and cancel at the end of an editing task. Use an icon and a plain label for repeated actions, and apply the same treatment for destructive actions wherever they appear.
 
 Use shared buttons, inputs, links, and feedback patterns. Give each control an accessible name, a visible focus state, and a useful disabled or busy state where applicable. Keep text at WCAG AA contrast and honor reduced-motion preferences. Use status announcements for asynchronous operations.
+
+## Overview
+
+Lead with records that need attention. Each item names its review or processing state and opens the relevant detail. Keep decision review loading and recovery within its group. Place recent active records and access to all saved findings below the queue. Show an all-caught-up state after the queue has loaded.
 
 ## Intake, feedback, and recovery
 
@@ -27,4 +33,6 @@ Verify the normal task and recovery paths on desktop and a narrow mobile viewpor
 
 ## Ask Memory and evidence previews
 
-Display the submitted question and applied scope alongside results. Keep the search available when Gemini is disabled or fails. The send action follows a preview that shows the exact question, model, and excerpts. Use record titles and locators for citation links. When users return from a citation, restore the results, scroll position, and link focus.
+Use a shared, one-to-six-line composer with the lookup action and source scope in its toolbar. Enter runs an eligible lookup, Shift+Enter adds a line, and typing with an input method can finish before submission. Keep document selection in a searchable dialog so the list leaves space for the question and response.
+
+Show the submitted question above its response. Lead each evidence row with a title and locator, then an excerpt users can expand. Keep the evidence selection control separate from the citation link. Keep the search available when Gemini is disabled or fails. The send action follows a preview that shows the exact question, model, and excerpts. Use record titles and locators for citation links. When users return from a citation, restore the results, scroll position, and link focus.
