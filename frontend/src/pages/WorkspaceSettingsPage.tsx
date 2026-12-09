@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { GeminiSettings } from './GeminiReview';
 import { PageHeading, PageState } from '../components/common/PageHeading';
 import { useRequest } from '../services/useRequest';
 import { ApiError } from '../services/api/apiClient';
@@ -129,6 +130,7 @@ export function WorkspaceSettingsPage({ organization, api, onRename }: {
           </>
         )}
       </section>
+      <GeminiSettings workspace={workspace} api={api} />
       {busy && <p role="status" className="mt-3">Saving changes…</p>}
       {status && <p role="status" className="mt-3">{status}</p>}
       {error && <p role="alert" className="mt-3 text-feedback">{error}</p>}

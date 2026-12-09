@@ -5,11 +5,13 @@ from collections import Counter
 from sqlalchemy import case, func, literal, or_, select, type_coerce
 from sqlalchemy.orm import Session
 
+from app.core.config import Settings
 from app.models import Decision, DecisionCitation, DecisionReview, DecisionVersion, Incident, Source, SourceChunk
 from app.schemas.decision import DecisionFields, Identifier, MatchRequest, MatchResult, RelatedRecord
-from app.services.decision_workflow import get_decision, get_incident, identifier_keys, open_review
-from app.services.evidence_search import PASSAGE_LIMIT, PASSAGES_PER_SOURCE, find_passages, lexical_query, passage_scope
-from app.services.memory_repository import serialize_passage
+from app.services.decision_workflow import get_incident, identifier_keys
+from app.services.evidence_search import PASSAGE_LIMIT, PASSAGES_PER_SOURCE, lexical_query, passage_scope
+from app.services.local_retrieval import retrieve_evidence
+from app.services.memory_repository import NotFoundError, serialize_passage
 
 
 def _rank_records(db: Session, statement, *, title, record_id, linked, identifiers, vector, query):
@@ -24,16 +26,23 @@ def _rank_records(db: Session, statement, *, title, record_id, linked, identifie
     return [RelatedRecord(id=row_id, title=name, reason=reasons[priority]) for row_id, name, priority in rows]
 
 
-def match_records(db: Session, org: str, payload: MatchRequest) -> MatchResult:
+def match_records(db: Session, org: str, payload: MatchRequest, settings: Settings) -> MatchResult:
     identifiers = list(payload.identifiers)
     context = []
     version_id = None
     if payload.decision_id:
-        decision = get_decision(db, org, payload.decision_id, share=True)
-        version_id = decision.active_version_id
-        version = db.get(DecisionVersion, version_id) if version_id else None
-        review = open_review(db, decision) if not version else None
-        fields = DecisionFields.model_validate(version.fields if version else review.draft)
+        # Fetch the active snapshot or initial draft together so approval cannot race this read.
+        current = db.execute(
+            select(Decision.active_version_id, func.coalesce(DecisionVersion.fields, DecisionReview.draft))
+            .select_from(Decision).outerjoin(DecisionVersion, DecisionVersion.id == Decision.active_version_id)
+            .outerjoin(DecisionReview, (DecisionReview.decision_id == Decision.id)
+                       & DecisionReview.closed_at.is_(None) & Decision.active_version_id.is_(None))
+            .where(Decision.organization_id == org, Decision.id == payload.decision_id)
+        ).one_or_none()
+        if current is None:
+            raise NotFoundError("Decision unavailable in this workspace.")
+        version_id, snapshot = current
+        fields = DecisionFields.model_validate(snapshot)
         identifiers.extend(fields.identifiers)
         context.append(fields.title)
     if payload.incident_id:
@@ -70,7 +79,7 @@ def match_records(db: Session, org: str, payload: MatchRequest) -> MatchResult:
         identifiers=Incident.identifier_keys.overlap(known_identifiers),
         vector=Incident.search_vector, query=query,
     )
-    passages = find_passages(db, organization_id=org, question=question, source_ids=payload.source_ids)
+    passages, retrieval = retrieve_evidence(db, org, question, payload.source_ids, settings)
     if version_id or payload.incident_id:
         links = select(DecisionCitation.passage_id).where(
             DecisionCitation.organization_id == org,
@@ -92,4 +101,4 @@ def match_records(db: Session, org: str, payload: MatchRequest) -> MatchResult:
             counts[passage.source_id] += 1
         if len(selected) == PASSAGE_LIMIT:
             break
-    return MatchResult(decisions=decisions, incidents=incidents, passages=list(selected.values()))
+    return MatchResult(decisions=decisions, incidents=incidents, passages=list(selected.values()), retrieval=retrieval)

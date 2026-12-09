@@ -566,9 +566,13 @@ def test_finding_attachment_rechecks_eligibility_after_archive_lock(seeded_clien
             })
             deadline = monotonic() + 5
             with sessions() as monitor:
-                while not monitor.scalar(text("""
-                    SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE :pid = ANY(pg_blocking_pids(pid)))
-                """), {"pid": blocker_pid}):
+                while True:
+                    # The request may open its database connection after the observer's first snapshot.
+                    monitor.execute(text("SELECT pg_stat_clear_snapshot()"))
+                    if monitor.scalar(text("""
+                        SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE :pid = ANY(pg_blocking_pids(pid)))
+                    """), {"pid": blocker_pid}):
+                        break
                     assert not attachment.done() and monotonic() < deadline, "Attachment did not wait for archive"
                     sleep(0.02)
         assert attachment.result(timeout=5).status_code == 400
@@ -959,3 +963,167 @@ def test_decision_workspace_and_editor_roles(seeded_client) -> None:
     match = client.post(other + "/memory/matches", headers=headers, json={"decisionId": decision_id})
     assert match.status_code == 404
     assert client.post(other + "/decisions", headers=headers, json={"title": "Allowed"}).status_code == 201
+
+
+def test_local_retrieval_backfill_uses_current_scoped_windows(seeded_client, monkeypatch) -> None:
+    from app import retrieval_index
+    from app.services import local_retrieval
+
+    class Embedded:
+        def passage_embed(self, texts, **kwargs):
+            return ([1.0] + [0.0] * 383 for _ in texts)
+
+        def query_embed(self, question):
+            return iter([[1.0] + [0.0] * 383])
+
+    monkeypatch.setattr(retrieval_index, "embedding_model", lambda cache: Embedded())
+    monkeypatch.setattr(local_retrieval, "embedding_model", lambda cache: Embedded())
+    monkeypatch.setattr(retrieval_index, "passage_windows",
+                        lambda cache, content: [(0, len(content) // 2), (len(content) // 2, len(content))])
+    client, sessions, headers = seeded_client
+    original = client.app.dependency_overrides[get_settings]()
+    settings = original.model_copy(update={"retrieval_profile": "hybrid"})
+    client.app.dependency_overrides[get_settings] = lambda: settings
+    notes = []
+    for title, body in (("Included", "Technicians isolate the cable."), ("Excluded", "Unrelated report.")):
+        note = client.post("/api/v1/sources/note", headers=headers, json={"title": title, "text": body})
+        assert note.status_code == 201, note.text
+        notes.append(note.json()["id"])
+    included, _excluded = notes
+    payload = {"question": "unplug", "sourceIds": [included]}
+    url = "/api/v1/workspaces/org-alpha-test/memory/matches"
+    waiting = client.post(url, headers=headers, json=payload)
+    assert waiting.status_code == 200, waiting.text
+    assert waiting.json()["retrieval"] == "indexing" and waiting.json()["passages"] == []
+    with sessions() as db:
+        assert retrieval_index.index_batch(db, settings, "org-alpha-test") > 0
+    with sessions() as db:
+        assert retrieval_index.index_batch(db, settings, "org-alpha-test") == 0
+        joined = db.execute(text(
+            "SELECT count(*) FROM passage_embeddings pe JOIN source_chunks p ON pe.passage_id = p.id "
+            "WHERE p.source_id = :source"
+        ), {"source": included})
+        assert joined.scalar_one() == 2
+    found = client.post(url, headers=headers, json=payload)
+    assert found.status_code == 200, found.text
+    assert found.json()["retrieval"] == "hybrid"
+    assert [row["sourceId"] for row in found.json()["passages"]] == [included]
+    forbidden = client.post("/api/v1/workspaces/unknown/memory/matches", headers=headers, json=payload)
+    assert forbidden.status_code == 403
+
+    def missing_model(cache):
+        raise FileNotFoundError("cache unavailable")
+
+    monkeypatch.setattr(local_retrieval, "embedding_model", missing_model)
+    fallback = client.post(url, headers=headers, json={**payload, "question": "cable"})
+    assert fallback.json()["retrieval"] == "keyword" and fallback.json()["passages"][0]["sourceId"] == included
+    client.delete(f"/api/v1/sources/{included}", headers=headers)
+    monkeypatch.setattr(local_retrieval, "embedding_model", lambda cache: Embedded())
+    archived = client.post(url, headers=headers, json=payload)
+    assert archived.status_code == 200 and archived.json()["passages"] == []
+
+
+def test_gemini_requires_workspace_consent_and_one_exact_preview(seeded_client, monkeypatch) -> None:
+    from app.schemas.review_assistance import GeminiAnswer
+    from app.services import review_assistance
+    from app.services.gemini_comparison import ComparisonError, verify_answer
+    from pydantic import SecretStr
+    from json import loads
+
+    client, _, headers = seeded_client
+    settings = client.app.dependency_overrides[get_settings]().model_copy(
+        update={"gemini_api_key": SecretStr("synthetic-provider-test-key")}
+    )
+    client.app.dependency_overrides[get_settings] = lambda: settings
+    root = "/api/v1/workspaces/org-alpha-test"
+    provider = root + "/review-provider"
+    assert client.get(provider).json() == {"configured": True, "enabled": False, "approvedAt": None}
+    assert client.put(provider, headers=headers, json={"enabled": True}).status_code == 400
+    draft = client.post(root + "/decisions", headers=headers, json={"title": "Seal replacement"}).json()
+    detail = root + "/decisions/" + draft["id"]
+    fields = {
+        "title": "Seal replacement", "rationale": "Reuse seals that pass inspection",
+        "assumptions": "Stable stock", "scope": "Line two", "authority": "Lead",
+        "reviewCondition": "Failed inspections", "effectiveDate": "2026-09-01",
+    }
+    assert client.post(detail + "/reviews/" + draft["openReview"]["id"] + "/outcome", headers=headers, json={
+        "revision": 1, "fields": fields, "outcome": "approve", "reason": "Initial decision",
+    }).status_code == 200
+    review = client.post(detail + "/reviews", headers=headers, json={}).json()
+    base = detail + "/reviews/" + review["id"] + "/assistance"
+    note = client.post("/api/v1/sources/note", headers=headers, json={
+        "title": "Inspection note", "text": "The seal failed inspection after 18 days.",
+    }).json()
+    passage = client.get(f"/api/v1/sources/{note['id']}").json()["chunks"][0]["id"]
+    selection = {"passageIds": [passage]}
+    assert client.post(base + "/preview", headers=headers, json=selection).status_code == 403
+    assert client.put(provider, headers=headers, json={"enabled": True, "termsConfirmed": True}).status_code == 200
+
+    calls = []
+    def compare(_settings, preview, payload):
+        calls.append(loads(payload))
+        return verify_answer(GeminiAnswer.model_validate({
+            "status": "comparison", "gaps": ["Was a second seal inspected?"],
+            "findings": [{
+                "kind": "challenges", "statement": "A seal failed inspection.",
+                "citations": [{"label": "P1", "quote": "The seal failed inspection after 18 days."}],
+            }],
+        }), preview)
+    monkeypatch.setattr(review_assistance, "call_gemini", compare)
+    prepared = client.post(base + "/preview", headers=headers, json=selection)
+    assert prepared.status_code == 200, prepared.text
+    assert not calls
+    data = prepared.json()
+    assert data["context"]["rationale"] == fields["rationale"]
+    assert data["passages"][0]["excerpt"] == "The seal failed inspection after 18 days."
+    request = {"requestId": data["requestId"]}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = list(pool.map(lambda _: client.post(base + "/generate", headers=headers, json=request), range(2)))
+    assert sorted(response.status_code for response in outcomes) == [200, 409], [response.text for response in outcomes]
+    assert len(calls) == 1
+    assert calls[0]["passages"] == [{"label": "P1", "excerpt": data["passages"][0]["excerpt"]}]
+    result = next(response for response in outcomes if response.status_code == 200)
+    assert result.json()["findings"][0]["citations"][0]["reference"]["sourceChunkId"] == passage
+    assert result.headers["cache-control"] == "no-store"
+
+    def timeout(*_args):
+        raise ComparisonError(504, "Gemini timed out. Continue with manual review.")
+
+    monkeypatch.setattr(review_assistance, "call_gemini", timeout)
+    prepared = client.post(base + "/preview", headers=headers, json=selection).json()
+    response = client.post(base + "/generate", headers=headers, json={"requestId": prepared["requestId"]})
+    assert response.status_code == 504
+    assert client.get(detail).json()["openReview"]["id"] == review["id"]
+
+    stale = client.post(base + "/preview", headers=headers, json=selection).json()["requestId"]
+    client.delete(f"/api/v1/sources/{note['id']}", headers=headers)
+    assert client.post(base + "/generate", headers=headers, json={"requestId": stale}).status_code == 409
+    assert client.post(detail + "/reviews/" + review["id"] + "/outcome", headers=headers, json={
+        "revision": 1, "fields": fields, "outcome": "defer", "reason": "Manual review after failed request",
+    }).status_code == 200
+
+
+def test_gemini_rejects_unprovided_labels_and_nonverbatim_quotes() -> None:
+    from datetime import timedelta
+    from app.models.base import utc_now
+    from app.schemas.memory import EvidenceReferenceSchema
+    from app.schemas.review_assistance import GeminiAnswer, Preview, ComparisonContext, PreviewPassage
+    from app.services.gemini_comparison import ComparisonError, verify_answer
+
+    preview = Preview(
+        request_id="test", model="mock", expires_at=utc_now() + timedelta(minutes=10),
+        context=ComparisonContext(title="Test", rationale="Test", assumptions="Test", scope="Test"),
+        passages=[PreviewPassage(
+            label="P1", excerpt="The seal failed.",
+            reference=EvidenceReferenceSchema(id="p", organization_id="a", source_id="s",
+                                               document_code="DOC", document_title="Evidence", excerpt="The seal failed.",
+                                               captured_at="2026-09-01", source_chunk_id=1, revision_id=1),
+        )],
+    )
+    for label, quote in (("P2", "The seal failed."), ("P1", "The seal held.")):
+        answer = GeminiAnswer.model_validate({
+            "status": "comparison", "gaps": [],
+            "findings": [{"kind": "supports", "statement": "Test", "citations": [{"label": label, "quote": quote}]}],
+        })
+        with pytest.raises(ComparisonError, match="could not be verified"):
+            verify_answer(answer, preview)

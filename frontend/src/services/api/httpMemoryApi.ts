@@ -71,6 +71,24 @@ export class HttpMemoryApi implements MemoryApi {
   public matchRecords: DecisionApi['matchRecords'] = (workspace, body, signal) =>
     this.client.requestJson(this.workspacePath(workspace, 'memory', 'matches'), { method: 'POST', body, signal });
 
+  public getReviewProvider: DecisionApi['getReviewProvider'] = (workspace, signal) =>
+    this.client.requestJson(this.workspacePath(workspace, 'review-provider'), { signal });
+
+  public setReviewProvider: DecisionApi['setReviewProvider'] = (workspace, enabled, termsConfirmed) =>
+    this.client.requestJson(this.workspacePath(workspace, 'review-provider'), {
+      method: 'PUT', body: { enabled, termsConfirmed },
+    });
+
+  public previewGemini: DecisionApi['previewGemini'] = (workspace, decisionId, reviewId, passageIds) =>
+    this.client.requestJson(this.workspacePath(workspace, 'decisions', decisionId, 'reviews', reviewId, 'assistance', 'preview'), {
+      method: 'POST', body: { passageIds },
+    });
+
+  public compareWithGemini: DecisionApi['compareWithGemini'] = (workspace, decisionId, reviewId, requestId) =>
+    this.client.requestJson(this.workspacePath(workspace, 'decisions', decisionId, 'reviews', reviewId, 'assistance', 'generate'), {
+      method: 'POST', body: { requestId },
+    });
+
   public renameWorkspace(workspace: string, name: string): Promise<Organization> {
     return this.client.requestJson(`/organization/${encodeURIComponent(workspace)}`, {
       method: 'PATCH', body: { name },

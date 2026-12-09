@@ -74,3 +74,9 @@ For rollback after private objects have been registered, restore the matching da
 Run `python -m app.evidence_maintenance orphans` to report unreferenced objects older than 24 hours. Use `--delete` only after reviewing the backup and storage configuration. Run maintenance against the same database and storage backend used by the app.
 
 Stop application writers and back up PostgreSQL before applying the EV-02 migration. It adds workspace ownership to finding citations and preserves existing passage IDs. If the upgrade reports an inconsistent `insight_evidence.id`, investigate that link against its finding, source, and passage before retrying. The failed migration rolls back. Citation links depend on retaining the passage rows from older extraction revisions.
+
+## Local retrieval index
+
+Provision [pgvector](DATABASE_SETUP.md#enable-the-vector-extension) in each database before applying the retrieval migration. The migration creates a derived table keyed to immutable passage IDs. It does not regenerate source text or update citation links.
+
+Run the [index worker](TEAM_SETUP.md#optional-local-semantic-retrieval) to populate the index using the pinned encoder. Restarting the worker resumes from missing passages. For rollback, switch to the keyword profile and stop the index worker before rolling back the vector-table migration. Keep the database extension installed if other tables or applications use it.

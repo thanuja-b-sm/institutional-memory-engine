@@ -32,10 +32,16 @@ Intake hashes a bounded temporary file before parsing. After successful extracti
 
 PostgreSQL full-text search ranks passages for selected documents in the authorized workspace, using a generated search vector and GIN index. It returns up to three passages per source and twelve overall. The document library reads paginated source summaries. Source detail uses metadata, with original and search actions.
 
-A later local embedding pipeline can associate each model's vectors with immutable passage IDs. A future approved Gemini request can use selected retrieved passages or stream an original from the same storage. Provider uploads remain temporary. [Gemini Files API](https://aistudio.google.com/docs/files#usage-info)
+Decision matching can combine full-text ranking and exact pgvector cosine ranking. The CPU worker indexes token windows as derived data keyed to the original passage and artifact version. Query eligibility is checked against the workspace, source selection, and active extraction revision. A missing index or model falls back to keyword results.
 
 ## Decisions and incidents
 
 Decisions have a workspace-owned identity and a pointer to their active version. An open review holds proposed fields and evidence and is bound to the current version. The decision row serializes edits and outcomes. Revision tokens reject stale writes. Approvals write the outcome, version, and pointer in one transaction. Reaffirming or deferring writes an outcome against the existing version.
 
 Incident, review, and version citations use the same source and passage ownership checks as findings. The record matcher ranks explicit review links and exact asset or lot identifiers ahead of full-text hits.
+
+## External comparison
+
+An organization-level approval gates Gemini. A preview binds the editor, review, active version, selected passage IDs, provider configuration and content digest. Approval expires after ten minutes. The app rechecks those constraints and consumes the request before the network call. Gemini receives the approved decision context and selected excerpts, with request-local citation labels.
+
+Generation runs independently of review outcomes. The response validator resolves labels to the supplied passage IDs and checks quotes against the outgoing excerpt. The app stores preview metadata for expiry and rate limits. Prompts and model answers are handled in memory.

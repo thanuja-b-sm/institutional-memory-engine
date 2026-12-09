@@ -22,7 +22,9 @@ from app.models.entity import Entity
 from app.models.event import Event
 from app.models.memory_insight import InsightSeverity, InsightStatus, MemoryInsight
 from app.models.organization import Organization
+from app.models.passage_embedding import PassageEmbedding
 from app.models.relationship import EvidenceStatus, Relationship, ReviewStatus
+from app.models.review_assistance import ReviewAssistance
 from app.models.source import EvidenceArtifact, ExtractionRevision, Source, SourceChunk, SourceStatus
 
 __all__ = [
@@ -49,8 +51,10 @@ __all__ = [
     "MemoryInsight",
     "Organization",
     "OrganizationMembership",
+    "PassageEmbedding",
     "Relationship",
     "RelationshipEvidence",
+    "ReviewAssistance",
     "ReviewStatus",
     "Source",
     "SourceChunk",

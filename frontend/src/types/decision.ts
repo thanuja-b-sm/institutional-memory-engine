@@ -116,5 +116,33 @@ export interface DecisionApi {
   startDecisionReview(workspace: string, decisionId: string, incidentId?: string): Promise<ReviewView>;
   saveDecisionReview(workspace: string, decisionId: string, reviewId: string, input: ReviewWrite): Promise<ReviewView>;
   submitDecisionReview(workspace: string, decisionId: string, reviewId: string, input: ReviewSubmit): Promise<ReviewView>;
+  getReviewProvider(workspace: string, signal: AbortSignal): Promise<ReviewProviderState>;
+  setReviewProvider(workspace: string, enabled: boolean, termsConfirmed: boolean): Promise<ReviewProviderState>;
+  previewGemini(workspace: string, decisionId: string, reviewId: string, passageIds: number[]): Promise<GeminiPreview>;
+  compareWithGemini(workspace: string, decisionId: string, reviewId: string, requestId: string): Promise<GeminiComparison>;
   matchRecords(workspace: string, input: MatchRequest, signal: AbortSignal): Promise<MatchResult>;
+}
+
+export interface ReviewProviderState {
+  configured: boolean;
+  enabled: boolean;
+  approvedAt: string | null;
+}
+
+export interface GeminiPreview {
+  requestId: string;
+  model: string;
+  expiresAt: string;
+  context: Pick<DecisionFields, 'title' | 'rationale' | 'assumptions' | 'scope'>;
+  passages: { label: string; excerpt: string; reference: EvidenceReference }[];
+}
+
+export interface GeminiComparison {
+  status: 'comparison' | 'insufficient_evidence';
+  findings: {
+    kind: 'supports' | 'challenges' | 'conflict';
+    statement: string;
+    citations: { quote: string; reference: EvidenceReference }[];
+  }[];
+  gaps: string[];
 }
