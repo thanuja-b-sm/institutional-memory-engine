@@ -58,7 +58,7 @@ def _active_version(db: Session, decision: Decision) -> DecisionVersion | None:
     return db.get(DecisionVersion, decision.active_version_id) if decision.active_version_id else None
 
 
-def _citation_references(
+def citation_references(
     db: Session, org: str, *, review_ids: list[str] | None = None, version_ids: list[str] | None = None,
     incident_id: str | None = None,
 ) -> dict[str, list[EvidenceReferenceSchema]]:
@@ -99,7 +99,7 @@ def _review_view(row: DecisionReview, evidence: list[EvidenceReferenceSchema]) -
 
 
 def review_view(db: Session, row: DecisionReview) -> ReviewView:
-    citations = _citation_references(db, row.organization_id, review_ids=[row.id])
+    citations = citation_references(db, row.organization_id, review_ids=[row.id])
     return _review_view(row, citations[row.id])
 
 
@@ -147,7 +147,7 @@ def decision_detail(db: Session, decision: Decision) -> DecisionDetail:
     ))
     pending = next((row for row in reviews if row.closed_at is None and row.base_version_id == decision.active_version_id), None)
     active = next((row for row in versions if row.id == decision.active_version_id), None)
-    citations = _citation_references(db, decision.organization_id,
+    citations = citation_references(db, decision.organization_id,
                                      review_ids=[row.id for row in reviews], version_ids=[row.id for row in versions])
     return DecisionDetail(
         id=decision.id, title=(active.fields if active else reviews[0].draft)["title"],
@@ -167,7 +167,7 @@ def incident_detail(db: Session, incident: Incident) -> IncidentDetail:
     return IncidentDetail(
         id=incident.id, title=incident.title, description=incident.description, occurred_at=incident.occurred_at,
         identifiers=[Identifier.model_validate(item) for item in incident.identifiers],
-        evidence=_citation_references(db, org, incident_id=incident.id)[incident.id],
+        evidence=citation_references(db, org, incident_id=incident.id)[incident.id],
         decisions=_summaries(db, _decision_summaries(org).where(Decision.id.in_(linked))),
     )
 

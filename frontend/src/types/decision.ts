@@ -46,6 +46,7 @@ export interface IncidentWrite {
 }
 
 export type ReviewOutcome = 'approve' | 'revise' | 'reaffirm' | 'defer';
+export type AuditPacketFormat = 'markdown' | 'json';
 
 export interface ReviewView {
   id: string;
@@ -117,4 +118,6 @@ export interface DecisionApi {
   saveDecisionReview(workspace: string, decisionId: string, reviewId: string, input: ReviewWrite): Promise<ReviewView>;
   submitDecisionReview(workspace: string, decisionId: string, reviewId: string, input: ReviewSubmit): Promise<ReviewView>;
   matchRecords(workspace: string, input: MatchRequest, signal: AbortSignal): Promise<MatchResult>;
+  getDecisionAuditPacketUrl(workspace: string, decisionId: string, format: AuditPacketFormat): string;
+  downloadDecisionAuditPacket(workspace: string, decisionId: string, format: AuditPacketFormat): Promise<{ blob: Blob; filename: string }>;
 }

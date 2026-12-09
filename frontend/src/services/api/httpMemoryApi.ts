@@ -1,4 +1,4 @@
-import type { DecisionApi } from '../../types/decision';
+import type { AuditPacketFormat, DecisionApi } from '../../types/decision';
 import {
   EvidenceSearchRequest,
   EvidenceSearchResult,
@@ -70,6 +70,16 @@ export class HttpMemoryApi implements MemoryApi {
 
   public matchRecords: DecisionApi['matchRecords'] = (workspace, body, signal) =>
     this.client.requestJson(this.workspacePath(workspace, 'memory', 'matches'), { method: 'POST', body, signal });
+
+  public getDecisionAuditPacketUrl: DecisionApi['getDecisionAuditPacketUrl'] = (workspace, decisionId, format) =>
+    this.client.buildUrl(this.workspacePath(workspace, 'decisions', decisionId, 'audit-packet'), { format });
+
+  public downloadDecisionAuditPacket: DecisionApi['downloadDecisionAuditPacket'] = (workspace, decisionId, format) =>
+    this.client.requestBlob(this.workspacePath(workspace, 'decisions', decisionId, 'audit-packet'), {
+      query: { format },
+      accept: format === 'json' ? 'application/json' : 'text/markdown',
+      fallbackFilename: `decision-${decisionId.slice(0, 8)}-audit-packet.${format === 'markdown' ? 'md' : 'json'}`,
+    });
 
   public renameWorkspace(workspace: string, name: string): Promise<Organization> {
     return this.client.requestJson(`/organization/${encodeURIComponent(workspace)}`, {

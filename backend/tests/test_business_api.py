@@ -930,6 +930,28 @@ def test_decision_review_from_incident_preserves_history_and_citations(seeded_cl
         assert finished.status_code == 200, finished.text
         assert client.get(decision).json()["activeVersion"] == 2
 
+    json_export = client.get(decision + "/audit-packet", params={"format": "json"})
+    assert json_export.status_code == 200, json_export.text
+    assert json_export.headers["cache-control"] == "no-store"
+    assert "shorter-inspection-interval-audit-packet.json" in json_export.headers["content-disposition"]
+    packet = json_export.json()
+    assert packet["decision"]["activeVersion"] == 2
+    assert packet["activeVersion"]["number"] == 2
+    assert packet["activeVersion"]["isActive"] is True
+    assert [(v["number"], v["isActive"]) for v in packet["versions"]] == [(2, True), (1, False)]
+    assert len(packet["timeline"]) == 4
+    assert [item["outcome"] for item in packet["timeline"]] == ["approve", "revise", "defer", "reaffirm"]
+    assert packet["timeline"][1]["incident"]["id"] == incident_id
+    assert packet["activeVersion"]["evidence"][0]["sourceChunkId"] == passage
+
+    md_export = client.get(decision + "/audit-packet", params={"format": "markdown"})
+    assert md_export.status_code == 200, md_export.text
+    assert md_export.headers["content-type"].startswith("text/markdown")
+    assert "shorter-inspection-interval-audit-packet.md" in md_export.headers["content-disposition"]
+    assert "### Version 2 [ACTIVE]" in md_export.text
+    assert "### Version 1 [HISTORICAL]" in md_export.text
+    assert "The seal failed before the first inspection" in md_export.text
+
 
 def test_decision_workspace_and_editor_roles(seeded_client) -> None:
     client, sessions, headers = seeded_client
@@ -953,9 +975,11 @@ def test_decision_workspace_and_editor_roles(seeded_client) -> None:
     headers = {"Origin": TEST_ORIGIN, "X-CSRF-Token": signed_in.json()["csrfToken"]}
     decision_id = decision.json()["id"]
     assert client.get(root + "/decisions/" + decision_id).status_code == 200
+    assert client.get(root + "/decisions/" + decision_id + "/audit-packet").status_code == 200
     assert client.post(root + "/decisions", headers=headers, json={"title": "Forbidden"}).status_code == 403
     other = "/api/v1/workspaces/other"
     assert client.get(other + "/decisions/" + decision_id).status_code == 404
+    assert client.get(other + "/decisions/" + decision_id + "/audit-packet").status_code == 404
     match = client.post(other + "/memory/matches", headers=headers, json={"decisionId": decision_id})
     assert match.status_code == 404
     assert client.post(other + "/decisions", headers=headers, json={"title": "Allowed"}).status_code == 201
