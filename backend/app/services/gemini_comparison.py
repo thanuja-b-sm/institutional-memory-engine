@@ -71,6 +71,8 @@ def call_gemini(settings: Settings, preview: Preview, payload: str) -> Compariso
         logger.warning("Gemini returned HTTP status %s", exc.code)
         if exc.code == 401 or "API_KEY_INVALID" in repr(exc.details):
             raise ComparisonError(503, "Gemini rejected the server API key. A server administrator can replace it.") from exc
+        if exc.code == 403 and "free tier is not available" in (exc.message or "").casefold():
+            raise ComparisonError(503, "Gemini generation requires billing for this project. Continue with manual review.") from exc
         if exc.code == 429:
             raise ComparisonError(429, "Gemini quota is unavailable. Continue with manual review.") from exc
         if exc.code in {408, 504}:

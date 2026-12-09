@@ -62,13 +62,14 @@ def test_sdk_accepts_structured_insufficient_evidence(monkeypatch, config):
 
 
 @pytest.mark.parametrize(
-    ("code", "details", "expected", "message"),
-    [(400, [{"reason": "API_KEY_INVALID"}], 503, "rejected the server API key"),
-     (429, [], 429, "quota"), (504, [], 504, "timed out")],
+    ("code", "details", "provider_message", "expected", "message"),
+    [(400, [{"reason": "API_KEY_INVALID"}], "provider diagnostics", 503, "rejected the server API key"),
+     (403, [], "The Gemini API free tier is not available for this project.", 503, "requires billing"),
+     (429, [], "provider diagnostics", 429, "quota"), (504, [], "provider diagnostics", 504, "timed out")],
 )
-def test_sdk_provider_failures_are_safe(monkeypatch, config, code, details, expected, message):
+def test_sdk_provider_failures_are_safe(monkeypatch, config, code, details, provider_message, expected, message):
     def generate(**kwargs):
-        raise errors.APIError(code, {"error": {"message": "provider diagnostics", "details": details}})
+        raise errors.APIError(code, {"error": {"message": provider_message, "details": details}})
 
     fake_client(monkeypatch, generate)
     with pytest.raises(gemini_comparison.ComparisonError, match=message) as raised:
