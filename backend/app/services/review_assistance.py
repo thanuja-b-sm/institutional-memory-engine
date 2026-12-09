@@ -24,7 +24,12 @@ MAX_EXCERPT = 2000
 
 
 def provider_configured(settings: Settings) -> bool:
-    return bool(settings.gemini_api_key and settings.gemini_api_key.get_secret_value().strip())
+    key = settings.openrouter_api_key if settings.llm_provider == "openrouter" else settings.gemini_api_key
+    return bool(key and key.get_secret_value().strip())
+
+
+def generation_model(settings: Settings) -> str:
+    return settings.openrouter_model if settings.llm_provider == "openrouter" else settings.gemini_model
 
 
 def get_organization(db: Session, org: str, *, lock: bool = False) -> Organization:
@@ -118,7 +123,7 @@ def create_preview(db: Session, org: str, actor: str, decision_id: str, review_i
                                            ReviewAssistance.used_at.is_(None)))
     request = ReviewAssistance(
         id=str(uuid4()), organization_id=org, actor_id=actor, review_id=review_id, version_id=version.id,
-        passage_ids=passage_ids, model=settings.gemini_model, consent_at=workspace.gemini_approved_at,
+        passage_ids=passage_ids, model=generation_model(settings), consent_at=workspace.gemini_approved_at,
         expires_at=now + PREVIEW_LIFETIME,
     )
     preview = _build_preview(db, request, version)
@@ -150,7 +155,7 @@ def generate(db: Session, org: str, actor: str, decision_id: str, review_id: str
     now = utc_now()
     if request is None or request.used_at or request.expires_at <= now:
         raise ReviewConflict("The preview expired or was already used. Create a new preview.")
-    if request.consent_at != workspace.gemini_approved_at or request.model != settings.gemini_model:
+    if request.consent_at != workspace.gemini_approved_at or request.model != generation_model(settings):
         raise ReviewConflict("Provider settings changed. Create a new preview.")
     version = _current_version(db, org, decision_id, review_id)
     if request.version_id != version.id:
