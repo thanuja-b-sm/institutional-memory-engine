@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
+import type { KnowledgeNodeKind } from '../types/knowledgeMap';
 
-export type WorkspacePage = 'overview' | 'decisions' | 'search' | 'ask' | 'documents' | 'account' | 'settings';
+export type WorkspacePage = 'overview' | 'decisions' | 'timeline' | 'knowledge' | 'search' | 'ask' | 'documents' | 'account' | 'settings';
 
 export interface WorkspaceRoute {
   page: WorkspacePage;
@@ -15,6 +16,8 @@ export interface WorkspaceRoute {
   document?: string;
   passage?: string;
   intake?: 'files' | 'note';
+  focalKind?: KnowledgeNodeKind;
+  focalId?: string;
 }
 
 const segments: Record<WorkspacePage, string> = {
@@ -22,6 +25,8 @@ const segments: Record<WorkspacePage, string> = {
   search: 'search',
   ask: 'ask',
   decisions: 'decisions',
+  timeline: 'timeline',
+  knowledge: 'knowledge-map',
   documents: 'documents',
   account: 'account',
   settings: 'settings',
@@ -81,10 +86,17 @@ export function readWorkspaceRoute(href: string): WorkspaceRoute {
       document: url.searchParams.get('document') || undefined,
     };
   }
+  if (page === 'knowledge') {
+    return {
+      page, workspace,
+      focalKind: (url.searchParams.get('kind') as KnowledgeNodeKind | null) || undefined,
+      focalId: url.searchParams.get('id') || undefined,
+    };
+  }
   return { page, workspace };
 }
 
-export function workspaceHref({ page, workspace, finding, document, passage, intake, records, record, incident, create, version, field }: WorkspaceRoute): string {
+export function workspaceHref({ page, workspace, finding, document, passage, intake, records, record, incident, create, version, field, focalKind, focalId }: WorkspaceRoute): string {
   if (!workspace) return '/';
   const root = `/workspaces/${encodeURIComponent(workspace)}`;
   if (page === 'overview') return finding ? `${root}/findings/${encodeURIComponent(finding)}` : root;
@@ -108,6 +120,9 @@ export function workspaceHref({ page, workspace, finding, document, passage, int
     if (document) query.set('document', document);
     else if (finding) query.set('finding', finding);
     if (query.size) return `${path}?${query}`;
+  }
+  if (page === 'knowledge' && focalKind && focalId) {
+    return `${path}?${new URLSearchParams({ kind: focalKind, id: focalId })}`;
   }
   return path;
 }

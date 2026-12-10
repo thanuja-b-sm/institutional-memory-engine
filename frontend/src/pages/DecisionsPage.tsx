@@ -233,8 +233,12 @@ function IncidentRecord({ id, field, citationBack, ...matching }: RecordProps & 
     </RouteLink>
     <div tabIndex={field === 'title' ? -1 : undefined}
       ref={field === 'title' ? (element) => { focus.current = element; } : undefined}>
-      <PageHeading title={data.title} actions={canEdit && <RouteLink href={recordHref(workspace, 'decisions', undefined, id)}
-        className="action action-primary">Choose a decision to review</RouteLink>}>
+      <PageHeading title={data.title} actions={<div className="flex flex-wrap items-center gap-2">
+        <RouteLink href={workspaceHref({ page: 'knowledge', workspace, focalKind: 'incident', focalId: id })}
+          className="action">Knowledge Map</RouteLink>
+        {canEdit && <RouteLink href={recordHref(workspace, 'decisions', undefined, id)}
+          className="action action-primary">Choose a decision to review</RouteLink>}
+      </div>}>
         {displayDate(data.occurredAt)}
       </PageHeading>
     </div>
