@@ -21,6 +21,7 @@ from app.schemas.memory import (
 from app.services.auth_service import AuthContext, WRITE_ROLES
 from app.services.citation_quotes import verified_source_quote
 from app.services.gemini_comparison import ComparisonError, generate_structured
+from app.services.knowledge_extraction import extract_workspace_knowledge
 from app.services.memory_repository import (
     NotFoundError, active_passages, get_source_record, passage_locator, require_organization,
 )
@@ -241,6 +242,30 @@ def generate_analysis(db: Session, *, source: Source, settings: Settings) -> Doc
             row.completed_at = utc_now()
             db.commit()
     trace("document_analysis_stored", source_id=source_id, analysis_id=analysis_id, status=row.status)
+    if row.status in {"completed", "partial"}:
+        try:
+            graph_result = extract_workspace_knowledge(
+                db,
+                organization_id=org_id,
+                settings=settings,
+            )
+            trace(
+                "document_analysis_graph_linked",
+                source_id=source_id,
+                analysis_id=analysis_id,
+                created_entities=graph_result.created_entities,
+                proposed_edges=graph_result.proposed_edges,
+                omitted_items=graph_result.omitted_items,
+            )
+        except Exception as exc:
+            db.rollback()
+            trace(
+                "document_analysis_graph_link_error",
+                warning=True,
+                source_id=source_id,
+                analysis_id=analysis_id,
+                error_type=type(exc).__name__,
+            )
     return _analysis_schema(row)
 
 
